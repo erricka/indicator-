@@ -1,0 +1,188 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\RequestStatus;
+use App\Models\AttendancePunch;
+use App\Models\Department;
+use App\Models\Holiday;
+use App\Models\LeaveRequest;
+use App\Models\LeaveType;
+use App\Models\Timetable;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Tests\TestCase;
+
+class ReportAndStructureTest extends TestCase
+{
+    /**
+     * A week in December 2026 for Sokha: Tue present, Wed late, Thu on leave,
+     * Fri public holiday, the weekend, Mon absent, Tue rostered off, Wed today.
+     *
+     * @return array<string, mixed>
+     */
+    private function week(): array
+    {
+        $company = $this->company();
+        ['staff' => $staff, 'supervisor' => $supervisor] = $company;
+        $this->workDay($staff, '2026-12-01');
+        $this->workDay($staff, '2026-12-02', lateMinutes: 25);
+        LeaveRequest::query()->create([
+            'user_id' => $staff->id, 'leave_type_id' => LeaveType::query()->where('code', 'annual')->value('id'),
+            'start_date' => '2026-12-03', 'end_date' => '2026-12-03', 'part' => 'full', 'days' => 1, 'reason' => 'Rest', 'status' => RequestStatus::Approved,
+        ]);
+        Holiday::query()->create(['date' => '2026-12-04', 'name' => 'Company Day']);
+        $this->at('2026-12-07 12:00');
+        $this->actingAsTenantUser($supervisor)->postJson('/api/v1/roster', ['user_id' => $staff->id, 'start_date' => '2026-12-08', 'end_date' => '2026-12-08', 'kind' => 'day_off', 'note' => 'Swap'])->assertCreated();
+        $this->at('2026-12-09 07:00');
+
+        return $company;
+    }
+
+    private function workDay(User $user, string $date, int $lateMinutes = 0): void
+    {
+        $times = ['Morning' => ['08:00', '12:00'], 'Afternoon' => ['13:00', '17:00']];
+        foreach (Timetable::query()->get() as $t) {
+            [$in, $out] = $times[$t->name];
+            $late = $t->name === 'Morning' ? $lateMinutes : 0;
+            foreach (['in' => CarbonImmutable::parse("{$date} {$in}", 'Asia/Phnom_Penh')->addMinutes($late), 'out' => CarbonImmutable::parse("{$date} {$out}", 'Asia/Phnom_Penh')] as $type => $at) {
+                AttendancePunch::query()->create([
+                    'user_id' => $user->id, 'work_date' => $date, 'timetable_id' => $t->id, 'type' => $type, 'punched_at' => $at,
+                    'status' => $type === 'in' && $late > 0 ? 'late' : 'normal', 'offset_minutes' => $type === 'in' ? $late : 0,
+                    'mode' => 'office', 'source' => 'app', 'verified_by' => 'gps',
+                ]);
+            }
+        }
+    }
+
+    public function test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->week();
+
+        $days = $this->actingAsTenantUser($admin)->getJson("/api/v1/reports/grid?from=2026-12-01&to=2026-12-09&user_id={$staff->id}")
+            ->assertOk()->json('data.0.days');
+        $this->assertSame(
+            ['present', 'late', 'leave', 'holiday', 'weekend', 'weekend', 'absent', 'day_off', 'not_yet'],
+            array_column($days, 'status'),
+        );
+        $this->assertSame('08:25', $days[1]['punches'][0]['time']);
+        $this->assertSame(480, $days[0]['worked_minutes']);
+    }
+
+    public function test_monthly_summary_counts_only_working_days(): void
+    {
+        ['staff' => $staff] = $this->week();
+
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/reports/monthly?month=2026-12')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.scheduled_days', 21)       // 23 weekdays − 1 holiday − 1 rostered day off
+            ->assertJsonPath('data.0.working_days_to_date', 5)
+            ->assertJsonPath('data.0.present_days', 2)
+            ->assertJsonPath('data.0.absent_days', 1)
+            ->assertJsonPath('data.0.late_count', 1)
+            ->assertJsonPath('data.0.late_minutes', 25)
+            ->assertJsonPath('data.0.leave_days', 1)
+            ->assertJsonPath('data.0.holidays', 1)
+            ->assertJsonPath('data.0.attendance_rate', 0.5);
+    }
+
+    public function test_reports_are_scoped_by_role(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor, 'admin' => $admin] = $this->week();
+
+        $names = fn (User $who) => collect($this->actingAsTenantUser($who)->getJson('/api/v1/reports/monthly?month=2026-12')->json('data'))->pluck('user.name')->sort()->values()->all();
+        $this->assertSame(['Ada Admin', 'Sam Supervisor', 'Sokha Kim'], $names($admin));
+        $this->assertSame(['Sam Supervisor', 'Sokha Kim'], $names($supervisor));
+        $this->assertSame(['Sokha Kim'], $names($staff));
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/dashboard')->assertForbidden();
+    }
+
+    public function test_dashboard_shows_who_is_in_today(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->week();
+        $this->workDay($staff, '2026-12-09');
+        $this->at('2026-12-09 17:30');
+
+        $this->actingAsTenantUser($admin)->getJson('/api/v1/dashboard')->assertOk()
+            ->assertJsonPath('data.totals.active_employees', 3)
+            ->assertJsonPath('data.totals.attended', 1)
+            ->assertJsonPath('data.totals.absent', 2)
+            ->assertJsonPath('data.attendance.0.user.name', 'Sokha Kim');
+    }
+
+    public function test_csv_export_is_excel_friendly_and_safe(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->week();
+        $staff->update(['name' => '=HYPERLINK("http://evil")']);
+
+        $response = $this->actingAsTenantUser($admin)->get('/api/v1/reports/export?month=2026-12')->assertOk();
+        $this->assertStringContainsString('attachment; filename="acme-attendance-monthly-2026-12.csv"', $response->headers->get('Content-Disposition'));
+        $csv = $response->getContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF\"Employee ID\",Name", $csv);
+        $this->assertStringContainsString('KH-0241,"\'=HYPERLINK(""http://evil"")"', $csv);
+
+        $daily = $this->actingAsTenantUser($admin)->get('/api/v1/reports/export?month=2026-12&type=daily')->getContent();
+        $this->assertStringContainsString('2026-12-02,KH-0241', $daily);
+        $this->assertStringContainsString('IN 08:25 (late)', $daily);
+    }
+
+    public function test_admins_build_their_own_company_structure(): void
+    {
+        ['admin' => $admin, 'supervisor' => $supervisor] = $this->company();
+        $hq = Department::query()->where('code', 'HQ')->value('id');
+        $api = $this->actingAsTenantUser($admin);
+
+        $branch = $api->postJson('/api/v1/departments', ['name' => 'Siem Reap Branch', 'code' => 'SR', 'kind' => 'branch', 'parent_id' => $hq])->assertCreated()->json('data.id');
+        $api->postJson('/api/v1/departments', ['name' => 'Front Desk', 'kind' => 'team', 'parent_id' => $branch, 'head_user_id' => $supervisor->id])->assertCreated();
+        $api->postJson('/api/v1/departments', ['name' => 'Dup', 'code' => 'SR'])->assertUnprocessable();
+
+        $tree = collect($api->getJson('/api/v1/departments')->assertOk()->json('data'))->keyBy('name');
+        $this->assertSame($branch, $tree['Front Desk']['parent_id']);
+        $this->assertSame('Sam Supervisor', $tree['Front Desk']['head']['name']);
+        $this->actingAsTenantUser($supervisor)->postJson('/api/v1/departments', ['name' => 'Rogue'])->assertForbidden();
+    }
+
+    public function test_supervisors_add_staff_to_their_own_department_only(): void
+    {
+        ['supervisor' => $supervisor, 'department' => $department, 'admin' => $admin] = $this->company();
+        $finance = Department::factory()->create(['name' => 'Finance']);
+        $api = $this->actingAsTenantUser($supervisor);
+
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0300', 'name' => 'Dara Chan', 'department_id' => $department->id])
+            ->assertCreated()->assertJsonPath('data.role', 'staff')->assertJsonPath('data.must_change_password', true)
+            ->assertJson(fn ($json) => $json->whereType('password', 'string')->etc());
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0301', 'name' => 'Elsewhere', 'department_id' => $finance->id])->assertForbidden();
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0302', 'name' => 'Boss', 'role' => 'admin', 'department_id' => $department->id])->assertForbidden();
+
+        $visible = collect($api->getJson('/api/v1/employees')->json('data'))->pluck('name')->all();
+        $this->assertContains('Dara Chan', $visible);
+        $this->assertNotContains($admin->name, $visible);
+        $api->getJson("/api/v1/employees/{$admin->id}/invite")->assertForbidden();
+    }
+
+    public function test_staff_cannot_manage_people_and_invite_codes_link_the_app(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/employees')->assertForbidden();
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/employees', ['employee_code' => 'X', 'name' => 'X'])->assertForbidden();
+        $this->actingAsTenantUser($admin)->getJson("/api/v1/employees/{$staff->id}/invite")
+            ->assertOk()->assertJsonPath('payload', 'khatt-invite:acme:KH-0241');
+    }
+
+    public function test_plan_limits_cap_admin_and_employee_seats(): void
+    {
+        ['tenant' => $tenant, 'admin' => $admin] = $this->company();
+        $api = $this->actingAsTenantUser($admin);
+
+        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN2', 'name' => 'Second Admin', 'role' => 'admin'])->assertCreated();
+        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN3', 'name' => 'Third Admin', 'role' => 'admin'])->assertCreated();
+        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN4', 'name' => 'Fourth Admin', 'role' => 'admin'])
+            ->assertUnprocessable()->assertJsonPath('error', 'ADMIN_LIMIT');
+
+        $tenant->update(['max_employees' => User::query()->active()->count()]);
+        $this->app['cache']->flush();
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0999', 'name' => 'One Too Many'])
+            ->assertUnprocessable()->assertJsonPath('error', 'EMPLOYEE_LIMIT');
+    }
+}

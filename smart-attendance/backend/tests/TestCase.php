@@ -3,11 +3,14 @@
 namespace Tests;
 
 use App\Auth\TokenIssuer;
+use App\Models\Department;
+use App\Models\Location;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\TenantManager;
 use App\Tenancy\TenantProvisioner;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -86,6 +89,50 @@ abstract class TestCase extends BaseTestCase
         $tokens = $this->app->make(TokenIssuer::class)->forTenantUser($tenant, $user, 'web', null, null);
 
         return $this->withToken($tokens['access_token']);
+    }
+
+    /**
+     * A company with an office site, a department headed by a supervisor, and
+     * a staff member in it — the usual starting point for attendance tests.
+     *
+     * @return array{tenant: Tenant, admin: User, office: Location, department: Department, supervisor: User, staff: User}
+     */
+    protected function company(): array
+    {
+        ['tenant' => $tenant, 'admin' => $admin] = $this->createTenant();
+        $office = Location::query()->create([
+            'name' => 'Main Office', 'code' => 'HQ', 'kind' => 'circle',
+            'latitude' => 11.5564, 'longitude' => 104.9282, 'radius_meters' => 150,
+            'ip_ranges' => ['203.0.113.0/24'], 'qr_secret' => 'test-qr-secret',
+        ]);
+        $hq = Department::query()->where('code', 'HQ')->firstOrFail();
+        $department = Department::factory()->create(['name' => 'Operations', 'parent_id' => $hq->id]);
+        $supervisor = User::factory()->supervisor()->create(['employee_code' => 'SUP-1', 'name' => 'Sam Supervisor', 'department_id' => $department->id]);
+        $department->update(['head_user_id' => $supervisor->id]);
+        $staff = User::factory()->create(['employee_code' => 'KH-0241', 'name' => 'Sokha Kim', 'department_id' => $department->id]);
+
+        return compact('tenant', 'admin', 'office', 'department', 'supervisor', 'staff');
+    }
+
+    /**
+     * A GPS reading `northM`/`eastM` metres from the office centre.
+     *
+     * @return array<string, mixed>
+     */
+    protected function gps(float $northM = 0, float $eastM = 0, array $extra = []): array
+    {
+        $lat = 11.5564 + $northM / 111320;
+        $lng = 104.9282 + $eastM / (111320 * cos(deg2rad(11.5564)));
+
+        return array_merge(['latitude' => $lat, 'longitude' => $lng, 'accuracy' => 8, 'mocked' => false, 'timestamp' => now()->getTimestampMs()], $extra);
+    }
+
+    /**
+     * Freezes time at a local time in the company's timezone (Asia/Phnom_Penh).
+     */
+    protected function at(string $localDateTime): void
+    {
+        $this->travelTo(CarbonImmutable::parse($localDateTime, 'Asia/Phnom_Penh'));
     }
 
     protected function actingAsSuperAdmin(): static

@@ -2,11 +2,9 @@
 
 namespace App\Models;
 
-use Database\Factories\TenantFactory;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -24,8 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['name', 'code', 'database', 'status', 'timezone', 'country_code', 'contact_name', 'contact_email', 'plan', 'max_employees', 'max_admins', 'expires_at', 'settings'])]
 class Tenant extends Model
 {
-    /** @use HasFactory<TenantFactory> */
-    use HasFactory, HasUuids;
+    use HasUuids;
 
     public const STATUS_PROVISIONING = 'provisioning';
 

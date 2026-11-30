@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Enums\PunchType;
+use App\Enums\RequestStatus;
+use App\Models\AttendancePunch;
+use App\Models\LeaveRequest;
+use App\Models\User;
+use App\Notifications\AppNotification;
+use App\Services\TenantSettings;
+use App\Services\WorkCalendar;
+use App\Tenancy\TenantManager;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+
+#[Signature('attendance:remind')]
+#[Description('Push "you have not clocked in / out yet" reminders for each session')]
+class SendAttendanceReminders extends Command
+{
+    /** Minutes after a session starts (clock-in) or ends (clock-out) before reminding. */
+    private const AFTER_MINUTES = 5;
+
+    public function handle(TenantManager $tenancy): int
+    {
+        $tenancy->runForEach(function () {
+            $settings = app(TenantSettings::class);
+            $calendar = app(WorkCalendar::class);
+            $calendar->forget();
+            $now = CarbonImmutable::now($settings->timezone());
+            $date = $now->toDateString();
+            $onLeave = LeaveRequest::query()->where('status', RequestStatus::Approved)->where('part', 'full')
+                ->whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date)->pluck('user_id')->all();
+
+            User::query()->active()->whereHas('deviceTokens')->whereNotIn('id', $onLeave)->with('department')->each(function (User $user) use ($calendar, $now, $date) {
+                $day = $calendar->day($user, $now);
+                if (! $day['working']) {
+                    return;
+                }
+                foreach ($day['shift']->timetables as $t) {
+                    $start = CarbonImmutable::parse("{$date} {$t->start_time}", $now->getTimezone());
+                    $end = CarbonImmutable::parse("{$date} {$t->end_time}", $now->getTimezone());
+                    $checks = [[PunchType::In, $start, "Time to clock in for {$t->name}"], [PunchType::Out, $end, "Don't forget to clock out ({$t->name})"]];
+                    foreach ($checks as [$type, $at, $title]) {
+                        if ($type === PunchType::Out && ! $t->require_checkout) {
+                            continue;
+                        }
+                        $due = $at->addMinutes(self::AFTER_MINUTES);
+                        if ($now->lessThan($due) || $now->greaterThan($due->addMinutes(30))) {
+                            continue;
+                        }
+                        $done = AttendancePunch::query()->where('user_id', $user->id)->whereDate('work_date', $date)
+                            ->where('timetable_id', $t->id)->where('type', $type)->exists();
+                        $key = "remind:{$user->id}:{$date}:{$t->id}:{$type->value}";
+                        if ($done || ! Cache::add($key, true, now()->addHours(12))) {
+                            continue;
+                        }
+                        $user->notify(new AppNotification('reminder', $title, 'Open the app and tap the button.', ['screen' => 'home'], push: true));
+                    }
+                }
+            });
+        });
+
+        return self::SUCCESS;
+    }
+}

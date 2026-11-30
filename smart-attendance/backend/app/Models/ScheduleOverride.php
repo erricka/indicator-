@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\StoresTimesInUtc;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A roster change for a person or department over a date range: a day off, or a different shift.
@@ -13,6 +15,8 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['user_id', 'department_id', 'start_date', 'end_date', 'kind', 'shift_id', 'note', 'created_by'])]
 class ScheduleOverride extends Model
 {
+    use StoresTimesInUtc;
+
     /**
      * @return array<string, string>
      */

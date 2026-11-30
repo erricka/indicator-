@@ -36,8 +36,9 @@ class CorrectionService
      */
     public function submit(User $user, array $data, ?UploadedFile $attachment = null): AttendanceCorrection
     {
-        $today = CarbonImmutable::now($this->settings->timezone())->startOfDay();
-        $date = CarbonImmutable::parse($data['work_date']);
+        $timezone = $this->settings->timezone();
+        $today = CarbonImmutable::now($timezone)->startOfDay();
+        $date = CarbonImmutable::parse($data['work_date'], $timezone)->startOfDay();
         if ($date->greaterThan($today)) {
             throw new ApiException('INVALID_DATE', 'You can only fix days that have already started.');
         }

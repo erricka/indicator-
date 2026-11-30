@@ -1,0 +1,225 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AttendanceAudit;
+use App\Models\AttendancePunch;
+use App\Models\CorrectionType;
+use App\Models\Department;
+use App\Models\DeviceToken;
+use App\Models\Holiday;
+use App\Models\LeaveBalance;
+use App\Models\LeaveType;
+use App\Models\Setting;
+use App\Models\Timetable;
+use App\Models\User;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class RequestWorkflowTest extends TestCase
+{
+    /** @var array<string, mixed> What the fake Expo push service answers for each message. */
+    private array $expoTicket = ['status' => 'ok', 'id' => 'ticket-1'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutDefer();
+        Http::preventStrayRequests();
+        Http::fake(['exp.host/*' => fn (Request $request) => Http::response(['data' => array_fill(0, count($request->data()), $this->expoTicket)])]);
+    }
+
+    public function test_leave_is_counted_in_working_days_and_routed_to_the_department_head(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        Holiday::query()->create(['date' => '2026-12-10', 'name' => 'Human Rights Day']);
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $this->at('2026-12-02 09:00');
+
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/leave/approver')->assertJsonPath('data.name', 'Sam Supervisor');
+
+        // Mon 7 → Fri 11 Dec minus the Thursday holiday = 4 working days.
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', [
+            'leave_type_id' => $annual->id, 'start_date' => '2026-12-07', 'end_date' => '2026-12-13', 'reason' => 'Family trip',
+        ])->assertCreated()->assertJsonPath('data.days', 4)->assertJsonPath('data.status', 'pending')->assertJsonPath('data.approver.name', 'Sam Supervisor');
+
+        $this->assertSame(1, $supervisor->notifications()->count());
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/leave/balances')
+            ->assertJsonPath('data.0.entitled', 18)->assertJsonPath('data.0.pending', 4)->assertJsonPath('data.0.remaining', 18);
+    }
+
+    public function test_head_approves_balance_is_used_and_the_staff_member_gets_a_push(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        DeviceToken::query()->create(['user_id' => $staff->id, 'token' => 'ExponentPushToken[staff-phone]', 'platform' => 'ios']);
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $this->at('2026-12-02 09:00');
+        $id = $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', [
+            'leave_type_id' => $annual->id, 'start_date' => '2026-12-03', 'end_date' => '2026-12-04', 'reason' => 'Rest',
+        ])->json('data.id');
+
+        $this->actingAsTenantUser($supervisor)->postJson("/api/v1/leave/requests/{$id}/approve", ['note' => 'Enjoy'])
+            ->assertOk()->assertJsonPath('data.status', 'approved')->assertJsonPath('data.response_note', 'Enjoy')->assertJsonPath('data.decided_by.name', 'Sam Supervisor');
+
+        $this->assertEquals(2, LeaveBalance::query()->where('user_id', $staff->id)->where('leave_type_id', $annual->id)->value('used_days'));
+        $this->assertSame('leave.approved', $staff->notifications()->latest()->first()->type);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'exp.host')
+            && $r[0]['to'] === 'ExponentPushToken[staff-phone]'
+            && str_contains($r[0]['title'], 'approved')
+            && $r[0]['body'] === 'Sam Supervisor: Enjoy');
+    }
+
+    public function test_hourly_and_half_day_leave_count_a_share_of_the_day(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $this->at('2026-12-02 09:00');
+        $api = $this->actingAsTenantUser($staff);
+
+        $api->postJson('/api/v1/leave/requests', ['leave_type_id' => $annual->id, 'start_date' => '2026-12-07', 'end_date' => '2026-12-07', 'part' => 'time', 'start_time' => '08:00', 'end_time' => '10:00', 'reason' => 'Clinic'])
+            ->assertCreated()->assertJsonPath('data.days', 0.25)->assertJsonPath('data.start_time', '08:00');
+        $api->postJson('/api/v1/leave/requests', ['leave_type_id' => $annual->id, 'start_date' => '2026-12-08', 'end_date' => '2026-12-08', 'part' => 'pm', 'reason' => 'Bank'])
+            ->assertCreated()->assertJsonPath('data.days', 0.5);
+        $api->postJson('/api/v1/leave/requests', ['leave_type_id' => $annual->id, 'start_date' => '2026-12-07', 'end_date' => '2026-12-07', 'reason' => 'Clash'])
+            ->assertStatus(409)->assertJsonPath('error', 'OVERLAPPING_LEAVE');
+    }
+
+    public function test_leave_beyond_the_balance_is_refused(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $sick = LeaveType::query()->where('code', 'sick')->firstOrFail();
+        $this->at('2026-12-02 09:00');
+
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', [
+            'leave_type_id' => $sick->id, 'start_date' => '2026-12-07', 'end_date' => '2026-12-18', 'reason' => 'Long',
+        ])->assertUnprocessable()->assertJsonPath('error', 'INSUFFICIENT_LEAVE');
+    }
+
+    public function test_only_the_requesters_managers_can_decide(): void
+    {
+        ['staff' => $staff, 'department' => $department] = $this->company();
+        $outsider = User::factory()->supervisor()->create(['department_id' => Department::factory()->create(['name' => 'Finance'])->id]);
+        $colleague = User::factory()->create(['department_id' => $department->id]);
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $this->at('2026-12-02 09:00');
+        $id = $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', ['leave_type_id' => $annual->id, 'start_date' => '2026-12-03', 'end_date' => '2026-12-03', 'reason' => 'x'])->json('data.id');
+
+        $this->actingAsTenantUser($outsider)->postJson("/api/v1/leave/requests/{$id}/approve")->assertForbidden();
+        $this->actingAsTenantUser($colleague)->postJson("/api/v1/leave/requests/{$id}/approve")->assertForbidden();
+        $this->actingAsTenantUser($staff)->postJson("/api/v1/leave/requests/{$id}/approve")->assertForbidden();
+    }
+
+    public function test_cancelling_pending_leave_and_admin_revoking_approved_leave_restores_the_balance(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor, 'admin' => $admin] = $this->company();
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $this->at('2026-12-02 09:00');
+        $first = $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', ['leave_type_id' => $annual->id, 'start_date' => '2026-12-03', 'end_date' => '2026-12-03', 'reason' => 'a'])->json('data.id');
+        $this->actingAsTenantUser($staff)->postJson("/api/v1/leave/requests/{$first}/cancel")->assertJsonPath('data.status', 'cancelled');
+
+        $second = $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', ['leave_type_id' => $annual->id, 'start_date' => '2026-12-04', 'end_date' => '2026-12-04', 'reason' => 'b'])->json('data.id');
+        $this->actingAsTenantUser($supervisor)->postJson("/api/v1/leave/requests/{$second}/approve")->assertOk();
+        $this->actingAsTenantUser($admin)->postJson("/api/v1/leave/requests/{$second}/cancel")->assertJsonPath('data.status', 'cancelled');
+        $this->assertEquals(0, LeaveBalance::query()->where('user_id', $staff->id)->where('leave_type_id', $annual->id)->value('used_days'));
+    }
+
+    public function test_balances_renew_every_year_and_old_years_are_kept(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $this->at('2026-12-31 10:00');
+        $this->artisan('leave:rollover')->assertSuccessful();
+        $this->at('2027-01-01 00:15');
+        $this->artisan('leave:rollover')->assertSuccessful();
+
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $periods = LeaveBalance::query()->where('user_id', $staff->id)->where('leave_type_id', $annual->id)->orderBy('period_start')->pluck('period_start')->map->toDateString()->all();
+        $this->assertSame(['2026-01-01', '2027-01-01'], $periods);
+    }
+
+    public function test_leave_can_renew_on_the_hire_anniversary_instead(): void
+    {
+        ['staff' => $staff] = $this->company();
+        Setting::query()->updateOrCreate(['key' => 'leave_reset_basis'], ['value' => 'hire_anniversary']);
+        $staff->update(['hire_date' => '2024-03-15']);
+        $this->at('2026-12-02 09:00');
+
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/leave/balances')
+            ->assertJsonPath('data.0.period_start', '2026-03-15')->assertJsonPath('data.0.period_end', '2027-03-14');
+    }
+
+    public function test_missed_attendance_with_a_photo_is_approved_into_a_punch(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        $this->at('2026-12-02 15:00');
+        $morning = Timetable::query()->where('name', 'Morning')->firstOrFail();
+        $forget = CorrectionType::query()->where('code', 'forget')->firstOrFail();
+
+        $id = $this->actingAsTenantUser($staff)->post('/api/v1/corrections', [
+            'work_date' => '2026-12-02', 'timetable_id' => $morning->id, 'punch_type' => 'in', 'requested_time' => '07:58',
+            'correction_type_id' => $forget->id, 'reason' => 'Phone battery died', 'photo' => UploadedFile::fake()->image('gate.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.has_attachment', true)->json('data.id');
+
+        $this->actingAsTenantUser($supervisor)->postJson("/api/v1/corrections/{$id}/approve")->assertOk()->assertJsonPath('data.status', 'approved');
+
+        $punch = AttendancePunch::query()->sole();
+        $this->assertSame('correction', $punch->source);
+        $this->assertSame('normal', $punch->status);
+        $this->assertSame('07:58', $punch->punched_at->setTimezone('Asia/Phnom_Penh')->format('H:i'));
+        $this->assertSame(1, AttendanceAudit::query()->where('action', 'correction')->count());
+    }
+
+    public function test_rejected_requests_tell_the_staff_member_why(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        $this->at('2026-12-02 18:00');
+        $id = $this->actingAsTenantUser($staff)->postJson('/api/v1/overtime', ['work_date' => '2026-12-02', 'start_time' => '17:00', 'end_time' => '19:30', 'reason' => 'Release'])
+            ->assertCreated()->assertJsonPath('data.minutes', 150)->json('data.id');
+
+        $this->actingAsTenantUser($supervisor)->postJson("/api/v1/overtime/{$id}/reject", ['note' => 'Not pre-approved'])
+            ->assertOk()->assertJsonPath('data.status', 'rejected');
+        $notice = $staff->notifications()->sole();
+        $this->assertSame('overtime.rejected', $notice->type);
+        $this->assertSame('Sam Supervisor: Not pre-approved', $notice->data['body']);
+    }
+
+    public function test_approvers_see_waiting_requests_from_their_team_only(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        $other = User::factory()->create(['department_id' => Department::factory()->create(['name' => 'Finance'])->id]);
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $this->at('2026-12-02 09:00');
+        foreach ([$staff, $other] as $person) {
+            $this->actingAsTenantUser($person)->postJson('/api/v1/leave/requests', ['leave_type_id' => $annual->id, 'start_date' => '2026-12-03', 'end_date' => '2026-12-03', 'reason' => 'x'])->assertCreated();
+        }
+
+        $this->actingAsTenantUser($supervisor)->getJson('/api/v1/leave/requests?scope=approvals')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.user.name', 'Sokha Kim');
+        $this->actingAsTenantUser($supervisor)->getJson('/api/v1/team')->assertOk()->assertJsonPath('pending.leave', 1);
+    }
+
+    public function test_devices_register_and_admins_can_broadcast_announcements(): void
+    {
+        ['staff' => $staff, 'admin' => $admin, 'department' => $department] = $this->company();
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/devices', ['token' => 'ExponentPushToken[abc]', 'platform' => 'android'])->assertOk();
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/devices', ['token' => 'not-a-token'])->assertUnprocessable();
+
+        $this->actingAsTenantUser($admin)->postJson('/api/v1/notifications/broadcast', ['title' => 'Office closed Friday', 'body' => 'Water festival', 'department_ids' => [$department->id]])
+            ->assertOk()->assertJsonPath('sent_to', 2);
+        Http::assertSent(fn (Request $r) => collect($r->data())->contains(fn ($m) => $m['to'] === 'ExponentPushToken[abc]' && $m['title'] === 'Office closed Friday'));
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/notifications')->assertJsonPath('unread', 1)->assertJsonPath('data.0.data.title', 'Office closed Friday');
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/notifications/broadcast', ['title' => 'x', 'body' => 'y'])->assertForbidden();
+    }
+
+    public function test_devices_expo_reports_as_gone_are_removed(): void
+    {
+        $this->expoTicket = ['status' => 'error', 'message' => 'not registered', 'details' => ['error' => 'DeviceNotRegistered']];
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        DeviceToken::query()->create(['user_id' => $staff->id, 'token' => 'ExponentPushToken[old-phone]']);
+
+        $this->actingAsTenantUser($admin)->postJson('/api/v1/notifications/broadcast', ['title' => 'Hi', 'body' => 'There', 'user_ids' => [$staff->id]])->assertOk();
+
+        $this->assertSame(0, DeviceToken::query()->count());
+    }
+}
