@@ -1,471 +1,252 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useQueryClient } from '@tanstack/react-query';
+import * as Device from 'expo-device';
 import * as Haptics from 'expo-haptics';
-import { useIsFocused, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { Linking, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AttendanceMap } from '@/components/attendance/AttendanceMap';
-import { ClockText, statusTone } from '@/components/attendance/cards';
-import { Banner, locationNotice, type StatusAction } from '@/components/attendance/LocationStatus';
+import { appendPhoto, pickPhoto, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
-import { Badge, Button, HeaderButton, IconCircle, InfoTile, Segmented, type Tone } from '@/components/ui/primitives';
+import { Banner, Button, Segmented, Sheet } from '@/components/ui/kit';
 import { config } from '@/config';
 import { useNow } from '@/hooks/useNow';
-import type { WorkMode } from '@/lib/api/types';
-import { describeError, useAttendance } from '@/lib/attendance/AttendanceProvider';
-import { checkInStatus, checkOutStatus, dayPhase, workedMinutes, type PunchStatus } from '@/lib/attendance/rules';
-import { useSession } from '@/lib/auth/AuthProvider';
+import { api } from '@/lib/api/client';
+import { errorMessage, keys, useToday } from '@/lib/api/queries';
+import type { AllowedArea, Today, WorkMode } from '@/lib/api/types';
+import { minutesUntil, remainingMinutes } from '@/lib/attendance';
 import { verifyIdentity } from '@/lib/auth/biometrics';
-import { areaCenter, formatDistance, validatePunchLocation, type GeofenceResult } from '@/lib/geo/geofence';
-import { useAddress } from '@/lib/location/useAddress';
+import { fmt } from '@/lib/format';
+import { formatDistance, measureAll } from '@/lib/geo/geofence';
 import { useLiveLocation } from '@/lib/location/useLiveLocation';
-import { formatDuration, formatFullDate } from '@/lib/time';
+import { scanBus } from '@/lib/scan';
 import { colors, radius, shadow } from '@/theme';
 
-type Success = { kind: 'check_in' | 'check_out'; at: Date; status: PunchStatus; place: string };
+const WALK_M_PER_MIN = 80;
 
-const MODES: { value: WorkMode; label: string }[] = [
-  { value: 'office', label: 'Office' },
-  { value: 'remote', label: 'Remote' },
-  { value: 'field', label: 'Field' },
-];
-
-/** A biometric check stays valid this long, so verifying then tapping the button is one flow. */
-const VERIFICATION_TTL_MS = 2 * 60_000;
-
-const haptic = (type: 'success' | 'error') => {
-  if (Platform.OS === 'web') return;
-  Haptics.notificationAsync(
-    type === 'success' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
-  ).catch(() => undefined);
-};
-
-/** Short status chip on the location card. */
-function zoneChip(result: GeofenceResult | null, mode: WorkMode): { label: string; tone: Tone } {
-  if (!result) return { label: 'Locating', tone: 'neutral' };
-  switch (result.status) {
-    case 'inside':
-      return { label: 'In zone', tone: 'green' };
-    case 'outside':
-      return { label: 'Out of zone', tone: 'red' };
-    case 'unrestricted':
-      return { label: mode === 'remote' ? 'Remote' : 'Field', tone: 'primary' };
-    case 'low_accuracy':
-      return { label: 'Weak GPS', tone: 'amber' };
-    case 'mocked':
-      return { label: 'Not verified', tone: 'red' };
-    case 'no_areas':
-      return { label: 'No office', tone: 'red' };
-  }
+function toAreas(today: Today): AllowedArea[] {
+  return today.locations.flatMap((l): AllowedArea[] => {
+    if (l.kind === 'polygon' && l.polygon?.length) return [{ id: String(l.id), name: l.name, address: l.address ?? undefined, kind: 'polygon', points: l.polygon }];
+    if (l.latitude == null || l.longitude == null) return [];
+    return [{ id: String(l.id), name: l.name, address: l.address ?? undefined, kind: 'circle', center: { latitude: l.latitude, longitude: l.longitude }, radiusMeters: l.radius_meters }];
+  });
 }
 
 export default function CheckInScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const focused = useIsFocused();
-  const { user, biometric } = useSession();
-  const attendance = useAttendance();
-  const location = useLiveLocation(focused);
+  const qc = useQueryClient();
+  const { session } = useLocalSearchParams<{ session?: string }>();
+  const today = useToday();
   const now = useNow(15_000);
-  const phase = dayPhase(attendance.today);
-
-  const allowed = MODES.filter((m) => user.allowedModes.includes(m.value));
-  const [mode, setMode] = useState<WorkMode>(
-    attendance.today?.checkIn?.mode ?? allowed[0]?.value ?? 'office',
-  );
-  const [busy, setBusy] = useState<'punch' | 'break' | 'verify' | null>(null);
+  const loc = useLiveLocation(true);
+  const [mode, setMode] = useState<WorkMode>('office');
+  const [selfie, setSelfie] = useState<Photo | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [verifiedAt, setVerifiedAt] = useState<number | null>(null);
-  const [success, setSuccess] = useState<Success | null>(null);
+  const [confirmOut, setConfirmOut] = useState(false);
+  const [done, setDone] = useState<{ type: 'in' | 'out'; at: string; status: string; offset: number; site: string | null } | null>(null);
   const [recenter, setRecenter] = useState(0);
 
-  const areas = user.allowedAreas;
-  const opts = { maxAccuracyMeters: config.maxAccuracyMeters };
-  const result = location.fix ? validatePunchLocation(location.fix, areas, mode, opts) : null;
-  const focusArea = result?.best?.area ?? areas[0];
-  const address = useAddress(location.fix, mode !== 'office');
-  const chip = zoneChip(result, mode);
-  const canPunch = phase === 'not_started' || phase === 'working';
+  useEffect(() => scanBus.listen((v) => setQr(v)), []);
 
-  const needsBiometric = config.requireBiometricPunch && biometric.available;
-  const verified = verifiedAt != null && now.getTime() - verifiedAt < VERIFICATION_TTL_MS;
-
-  const verify = async (reason: string) => {
-    const at = await verifyIdentity(reason);
-    if (at != null) setVerifiedAt(at);
-    return at != null;
-  };
+  const t = today.data;
+  const next = t?.next ?? null;
+  const target = t?.sessions.find((s) => String(s.timetable_id) === session) ?? t?.sessions.find((s) => s.timetable_id === next?.timetable_id) ?? null;
+  const areas = useMemo(() => (t ? toAreas(t) : []), [t]);
+  const nearest = loc.fix && areas.length ? measureAll(loc.fix, areas)[0] : null;
+  const inside = nearest ? nearest.inside : null;
+  const allowedModes = t?.rules.allowed_modes ?? ['office'];
+  const onSiteRequired = mode === 'office';
+  const verification = t?.rules.verification ?? 'gps_or_ip';
+  const isOut = next?.type === 'out';
+  const waitMin = next && !next.open ? minutesUntil(next.opens_at, now) : 0;
+  const distance = nearest && !nearest.inside ? nearest.distanceToEdge : 0;
 
   const punch = async () => {
-    const isIn = phase === 'not_started';
-    setBusy('punch');
+    if (!t || !next) return;
+    setBusy(true);
     setError(null);
     try {
-      let method: 'biometric' | 'none' = 'none';
-      if (needsBiometric) {
-        if (!verified && !(await verify(`Confirm it's you to ${isIn ? 'check in' : 'check out'}`))) {
-          setError(`${biometric.label} was not confirmed. Try again.`);
-          haptic('error');
-          return;
-        }
-        method = 'biometric';
+      if (config.requireBiometricPunch && Platform.OS !== 'web') {
+        const ok = await verifyIdentity(isOut ? 'Confirm clock out' : 'Confirm clock in');
+        if (ok === null) throw new Error('Identity check was cancelled.');
       }
-      // Always take a fresh reading for the punch itself, never the map's live one.
-      const fix = await location.getFreshFix();
-      const check = validatePunchLocation(fix, areas, mode, opts);
-      if (!check.ok) {
-        setError(locationNotice({ ...noticeProps, result: check })?.text ?? 'Location check failed.');
-        haptic('error');
-        return;
+      const fix = await loc.getFreshFix().catch(() => loc.fix);
+      const fields: Record<string, string | number | boolean | null | undefined> = {
+        mode, latitude: fix?.latitude, longitude: fix?.longitude, accuracy: fix?.accuracy, mocked: fix?.mocked ?? false, timestamp: fix?.timestamp,
+        expected_type: next.type, expected_timetable_id: next.timetable_id ?? undefined, qr: qr ?? undefined, device: `${Device.modelName ?? Platform.OS}`,
+      };
+      let body: FormData | Record<string, unknown>;
+      if (selfie) {
+        const form = new FormData();
+        Object.entries(fields).forEach(([k, v]) => v !== undefined && v !== null && form.append(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)));
+        appendPhoto(form, 'selfie', selfie);
+        body = form;
+      } else {
+        body = fields;
       }
-      const request = { location: fix, mode, verification: method };
-      const day = isIn ? await attendance.checkIn(request) : await attendance.checkOut(request);
-      const p = isIn ? day.checkIn : day.checkOut;
-      if (p) {
-        const at = new Date(p.at);
-        setSuccess({
-          kind: isIn ? 'check_in' : 'check_out',
-          at,
-          status: isIn ? checkInStatus(at, user.shift) : checkOutStatus(at, user.shift),
-          place: p.areaName,
-        });
-      }
-      setVerifiedAt(null); // one verification per punch
-      haptic('success');
+      const res = await api<{ punch: { type: 'in' | 'out'; at: string; status: string; offset_minutes: number; session: string | null; location: string | null }; today: Today }>('/attendance/punch', { method: 'POST', body });
+      qc.setQueryData(keys.today, res.today);
+      qc.invalidateQueries({ queryKey: ['history'] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      setConfirmOut(false);
+      setDone({ type: res.punch.type, at: res.punch.at, status: res.punch.status, offset: res.punch.offset_minutes, site: res.punch.location });
     } catch (e) {
-      setError(describeError(e));
-      haptic('error');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => undefined);
+      setConfirmOut(false);
+      setError(e instanceof Error && !('status' in e) ? e.message : errorMessage(e));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
-  const toggleBreak = async () => {
-    setBusy('break');
-    setError(null);
-    try {
-      if (phase === 'on_break') await attendance.endBreak();
-      else await attendance.startBreak();
-      haptic('success');
-    } catch (e) {
-      setError(describeError(e));
-      haptic('error');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const outsideActions: StatusAction[] = [];
-  if (focusArea) {
-    const c = areaCenter(focusArea);
-    outsideActions.push({
-      label: 'Directions',
-      onPress: () =>
-        Linking.openURL(
-          `https://www.google.com/maps/dir/?api=1&destination=${c.latitude},${c.longitude}&travelmode=walking`,
-        ).catch(() => undefined),
-    });
-  }
-  if (config.demoMode && attendance.moveAreaTo && location.fix && focusArea) {
-    const fix = location.fix;
-    outsideActions.push({
-      label: `Demo: move ${focusArea.kind === 'circle' ? 'office' : 'area'} here`,
-      onPress: async () => {
-        await attendance.moveAreaTo?.(focusArea.id, fix);
-        setRecenter((n) => n + 1);
-        setError(null);
-      },
-    });
-  }
-
-  const noticeProps = {
-    mode,
-    permission: location.permission,
-    servicesEnabled: location.servicesEnabled,
-    result,
-    maxAccuracy: config.maxAccuracyMeters,
-    onRequestPermission: location.requestPermission,
-    onOpenSettings: location.openSettings,
-    onEnableServices: location.enableServices,
-    outsideActions,
-  };
-  const notice = canPunch ? locationNotice(noticeProps) : null;
-
-  const placeName =
-    mode === 'office'
-      ? (result?.best?.area.name ?? focusArea?.name ?? 'Locating…')
-      : (address ?? (location.fix ? `${mode === 'remote' ? 'Remote' : 'Field'} · current position` : 'Locating…'));
-
-  let distance = '—';
-  let distanceColor: string | undefined;
-  if (result?.best) {
-    if (mode === 'office' && result.status === 'outside') {
-      distance = `${formatDistance(result.best.distanceToEdge)} outside`;
-      distanceColor = colors.red;
-    } else if (mode === 'office') {
-      distance = `${formatDistance(result.best.distanceToCenter)} away`;
-    } else {
-      distance = `${formatDistance(result.best.distanceToCenter)} to office`;
-    }
-  }
-
-  const title = { not_started: 'Check In', working: 'Check Out', on_break: 'On Break', finished: 'All Done' }[phase];
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const headline = !t
+    ? 'Loading your shift…'
+    : !next
+      ? 'You are done for today 🎉'
+      : loc.permission === 'denied' || loc.permission === 'blocked'
+        ? 'Location access is off'
+        : !onSiteRequired
+          ? `${mode === 'remote' ? 'Remote' : 'Field'} check-in — your location is recorded`
+          : inside
+            ? `You are in the clock-in area now${next.open ? '' : `, ${isOut ? 'clock-out' : 'clock-in'} available from ${next.opens_at ? fmt.clock(next.opens_at) : ''}`}`
+            : inside === false
+              ? 'You are not in the clock-in area yet.'
+              : 'Finding your location…';
+  const sub = !next
+    ? 'All sessions are complete. See you next shift!'
+    : !onSiteRequired
+      ? 'GPS must be genuine and accurate.'
+      : inside === false
+        ? verification === 'gps_or_ip' || verification === 'ip' ? "Move closer to the work area, or connect to the office Wi-Fi." : 'Move closer to the work area to clock in.'
+        : next.open ? `Remaining time until you can ${isOut ? 'clock out' : 'clock in'}: now` : `Remaining time until you can clock in is ${waitMin} min.`;
 
   return (
-    <View style={styles.root}>
-      <StatusBar style="dark" />
-      <View style={styles.mapArea}>
-        <AttendanceMap
-          areas={areas}
-          fix={location.fix}
-          focusAreaId={focusArea?.id}
-          inside={result?.status === 'inside' ? true : result?.status === 'outside' ? false : null}
-          recenterSignal={recenter}
-          insetTop={insets.top + 150}
-          insetBottom={40}
-          style={StyleSheet.absoluteFill}
-        />
-
-        <View style={[styles.topBar, { top: insets.top + 10 }]}>
-          <HeaderButton icon="chevron-back" label="Back" onPress={back} color={colors.ink} />
-          <View style={styles.titlePill}>
-            <AppText variant="body" weight="extrabold" color="#fff" style={{ fontSize: 17 }}>
-              {title}
-            </AppText>
-          </View>
-          <HeaderButton icon="locate-outline" label="Recenter map" onPress={() => setRecenter((n) => n + 1)} color={colors.ink} />
-        </View>
-
-        <View style={[styles.locationCard, { top: insets.top + 70 }]} pointerEvents="none">
-          <IconCircle name="location" size={42} />
-          <View style={{ flex: 1 }}>
-            <AppText variant="body" weight="regular" muted style={{ fontSize: 13 }}>
-              Current Location
-            </AppText>
-            <AppText variant="body" weight="bold" numberOfLines={1} style={{ fontSize: 15 }}>
-              {placeName}
-            </AppText>
-          </View>
-          <Badge label={chip.label} tone={chip.tone} variant="soft" />
-        </View>
+    <View style={{ flex: 1, backgroundColor: colors.mapLand }}>
+      <AttendanceMap areas={areas} fix={loc.fix} inside={inside} focusAreaId={nearest?.area.id} recenterSignal={recenter} insetTop={insets.top + 60} insetBottom={380} style={StyleSheet.absoluteFill} />
+      <View style={[styles.topBar, { top: insets.top + 10 }]}>
+        <Pressable onPress={() => router.back()} style={styles.round} accessibilityLabel="Back"><Ionicons name="chevron-back" size={22} color={colors.text} /></Pressable>
+        <View style={styles.pill}><AppText variant="label" weight="semibold">{target ? `${target.name} · ${fmt.time12(target.start)}–${fmt.time12(target.end)}` : 'Check in'}</AppText></View>
+        <Pressable onPress={() => setRecenter((n) => n + 1)} style={styles.round} accessibilityLabel="Re-centre map"><Ionicons name="locate" size={20} color={colors.primary} /></Pressable>
       </View>
 
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-        <View style={styles.handle} />
-        <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
-          <View>
-            <AppText variant="body" weight="regular" muted style={{ fontSize: 14.5 }}>
-              {formatFullDate(now)}
-            </AppText>
-            <View style={styles.clockRow}>
-              <ClockText date={now} size="hero" />
-              <View style={{ alignItems: 'flex-end' }}>
-                <AppText variant="body" weight="regular" muted style={{ fontSize: 14 }}>
-                  Shift
-                </AppText>
-                <AppText variant="heading" weight="extrabold" style={{ fontSize: 17.5, lineHeight: 23 }}>
-                  {user.shift.start} – {user.shift.end}
-                </AppText>
-              </View>
+        <AppText weight="semibold" style={{ fontSize: 16, lineHeight: 23 }}>{headline}</AppText>
+        <AppText variant="label" muted weight="regular" style={{ marginTop: 2 }}>{sub}</AppText>
+
+        {(loc.permission === 'denied' || loc.permission === 'blocked' || loc.permission === 'undetermined') && (
+          <Button title="Allow location" variant="secondary" icon="navigate-outline" onPress={loc.permission === 'undetermined' ? loc.requestPermission : loc.openSettings} style={{ marginTop: 12 }} />
+        )}
+
+        <AppText variant="label" weight="medium" style={{ marginTop: 14, marginBottom: 8 }}>Estimated</AppText>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={styles.tile}>
+            <Ionicons name="time-outline" size={20} color={colors.orange} />
+            <AppText variant="caption" muted style={{ marginTop: 8 }}>Estimated Time</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="walk-outline" size={14} color={colors.text} />
+              <AppText weight="semibold">{Math.ceil(distance / WALK_M_PER_MIN)} Min</AppText>
             </View>
           </View>
+          <View style={styles.tile}>
+            <Ionicons name="location-outline" size={20} color={colors.primary} />
+            <AppText variant="caption" muted style={{ marginTop: 8 }}>Distance to Work</AppText>
+            <AppText weight="semibold">{nearest ? (distance ? formatDistance(distance) : 'Inside') : '—'}</AppText>
+          </View>
+        </View>
+        <View style={styles.until}>
+          <AppText variant="caption" muted>
+            {next && !next.open ? 'Time Until Clock-in ' : target ? 'Remaining time of recent shift ' : ''}
+            <AppText variant="caption" weight="semibold">{next && !next.open ? `${waitMin} minutes` : t && target ? fmt.long(remainingMinutes(t, target, now)) : ''}</AppText>
+            {nearest && <AppText variant="caption" muted>{`  ·  ${nearest.area.name}${loc.fix?.accuracy ? ` · ±${Math.round(loc.fix.accuracy)} m` : ''}`}</AppText>}
+          </AppText>
+        </View>
 
-          {canPunch ? (
-            <Segmented
-              options={MODES.map((m) => ({ ...m, disabled: !user.allowedModes.includes(m.value) }))}
-              value={mode}
-              onChange={(m) => {
-                setMode(m);
-                setError(null);
-              }}
-              disabled={busy != null}
-            />
-          ) : null}
-
-          <View style={styles.tiles}>
-            <InfoTile icon="location-outline" label="Distance" value={distance} valueColor={distanceColor} />
-            {needsBiometric ? (
-              <InfoTile
-                icon={biometric.kind === 'face' ? 'scan-outline' : 'finger-print'}
-                label={biometric.label}
-                value={verified ? 'Verified' : busy === 'verify' ? 'Checking…' : 'Tap to verify'}
-                valueColor={verified ? colors.text : colors.primary}
-                onPress={
-                  verified || !canPunch
-                    ? undefined
-                    : async () => {
-                        setBusy('verify');
-                        await verify('Confirm your identity');
-                        setBusy(null);
-                      }
-                }
-              />
-            ) : (
-              <InfoTile icon="shield-checkmark-outline" label="Identity" value="Signed in" />
+        {next && allowedModes.length > 1 && (
+          <View style={{ marginTop: 12 }}>
+            <Segmented value={mode} onChange={setMode} items={allowedModes.map((m) => ({ value: m, label: m === 'office' ? 'Office' : m === 'remote' ? 'Remote' : 'Field' }))} />
+          </View>
+        )}
+        {next && (t?.rules.require_selfie || verification === 'qr') && (
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+            {t?.rules.require_selfie && (
+              <Pressable onPress={async () => setSelfie(await pickPhoto('camera'))} style={[styles.extra, selfie && { borderColor: colors.green, backgroundColor: colors.greenSoft }]}>
+                {selfie ? <Image source={{ uri: selfie.uri }} style={{ width: 24, height: 24, borderRadius: 12 }} /> : <Ionicons name="camera-outline" size={18} color={colors.primary} />}
+                <AppText variant="label" color={selfie ? colors.green : colors.primary}>{selfie ? 'Selfie ready' : 'Take selfie'}</AppText>
+              </Pressable>
+            )}
+            {verification === 'qr' && (
+              <Pressable onPress={() => router.push({ pathname: '/scan', params: { purpose: 'site' } })} style={[styles.extra, qr && { borderColor: colors.green, backgroundColor: colors.greenSoft }]}>
+                <Ionicons name={qr ? 'checkmark-circle' : 'qr-code-outline'} size={18} color={qr ? colors.green : colors.primary} />
+                <AppText variant="label" color={qr ? colors.green : colors.primary}>{qr ? 'QR scanned' : 'Scan site QR'}</AppText>
+              </Pressable>
             )}
           </View>
-
-          {notice ? <Banner notice={notice} /> : null}
-          {error ? <Banner notice={{ tone: 'red', icon: 'alert-circle', text: error }} /> : null}
-
-          {phase === 'not_started' ? (
-            <Button
-              title="Check in"
-              icon="checkmark"
-              onPress={punch}
-              loading={busy === 'punch'}
-              disabled={busy != null || !result?.ok}
-            />
-          ) : null}
-          {phase === 'working' ? (
-            <View style={styles.buttonRow}>
-              <Button
-                title="Break"
-                icon="cafe-outline"
-                variant="light"
-                onPress={toggleBreak}
-                loading={busy === 'break'}
-                disabled={busy != null}
-                style={{ flex: 1 }}
-              />
-              <Button
-                title="Check out"
-                icon="checkmark"
-                onPress={punch}
-                loading={busy === 'punch'}
-                disabled={busy != null || !result?.ok}
-                style={{ flex: 1.6 }}
-              />
-            </View>
-          ) : null}
-          {phase === 'on_break' ? (
-            <Button title="End break" icon="play" onPress={toggleBreak} loading={busy === 'break'} disabled={busy != null} />
-          ) : null}
-          {phase === 'finished' ? (
-            <Button
-              title={`Done · ${formatDuration(workedMinutes(attendance.today, now))} worked`}
-              icon="checkmark-done"
-              disabled
-            />
-          ) : null}
-        </ScrollView>
+        )}
+        {error && <View style={{ marginTop: 12 }}><Banner text={error} /></View>}
+        {next ? (
+          <Button
+            title={isOut ? 'Clock Out' : next.open ? 'Clock In Now' : `Clock In from ${next.opens_at ? fmt.clock(next.opens_at) : ''}`}
+            icon={isOut ? 'exit-outline' : 'enter-outline'}
+            variant={isOut ? 'primary' : 'primary'}
+            disabled={!next.open || (t?.rules.require_selfie && !selfie) || (verification === 'qr' && !qr)}
+            loading={busy && !confirmOut}
+            onPress={() => (isOut ? setConfirmOut(true) : punch())}
+            style={{ marginTop: 14 }}
+          />
+        ) : (
+          <Button title="Back to home" variant="secondary" onPress={() => router.back()} style={{ marginTop: 14 }} />
+        )}
       </View>
 
-      <SuccessModal success={success} onClose={() => setSuccess(null)} />
+      <Sheet open={confirmOut} onClose={() => setConfirmOut(false)}>
+        <View style={{ alignItems: 'center' }}>
+          <Ionicons name="exit-outline" size={26} color={colors.primary} />
+          <AppText variant="heading" style={{ marginTop: 6 }}>Confirm Clock Out</AppText>
+        </View>
+        <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 16, marginHorizontal: -20 }} />
+        <AppText style={{ textAlign: 'center' }}>Are you sure you want to clock out?</AppText>
+        <View style={styles.worked}>
+          <AppText variant="label" muted weight="regular" style={{ textAlign: 'center' }}>
+            Worked Hours: You have worked for <AppText variant="label" weight="semibold">{fmt.long(t?.worked_minutes ?? 0)}</AppText> today.
+          </AppText>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
+          <Button title="Yes, Clock Out" onPress={punch} loading={busy} style={{ flex: 1 }} />
+          <Button title="Cancel" variant="secondary" onPress={() => setConfirmOut(false)} style={{ flex: 1 }} />
+        </View>
+      </Sheet>
+
+      <Sheet open={!!done} onClose={() => router.back()}>
+        {done && (
+          <View style={{ alignItems: 'center', gap: 6 }}>
+            <View style={[styles.success, { backgroundColor: done.status === 'late' || done.status === 'early' ? colors.amberSoft : colors.greenSoft }]}>
+              <Ionicons name="checkmark" size={36} color={done.status === 'late' || done.status === 'early' ? colors.amber : colors.green} />
+            </View>
+            <AppText variant="title">{done.type === 'in' ? 'Clocked in' : 'Clocked out'} at {fmt.clock(done.at)}</AppText>
+            <AppText muted style={{ textAlign: 'center' }}>
+              {done.status === 'late' ? `Late by ${done.offset} min` : done.status === 'early' ? `${Math.abs(done.offset)} min before the end` : 'On time'}
+              {done.site ? ` · ${done.site}` : ''}
+            </AppText>
+            <Button title="Done" onPress={() => router.back()} style={{ alignSelf: 'stretch', marginTop: 16 }} />
+          </View>
+        )}
+      </Sheet>
     </View>
   );
 }
 
-function SuccessModal({ success, onClose }: { success: Success | null; onClose: () => void }) {
-  return (
-    <Modal visible={success != null} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        {success ? (
-          <View style={styles.modal} accessibilityViewIsModal>
-            <View style={styles.successIcon}>
-              <Ionicons name="checkmark" size={38} color="#fff" />
-            </View>
-            <AppText variant="title" weight="extrabold" style={{ textAlign: 'center' }}>
-              {success.kind === 'check_in' ? 'Checked in' : 'Checked out'}
-            </AppText>
-            <View style={styles.modalTime}>
-              <ClockText date={success.at} fontSize={30} />
-              <Badge label={success.status.label} tone={statusTone(success.status)} />
-            </View>
-            <AppText variant="body" weight="medium" muted style={{ textAlign: 'center' }}>
-              {success.status.note}
-            </AppText>
-            <View style={styles.modalPlace}>
-              <Ionicons name="location" size={17} color={colors.primary} />
-              <AppText variant="body" weight="semibold">
-                {success.place}
-              </AppText>
-            </View>
-            <Button title="Done" onPress={onClose} style={{ alignSelf: 'stretch', marginTop: 8 }} />
-          </View>
-        ) : null}
-      </View>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  mapArea: { flex: 1, minHeight: 280, backgroundColor: colors.mapLand },
-  topBar: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  titlePill: {
-    height: 47,
-    paddingHorizontal: 26,
-    borderRadius: 24,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  locationCard: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.card,
-    borderRadius: 28,
-    padding: 10,
-    paddingRight: 14,
-    ...shadow.floating,
-    shadowOpacity: 0.12,
-  },
-  sheet: {
-    marginTop: -40,
-    marginHorizontal: 8,
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radius.sheet + 4,
-    borderTopRightRadius: radius.sheet + 4,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    maxHeight: '64%',
-  },
-  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.border, marginBottom: 12 },
-  clockRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  tiles: { flexDirection: 'row', gap: 10 },
-  buttonRow: { flexDirection: 'row', gap: 10 },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(14,15,19,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  modal: {
-    width: '100%',
-    maxWidth: 380,
-    backgroundColor: colors.card,
-    borderRadius: 30,
-    padding: 24,
-    alignItems: 'center',
-    gap: 10,
-  },
-  successIcon: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-    borderWidth: 8,
-    borderColor: colors.primarySoft,
-  },
-  modalTime: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  modalPlace: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  topBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', ...shadow.card },
+  pill: { flexShrink: 1, paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: colors.card, justifyContent: 'center', ...shadow.card },
+  sheet: { position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: colors.card, borderRadius: 24, padding: 18, ...shadow.raised },
+  tile: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.inner, padding: 12 },
+  until: { marginTop: 10, borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 9, paddingHorizontal: 10, alignItems: 'center' },
+  extra: { flex: 1, height: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  worked: { marginTop: 14, padding: 14, borderRadius: 12, backgroundColor: colors.canvas },
+  success: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
 });

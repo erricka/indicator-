@@ -1,83 +1,78 @@
 /**
- * Design tokens sampled from the KHCOLO Atten UI design (Attendance_App_UI_1.pdf):
- * a flat near-black header, a light sheet with white cards, royal blue as the
- * primary colour, burnt orange for "On time" / links and red for warnings.
+ * Design tokens from the “Employee Attendance Tracker” design: a soft blue-grey
+ * canvas, white cards with hairline borders, a strong blue for the clock button,
+ * orange for the next shift and red for breaks / warnings. Typeface: Poppins.
  */
 export const colors = {
-  ink: '#0E0F13',
-  inkRaised: '#1C1D22',
-
-  sheet: '#F3F3F5',
+  canvas: '#F5F7FB',
   card: '#FFFFFF',
-  field: '#F6F6F8',
-  border: '#E8E8EE',
+  field: '#F5F7FB',
+  border: '#E5E9F2',
+  borderStrong: '#D6DCE8',
 
-  text: '#101114',
-  textMuted: '#6F717B',
-  textSubtle: '#A3A6B0',
+  text: '#1A1F33',
+  textMuted: '#767D93',
+  textSubtle: '#A8AEBF',
   textOnDark: '#FFFFFF',
-  textOnDarkMuted: '#A7A9B3',
 
-  primary: '#2B45F4',
-  primaryPressed: '#1F36D6',
-  primarySoft: '#EEF0FF',
-  primaryHalo: 'rgba(43, 69, 244, 0.16)',
-  primaryFence: 'rgba(43, 69, 244, 0.14)',
+  primary: '#2463EB',
+  primaryPressed: '#1C51C7',
+  primarySoft: '#EAF1FF',
+  primaryHalo: 'rgba(36, 99, 235, 0.10)',
+  primaryFence: 'rgba(36, 99, 235, 0.14)',
 
-  accent: '#BE4211',
-  accentSoft: '#FBE9E1',
-  notify: '#FD6F13',
-  red: '#DC2525',
-  redSoft: '#FDE4E4',
-  green: '#15803D',
-  greenSoft: '#D1F8DF',
-  amber: '#B45309',
-  amberSoft: '#FEF3C7',
+  orange: '#F7931E',
+  orangeSoft: '#FFF3E4',
+  red: '#EF4444',
+  redSoft: '#FEECEC',
+  green: '#16A34A',
+  greenSoft: '#E7F7EE',
+  amber: '#D97706',
+  amberSoft: '#FEF5E3',
+  purple: '#7C3AED',
+  purpleSoft: '#F1EBFF',
 
-  button: '#0E0F13',
-  headerButton: '#1C1D22',
-  tabBar: '#15161B',
-  tabIdle: '#2A2A32',
+  ink: '#0F1324',
+  overlay: 'rgba(15, 19, 36, 0.45)',
 
-  mapLand: '#EFF0F4',
+  mapLand: '#EEF1F6',
   mapRoad: '#FFFFFF',
-  mapPark: '#D4EDD8',
-  mapBlock: '#F3E3C2',
+  mapPark: '#DDEFE1',
+  mapBlock: '#E7EAF1',
 } as const;
 
 export const radius = {
-  sheet: 32,
-  card: 24,
-  inner: 18,
+  sheet: 28,
+  card: 16,
+  inner: 12,
   pill: 999,
 } as const;
 
 export const font = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semibold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
-  extrabold: 'Manrope_800ExtraBold',
+  regular: 'Poppins_400Regular',
+  medium: 'Poppins_500Medium',
+  semibold: 'Poppins_600SemiBold',
+  bold: 'Poppins_700Bold',
+  extrabold: 'Poppins_700Bold',
 } as const;
 
 export type FontWeight = keyof typeof font;
 
 export const shadow = {
   card: {
-    shadowColor: '#0E0F13',
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowColor: '#1A1F33',
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 1,
   },
-  floating: {
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 12,
+  raised: {
+    shadowColor: '#1A1F33',
+    shadowOpacity: 0.12,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
 } as const;
 
-/** Height reserved at the bottom of scrollable screens for the floating tab bar. */
-export const TAB_BAR_SPACE = 112;
+export const TAB_BAR_HEIGHT = 72;

@@ -1,195 +1,92 @@
 /**
- * Shared domain types. These mirror the JSON contract the HTTP backend must
- * implement (see README → "Backend API contract").
+ * Types for the KHCOLO Atten API (Laravel, /api/v1). Geo types are shared with
+ * the map and geofence helpers.
  */
 
-export type GeoPoint = {
-  latitude: number;
-  longitude: number;
-};
+export type GeoPoint = { latitude: number; longitude: number };
 
 /** A round geofence: a centre point and a radius in metres. */
-export type CircleArea = {
-  id: string;
-  name: string;
-  address?: string;
-  kind: 'circle';
-  center: GeoPoint;
-  radiusMeters: number;
-};
-
-/** A polygon geofence, for sites that are not round (campus, warehouse yard). */
-export type PolygonArea = {
-  id: string;
-  name: string;
-  address?: string;
-  kind: 'polygon';
-  /** Vertices in order; the polygon is closed automatically. */
-  points: GeoPoint[];
-};
-
+export type CircleArea = { id: string; name: string; address?: string; kind: 'circle'; center: GeoPoint; radiusMeters: number };
+/** A polygon geofence, for sites that are not round. */
+export type PolygonArea = { id: string; name: string; address?: string; kind: 'polygon'; points: GeoPoint[] };
 export type AllowedArea = CircleArea | PolygonArea;
 
-export type WorkShift = {
-  /** Shift start, local time `HH:mm`. */
-  start: string;
-  /** Shift end, local time `HH:mm`. */
-  end: string;
-  /** Minutes after `start` that still count as on time. */
-  graceMinutes: number;
-  /** Earliest time a break is expected to start, `HH:mm`. */
-  breakStart: string;
-  /** Unpaid break allowance, in minutes. */
-  breakMinutes: number;
-  /** Working days, 0 = Sunday … 6 = Saturday. */
-  workDays: number[];
-};
-
-/** Where the staff member is working from. Only `office` is tied to an allowed area. */
 export type WorkMode = 'office' | 'remote' | 'field';
 
-export type LeaveType = 'annual' | 'sick' | 'unpaid';
+/** A GPS reading sent with every check-in / check-out. */
+export type LocationFix = GeoPoint & { accuracy: number | null; mocked: boolean; timestamp: number };
 
-export type LeaveBalance = {
-  type: LeaveType;
-  totalDays: number;
-  usedDays: number;
+export type Role = 'admin' | 'supervisor' | 'staff';
+
+export type Tenant = { id: string; name: string; code: string; timezone: string; country_code: string };
+
+export type Me = {
+  id: number; employee_code: string; name: string; email: string | null; phone: string | null; role: Role; permissions: string[];
+  department: { id: number; name: string } | null; position: string | null; hire_date: string | null; language: 'en' | 'km';
+  avatar_url: string | null; must_change_password: boolean;
 };
 
-export type LeaveRequest = {
-  id: string;
-  type: LeaveType;
-  /** First and last day, `YYYY-MM-DD`, inclusive. */
-  from: string;
-  to: string;
-  /** Working days the request covers. */
-  days: number;
-  reason?: string;
-  status: 'pending' | 'approved' | 'rejected';
-  createdAt: string;
+export type PunchSummary = {
+  id: number; type: 'in' | 'out'; at: string; status: string; offset_minutes: number; mode: WorkMode; source: string;
+  verified_by: string | null; location: number | null; distance_meters: number | null;
 };
 
-export type NewLeaveRequest = Pick<LeaveRequest, 'type' | 'from' | 'to' | 'reason'>;
+export type Session = { timetable_id: number; name: string; start: string; end: string; in: PunchSummary | null; out: PunchSummary | null };
 
-export type StaffProfile = {
-  id: string;
-  employeeId: string;
-  name: string;
-  email: string;
-  phone?: string;
-  position: string;
-  department: string;
-  avatarUrl?: string;
-  /** `YYYY-MM-DD` */
-  joinedOn: string;
-  shift: WorkShift;
-  allowedAreas: AllowedArea[];
-  /** Work modes this person may check in with. */
-  allowedModes: WorkMode[];
-  leaveBalances: LeaveBalance[];
+export type Site = {
+  id: number; name: string; address: string | null; kind: 'circle' | 'polygon'; latitude: number | null; longitude: number | null;
+  radius_meters: number; polygon: GeoPoint[] | null;
 };
 
-/** A GPS reading as sent to the backend with every check-in / check-out. */
-export type LocationFix = GeoPoint & {
-  /** Horizontal accuracy radius in metres, or null when the device did not report one. */
-  accuracy: number | null;
-  /** True when the OS reports the position as coming from a mock/simulated provider. */
-  mocked: boolean;
-  /** Epoch milliseconds when the fix was taken. */
-  timestamp: number;
+export type Today = {
+  date: string; working: boolean; reason: string | null; holiday: string | null; shift: { id: number; name: string } | null;
+  sessions: Session[]; extra_punches: PunchSummary[];
+  next: { type: 'in' | 'out'; timetable_id: number | null; label: string; open: boolean; opens_at: string | null; closes_at: string | null; scheduled_at: string | null } | null;
+  worked_minutes: number;
+  rules: { verification: 'gps' | 'ip' | 'gps_or_ip' | 'gps_and_ip' | 'qr'; allowed_modes: WorkMode[]; require_selfie: boolean; max_gps_accuracy_meters: number };
+  locations: Site[]; server_time: string; timezone: string;
 };
 
-/** Body of a check-in / check-out request. */
-export type PunchRequest = {
-  location: LocationFix;
-  mode: WorkMode;
-  /** How the device confirmed who is punching. Client-reported; informative only. */
-  verification: 'biometric' | 'none';
+export type DayStatus =
+  | 'present' | 'late' | 'early' | 'incomplete' | 'in_progress' | 'absent' | 'not_yet' | 'leave' | 'holiday' | 'weekend' | 'day_off' | 'rest_day_work' | 'upcoming';
+
+export type DayPunch = { type: 'in' | 'out'; time: string; status: string; timetable_id: number | null; site: string | null; source: string };
+export type Day = {
+  date: string; status: DayStatus; scheduled: boolean; holiday: string | null; shift: string | null;
+  leave: { code: string; name: string; color: string | null; part: string; days_on_date: number } | null;
+  punches: DayPunch[]; worked_minutes: number; overtime_minutes: number; late_count: number; late_minutes: number;
+  early_count: number; early_minutes: number; missing_punches: number;
+};
+export type MonthSummary = {
+  scheduled_days: number; working_days_to_date: number; present_days: number; late_count: number; late_minutes: number; early_count: number;
+  absent_days: number; missing_punches: number; leave_days: number; holidays: number; worked_minutes: number; overtime_minutes: number; attendance_rate: number | null;
 };
 
-export type Punch = {
-  /** ISO-8601 timestamp of the punch (server time). */
-  at: string;
-  location: LocationFix;
-  mode: WorkMode;
-  verification: 'biometric' | 'none';
-  /** The allowed area for office punches; null for remote / field. */
-  areaId: string | null;
-  /** Area name, or "Remote" / "Field" label. */
-  areaName: string;
-  /** Distance to the area centre for office punches, in metres. */
-  distanceMeters: number | null;
+export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+type People = {
+  user: { id: number; name: string; employee_code: string; position: string | null } | null; approver: { id: number; name: string } | null;
+  decided_by: { id: number; name: string } | null; status: RequestStatus; decided_at: string | null; response_note: string | null; created_at: string;
 };
-
-export type BreakPeriod = {
-  start: string;
-  end: string | null;
+export type LeaveRequest = People & {
+  id: number; type: { id: number; name: string; code: string; color: string | null }; start_date: string; end_date: string;
+  part: 'full' | 'am' | 'pm' | 'time'; start_time: string | null; end_time: string | null; days: number; reason: string; has_attachment: boolean;
 };
-
-export type AttendanceDay = {
-  /** Local calendar date `YYYY-MM-DD`. */
-  date: string;
-  checkIn: Punch | null;
-  checkOut: Punch | null;
-  breaks: BreakPeriod[];
-  /** Set when the day is covered by approved leave. */
-  leave?: LeaveType | null;
+export type Correction = People & {
+  id: number; work_date: string; session: string | null; timetable_id: number | null; punch_type: 'in' | 'out'; requested_time: string;
+  type: { id: number; name: string; code: string } | null; reason: string; has_attachment: boolean;
 };
+export type Overtime = People & { id: number; work_date: string; start_time: string; end_time: string; minutes: number; reason: string };
+export type Paged<T> = { data: T[]; meta: { total: number; current_page: number; last_page: number } };
 
-export type Session = {
-  token: string;
-  user: StaffProfile;
+export type LeaveType = { id: number; name: string; code: string; color: string | null; days_per_year: number; is_paid: boolean; requires_attachment: boolean; active: boolean };
+export type CorrectionType = { id: number; name: string; code: string; requires_attachment: boolean; active: boolean };
+export type Balance = {
+  balance_id: number; leave_type_id: number; name: string; code: string; color: string | null; is_paid: boolean; requires_attachment: boolean;
+  period_start: string; period_end: string; entitled: number; used: number; pending: number; remaining: number;
 };
-
-export type ApiErrorCode =
-  | 'INVALID_CREDENTIALS'
-  | 'UNAUTHORIZED'
-  | 'OUTSIDE_AREA'
-  | 'LOW_ACCURACY'
-  | 'MOCK_LOCATION'
-  | 'STALE_LOCATION'
-  | 'NO_ALLOWED_AREA'
-  | 'ALREADY_CHECKED_IN'
-  | 'NOT_CHECKED_IN'
-  | 'ALREADY_CHECKED_OUT'
-  | 'ON_BREAK'
-  | 'NOT_ON_BREAK'
-  | 'MODE_NOT_ALLOWED'
-  | 'INVALID_LEAVE'
-  | 'INSUFFICIENT_LEAVE'
-  | 'NETWORK'
-  | 'UNKNOWN';
-
-export class ApiError extends Error {
-  readonly code: ApiErrorCode;
-  readonly status?: number;
-
-  constructor(code: ApiErrorCode, message: string, status?: number) {
-    super(message);
-    this.name = 'ApiError';
-    this.code = code;
-    this.status = status;
-  }
-}
-
-/**
- * Everything the app needs from a backend. Two implementations ship:
- * `createMockApi` (on-device demo backend) and `createHttpApi` (REST).
- */
-export interface AttendanceApi {
-  readonly kind: 'mock' | 'http';
-  /** `login` is an employee ID (e.g. KH-0241) or an email address. */
-  signIn(login: string, password: string): Promise<Session>;
-  signOut(token: string): Promise<void>;
-  getProfile(token: string): Promise<StaffProfile>;
-  /** Days in the inclusive range, oldest first. Days without records may be omitted. */
-  listDays(token: string, from: string, to: string): Promise<AttendanceDay[]>;
-  checkIn(token: string, request: PunchRequest): Promise<AttendanceDay>;
-  checkOut(token: string, request: PunchRequest): Promise<AttendanceDay>;
-  startBreak(token: string): Promise<AttendanceDay>;
-  endBreak(token: string): Promise<AttendanceDay>;
-  listLeaveRequests(token: string): Promise<LeaveRequest[]>;
-  requestLeave(token: string, request: NewLeaveRequest): Promise<LeaveRequest>;
-  /** Demo backend only: move an allowed area so the demo can be tried anywhere. */
-  moveAreaTo?(token: string, areaId: string, point: GeoPoint): Promise<StaffProfile>;
-}
+export type Timetable = { id: number; name: string; start_time: string; end_time: string };
+export type Notice = { id: string; kind: string; data: { title: string; body: string; screen?: string; [k: string]: unknown }; read: boolean; created_at: string };
+export type TeamMember = {
+  id: number; name: string; employee_code: string; position: string | null; department: string | null;
+  today: { status?: DayStatus; punches?: DayPunch[]; worked_minutes?: number; leave?: Day['leave']; holiday?: string | null };
+};

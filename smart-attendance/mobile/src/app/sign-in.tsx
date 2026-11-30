@@ -1,238 +1,100 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StatusBar } from 'expo-status-bar';
-import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from 'react-native';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/AppText';
-import { Button } from '@/components/ui/primitives';
-import { TextField } from '@/components/ui/TextField';
+import { Banner, Button, Field, Input } from '@/components/ui/kit';
 import { config } from '@/config';
-import { DEMO_EMPLOYEE_ID, DEMO_PASSWORD } from '@/lib/api/mock/seed';
-import { describeError } from '@/lib/attendance/AttendanceProvider';
+import { errorMessage } from '@/lib/api/queries';
 import { useAuth } from '@/lib/auth/AuthProvider';
-import { contactHr } from '@/lib/support/contactHr';
+import { parseInvite, scanBus } from '@/lib/scan';
+import { secureStorage } from '@/lib/storage/secureStorage';
 import { colors, radius } from '@/theme';
 
-export default function SignInScreen() {
-  const insets = useSafeAreaInsets();
-  const { signIn } = useAuth();
-  const [login, setLogin] = useState('');
-  const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(true);
-  const [errors, setErrors] = useState<{ login?: string; password?: string; form?: string }>({});
-  const [busy, setBusy] = useState(false);
-  const passwordRef = useRef<TextInputInstance>(null);
+const LAST_COMPANY = 'khatt.lastCompany';
 
-  const submit = async (l = login, p = password) => {
-    const next: typeof errors = {};
-    if (l.trim().length < 3) next.login = 'Enter your employee ID or work email.';
-    if (p.length === 0) next.password = 'Enter your password.';
-    setErrors(next);
-    if (next.login || next.password) return;
+export default function SignInScreen() {
+  const { signIn } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [company, setCompany] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    secureStorage.get(LAST_COMPANY).then((c) => c && setCompany(c)).catch(() => undefined);
+    return scanBus.listen((value) => {
+      const invite = parseInvite(value);
+      if (!invite) return setError("That QR code isn't a KHCOLO Atten invite.");
+      setCompany(invite.company);
+      setUsername(invite.employeeCode);
+      setError(null);
+    });
+  }, []);
+
+  const submit = async () => {
     setBusy(true);
+    setError(null);
     try {
-      await signIn(l.trim(), p, remember);
-    } catch (err) {
-      setErrors({ form: describeError(err) });
+      await signIn(company, username, password);
+      secureStorage.set(LAST_COMPANY, company.trim().toLowerCase()).catch(() => undefined);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
       setBusy(false);
     }
   };
 
-  const signInWithDemo = () => {
-    setLogin(DEMO_EMPLOYEE_ID);
-    setPassword(DEMO_PASSWORD);
-    submit(DEMO_EMPLOYEE_ID, DEMO_PASSWORD);
-  };
-
   return (
-    <View style={styles.root}>
-      <StatusBar style="light" />
-      <View style={styles.rings} pointerEvents="none">
-        <View style={[styles.ring, { width: 280, height: 280, borderRadius: 140, top: -58, right: -136 }]} />
-        <View style={[styles.ring, { width: 172, height: 172, borderRadius: 86, top: -4, right: -82 }]} />
+    <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
+      <View style={styles.logo}>
+        <Ionicons name="finger-print" size={34} color="#fff" />
       </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <View style={[styles.hero, { paddingTop: insets.top + 84 }]}>
-            <View style={styles.brand}>
-              <View style={styles.logo}>
-                <Ionicons name="stopwatch-outline" size={24} color="#fff" />
-              </View>
-              <AppText variant="title" weight="extrabold" color="#fff" style={{ fontSize: 18.5 }}>
-                {config.brandName}
-              </AppText>
-            </View>
-            <AppText variant="body" weight="regular" color={colors.textOnDarkMuted} style={{ marginTop: 46, fontSize: 15 }}>
-              Track your time, simply
-            </AppText>
-            <AppText variant="display" color="#fff" style={{ fontSize: 31, lineHeight: 39 }}>
-              Welcome back!
-            </AppText>
+      <AppText variant="display" style={{ marginTop: 24 }}>Welcome back 👋</AppText>
+      <AppText muted style={{ marginTop: 6 }}>Sign in to clock in, request leave and see your hours.</AppText>
+
+      <Pressable onPress={() => router.push({ pathname: '/scan', params: { purpose: 'invite' } })} style={styles.scan}>
+        <View style={styles.scanIcon}><Ionicons name="qr-code-outline" size={22} color={colors.primary} /></View>
+        <View style={{ flex: 1 }}>
+          <AppText weight="semibold">Scan invite QR</AppText>
+          <AppText variant="caption" muted>Fills in your company and employee ID</AppText>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
+      </Pressable>
+
+      <View style={{ gap: 16, marginTop: 24 }}>
+        <Field label="Company code">
+          <Input icon="business-outline" value={company} onChangeText={setCompany} placeholder="e.g. angkor" autoCapitalize="none" autoCorrect={false} />
+        </Field>
+        <Field label="Employee ID or email">
+          <Input icon="person-outline" value={username} onChangeText={setUsername} placeholder="KH-0241" autoCapitalize="characters" autoCorrect={false} textContentType="username" />
+        </Field>
+        <Field label="Password">
+          <View>
+            <Input icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="••••••••" secureTextEntry={!show} textContentType="password" onSubmitEditing={submit} returnKeyType="go" />
+            <Pressable onPress={() => setShow((s) => !s)} style={styles.eye} hitSlop={10} accessibilityLabel={show ? 'Hide password' : 'Show password'}>
+              <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textSubtle} />
+            </Pressable>
           </View>
-
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
-            <AppText variant="heading" style={{ marginBottom: 2, fontSize: 20 }}>
-              Sign in to your account
-            </AppText>
-
-            {errors.form ? (
-              <View style={styles.formError} accessibilityRole="alert">
-                <Ionicons name="alert-circle" size={20} color={colors.red} />
-                <AppText variant="label" weight="medium" color={colors.red} style={{ flex: 1 }}>
-                  {errors.form}
-                </AppText>
-              </View>
-            ) : null}
-
-            <TextField
-              label="Employee ID or email"
-              icon="person-outline"
-              value={login}
-              onChangeText={setLogin}
-              placeholder="e.g. KH-0241"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="username"
-              textContentType="username"
-              returnKeyType="next"
-              onSubmitEditing={() => passwordRef.current?.focus()}
-              error={errors.login}
-              editable={!busy}
-            />
-            <TextField
-              ref={passwordRef}
-              label="Password"
-              icon="lock-closed-outline"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Your password"
-              secure
-              autoCapitalize="none"
-              autoComplete="current-password"
-              textContentType="password"
-              returnKeyType="go"
-              onSubmitEditing={() => submit()}
-              error={errors.password}
-              editable={!busy}
-            />
-
-            <View style={styles.optionsRow}>
-              <Pressable
-                onPress={() => setRemember((r) => !r)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: remember }}
-                hitSlop={8}
-                style={styles.remember}>
-                <View style={[styles.checkbox, remember && styles.checkboxOn]}>
-                  {remember ? <Ionicons name="checkmark" size={15} color="#fff" /> : null}
-                </View>
-                <AppText variant="body" weight="semibold" color="#3F4048">
-                  Remember me
-                </AppText>
-              </Pressable>
-              <Pressable
-                onPress={() =>
-                  contactHr('Reset password', 'Passwords are reset by HR. Send them your employee ID and they will help.')
-                }
-                accessibilityRole="link"
-                hitSlop={8}>
-                <AppText variant="body" weight="bold" color={colors.accent}>
-                  Forgot password?
-                </AppText>
-              </Pressable>
-            </View>
-
-            <Button title="Sign in" iconRight="arrow-forward" onPress={() => submit()} loading={busy} style={{ marginTop: 8 }} />
-
-            <View style={{ flex: 1, minHeight: 32 }} />
-
-            {config.demoMode ? (
-              <Pressable onPress={signInWithDemo} disabled={busy} accessibilityRole="button" style={styles.demo}>
-                <Ionicons name="sparkles-outline" size={16} color={colors.primary} />
-                <AppText variant="caption" weight="semibold" muted>
-                  Demo: {DEMO_EMPLOYEE_ID} · {DEMO_PASSWORD}
-                </AppText>
-                <AppText variant="caption" weight="bold" color={colors.primary}>
-                  Use demo
-                </AppText>
-              </Pressable>
-            ) : null}
-
-            <View style={styles.footer}>
-              <AppText variant="body" weight="regular" muted>
-                Trouble signing in?{' '}
-              </AppText>
-              <Pressable
-                onPress={() => contactHr('Sign-in help', 'HR can unlock your account or confirm your employee ID.')}
-                accessibilityRole="link"
-                hitSlop={8}>
-                <AppText variant="body" weight="bold" color={colors.primary}>
-                  Contact HR
-                </AppText>
-              </Pressable>
-            </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+        </Field>
+        {error && <Banner text={error} />}
+        <Button title="Sign In" onPress={submit} loading={busy} disabled={!company || !username || !password} style={{ marginTop: 4 }} />
+        <Pressable onPress={() => (setCompany(config.demoCompany), setUsername('KH-0241'), setPassword('demo1234'))} style={{ alignSelf: 'center', padding: 8 }}>
+          <AppText variant="label" color={colors.primary} weight="semibold">Try the demo company</AppText>
+        </Pressable>
+      </View>
+      <AppText variant="caption" muted style={{ textAlign: 'center', marginTop: 24 }}>Forgot your password? Ask HR to reset it.</AppText>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink, overflow: 'hidden' },
-  rings: { ...StyleSheet.absoluteFill },
-  ring: { position: 'absolute', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
-  hero: { paddingHorizontal: 22, paddingBottom: 80 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  logo: {
-    width: 47,
-    height: 47,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheet: {
-    flexGrow: 1,
-    marginHorizontal: 8,
-    backgroundColor: colors.sheet,
-    borderTopLeftRadius: radius.sheet + 4,
-    borderTopRightRadius: radius.sheet + 4,
-    paddingHorizontal: 14,
-    paddingTop: 26,
-    gap: 16,
-  },
-  formError: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.redSoft,
-    padding: 14,
-    borderRadius: radius.inner,
-  },
-  optionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
-  remember: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: colors.textSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  demo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    alignSelf: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-  },
-  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' },
+  logo: { width: 64, height: 64, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  scan: { marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.card, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  scanIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  eye: { position: 'absolute', right: 14, top: 15 },
 });

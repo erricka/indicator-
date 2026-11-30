@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Middleware\EnsurePermission;
+use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\EnsureTenantUser;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,9 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'tenant.user' => \App\Http\Middleware\EnsureTenantUser::class,
-            'super.admin' => \App\Http\Middleware\EnsureSuperAdmin::class,
-            'permission' => \App\Http\Middleware\EnsurePermission::class,
+            'tenant.user' => EnsureTenantUser::class,
+            'super.admin' => EnsureSuperAdmin::class,
+            'permission' => EnsurePermission::class,
         ]);
         // Office-IP check-in relies on the client IP, so only trust X-Forwarded-For
         // from the load balancer named in TRUSTED_PROXIES (a real environment variable).
