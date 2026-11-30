@@ -93,6 +93,7 @@ class LeaveService
             $balance = $this->balance($user, $type, $date);
 
             return [
+                'balance_id' => $balance->id,
                 'leave_type_id' => $type->id,
                 'name' => $type->name,
                 'code' => $type->code,

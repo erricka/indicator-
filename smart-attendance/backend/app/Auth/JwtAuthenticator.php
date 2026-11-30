@@ -39,7 +39,9 @@ class JwtAuthenticator
             return null;
         }
 
-        $tenant = Cache::remember("tenant:{$claims->tid}", 60, fn () => Tenant::query()->find($claims->tid));
+        // Cache plain attributes: the cache store refuses to unserialize objects.
+        $attributes = Cache::remember("tenant:{$claims->tid}", 60, fn () => Tenant::query()->find($claims->tid)?->getAttributes());
+        $tenant = $attributes === null ? null : (new Tenant)->newFromBuilder($attributes);
         if ($tenant === null || ! $tenant->isActive()) {
             return null;
         }

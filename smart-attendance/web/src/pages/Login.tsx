@@ -1,0 +1,133 @@
+import { Building2, CheckCircle2, Eye, EyeOff, Lock, MapPin, ShieldCheck, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router';
+import { Logo } from '@/components/Logo';
+import { Avatar, Button, Chip, cx, Field, Input } from '@/components/ui';
+import { ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+
+export function LoginPage() {
+  const { login, me } = useAuth();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<'company' | 'platform'>(() => (localStorage.getItem('khatt.lastMode') as 'platform') ?? 'company');
+  const [company, setCompany] = useState(() => localStorage.getItem('khatt.lastCompany') ?? '');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (me) return <Navigate to={me.type === 'super_admin' ? '/platform' : '/'} replace />;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await login(mode === 'company' ? company.trim().toLowerCase() : null, username.trim(), password);
+      localStorage.setItem('khatt.lastMode', mode);
+      if (mode === 'company') localStorage.setItem('khatt.lastCompany', company.trim().toLowerCase());
+      navigate(mode === 'platform' ? '/platform' : '/', { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not reach the server. Check your connection.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid min-h-full lg:grid-cols-[minmax(460px,1fr)_1.1fr]">
+      <div className="flex flex-col px-6 py-8 sm:px-12 lg:px-16">
+        <Logo subtitle="Atten · HR Admin" />
+        <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-12">
+          <h1 className="text-[32px] leading-tight font-bold tracking-[-0.02em] text-ink">Welcome back</h1>
+          <p className="mt-2 text-[15px] text-muted">Sign in to manage attendance, leave and your team.</p>
+
+          <div className="mt-8 flex rounded-xl border border-line bg-subtle p-1">
+            {(['company', 'platform'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => (setMode(m), setError(null))}
+                className={cx('flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] text-sm font-semibold transition', mode === m ? 'bg-surface text-ink shadow-card ring-1 ring-line' : 'text-muted')}
+              >
+                {m === 'company' ? <Building2 className="size-4" /> : <ShieldCheck className="size-4" />}
+                {m === 'company' ? 'Company' : 'Platform owner'}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            {mode === 'company' && (
+              <Field label="Company code" hint="The short code your provider gave you, e.g. angkor.">
+                <Input icon={<Building2 className="size-4" />} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="company-code" autoCapitalize="none" required />
+              </Field>
+            )}
+            <Field label={mode === 'company' ? 'Employee ID or email' : 'Email'}>
+              <Input icon={<UserRound className="size-4" />} value={username} onChange={(e) => setUsername(e.target.value)} placeholder={mode === 'company' ? 'ADMIN1' : 'you@company.com'} autoComplete="username" required />
+            </Field>
+            <Field label="Password">
+              <div className="relative">
+                <Input icon={<Lock className="size-4" />} type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                <button type="button" onClick={() => setShow((s) => !s)} className="absolute top-1/2 right-3 -translate-y-1/2 text-muted" aria-label={show ? 'Hide password' : 'Show password'}>
+                  {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </Field>
+            {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
+            <Button variant="primary" size="lg" type="submit" loading={busy} className="w-full">
+              Sign in
+            </Button>
+          </form>
+          <p className="mt-6 text-center text-[13px] text-muted">Staff check in with the KHCOLO Atten mobile app.</p>
+        </div>
+        <div className="text-xs text-muted">© {new Date().getFullYear()} KHCOLO · Secure sign-in (OAuth2 · JWT)</div>
+      </div>
+
+      <div className="relative hidden overflow-hidden bg-[#1438A8] lg:block">
+        <div className="absolute inset-0 bg-[radial-gradient(120%_80%_at_20%_10%,#3f74ff_0%,#1d4ed8_45%,#172a7a_100%)]" />
+        <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(#fff_1px,transparent_1px),linear-gradient(90deg,#fff_1px,transparent_1px)] [background-size:56px_56px]" />
+        <div className="relative flex h-full flex-col justify-center px-14 py-16 xl:px-20">
+          <div className="max-w-[520px]">
+            <Chip tone="blue" className="border-white/25 bg-white/10 text-white">Multi-company · Multi-branch</Chip>
+            <h2 className="mt-5 text-[40px] leading-[1.1] font-bold tracking-[-0.02em] text-white">Attendance that runs itself.</h2>
+            <p className="mt-4 text-[17px] leading-relaxed text-white/75">GPS check-in, shifts, leave and approvals — with reports that skip weekends and public holidays automatically.</p>
+          </div>
+          <div className="relative mt-12 max-w-[560px]">
+            <div className="rounded-2xl border border-white/20 bg-white p-5 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <div className="text-[15px] font-semibold text-[#16181d]">Today's attendance</div>
+                <Chip tone="green" icon={<CheckCircle2 className="size-3.5" />}>Live</Chip>
+              </div>
+              <div className="mt-4 grid grid-cols-4 gap-3">
+                {[['Present', '42', '#10b981'], ['Late', '3', '#f59e0b'], ['On leave', '4', '#8b5cf6'], ['Absent', '1', '#ef4444']].map(([l, v, c]) => (
+                  <div key={l} className="rounded-xl border border-[#eceef2] p-3">
+                    <div className="text-xs text-[#6b7280]">{l}</div>
+                    <div className="mt-1 text-2xl font-semibold" style={{ color: c }}>{v}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 space-y-2.5">
+                {[['Sokha Kim', '07:56', 'On time', 'green'], ['Dara Chan', '08:14', 'Late 14m', 'amber'], ['Bopha Keo', '—', 'Annual leave', 'purple']].map(([n, t, s, tone]) => (
+                  <div key={n} className="flex items-center gap-3 rounded-xl border border-[#eceef2] px-3 py-2.5">
+                    <Avatar name={n} size={32} />
+                    <div className="flex-1 text-sm font-medium text-[#16181d]">{n}</div>
+                    <div className="text-sm text-[#6b7280] tabular-nums">{t}</div>
+                    <Chip tone={tone as 'green'}>{s}</Chip>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="absolute -right-6 -bottom-8 flex items-center gap-3 rounded-2xl border border-white/20 bg-white px-4 py-3 shadow-2xl">
+              <span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><MapPin className="size-5" /></span>
+              <div>
+                <div className="text-sm font-semibold text-[#16181d]">Checked in at Head Office</div>
+                <div className="text-xs text-[#6b7280]">Inside the 150 m geofence · GPS ±6 m</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -33,6 +33,7 @@ class UserResource extends JsonResource
             'status' => $this->status,
             'language' => $this->language,
             'attendance_rules' => (object) ($this->attendance_rules ?? []),
+            'location_ids' => $this->whenLoaded('locations', fn () => $this->locations->pluck('id')),
             'avatar_url' => $this->avatar_path ? Storage::disk('public')->url($this->avatar_path) : null,
             'must_change_password' => $this->must_change_password,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
