@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/AppText';
-import { Avatar, Button } from '@/components/ui/primitives';
+import { Avatar, Button } from '@/components/ui/kit';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { colors } from '@/theme';
 
@@ -36,13 +36,13 @@ export default function UnlockScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 28 }]}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <View style={styles.center}>
-        <Avatar name={user?.name ?? '?'} size={96} ring />
-        <AppText variant="body" weight="regular" color={colors.textOnDarkMuted} style={{ marginTop: 24 }}>
+        <Avatar name={user?.name ?? '?'} size={96} />
+        <AppText variant="body" weight="regular" color={colors.textMuted} style={{ marginTop: 24 }}>
           Session locked
         </AppText>
-        <AppText variant="display" color={colors.textOnDark}>
+        <AppText variant="display">
           Hi, {firstName}
         </AppText>
         <Pressable
@@ -53,14 +53,14 @@ export default function UnlockScreen() {
           style={({ pressed }) => [styles.bioButton, pressed && { opacity: 0.8 }]}>
           <Ionicons name={icon} size={40} color="#fff" />
         </Pressable>
-        <AppText variant="label" weight="medium" color={failed ? colors.notify : colors.textOnDarkMuted}>
+        <AppText variant="label" weight="medium" color={failed ? colors.red : colors.textMuted}>
           {failed ? `${biometric.label} didn't match. Try again.` : `Unlock with ${biometric.label}`}
         </AppText>
       </View>
       <View style={{ gap: 12, paddingHorizontal: 22 }}>
         <Button title={`Use ${biometric.label}`} variant="primary" icon={icon} onPress={tryUnlock} loading={busy} />
         <Pressable onPress={signOut} accessibilityRole="button" style={{ alignItems: 'center', padding: 12 }}>
-          <AppText variant="label" weight="semibold" color={colors.textOnDarkMuted}>
+          <AppText variant="label" weight="semibold" color={colors.primary}>
             Sign in with password instead
           </AppText>
         </Pressable>
@@ -70,7 +70,7 @@ export default function UnlockScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink, justifyContent: 'space-between' },
+  root: { flex: 1, backgroundColor: colors.canvas, justifyContent: 'space-between' },
   center: { alignItems: 'center', gap: 4, paddingHorizontal: 24 },
   bioButton: {
     marginTop: 40,
@@ -78,9 +78,7 @@ const styles = StyleSheet.create({
     width: 92,
     height: 92,
     borderRadius: 46,
-    backgroundColor: colors.headerButton,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,5 +1,5 @@
-import type { AllowedArea, LocationFix } from '@/lib/api/types';
-import { offsetPoint } from '@/lib/api/mock/seed';
+import type { AllowedArea, GeoPoint, LocationFix } from '@/lib/api/types';
+
 import {
   distanceMeters,
   distanceToPolygonEdge,
@@ -9,6 +9,14 @@ import {
   validateLocation,
   validatePunchLocation,
 } from '@/lib/geo/geofence';
+
+/** A point `north` / `east` metres away from `origin`. */
+function offsetPoint(origin: GeoPoint, north: number, east: number): GeoPoint {
+  return {
+    latitude: origin.latitude + north / 111_320,
+    longitude: origin.longitude + east / (111_320 * Math.cos((origin.latitude * Math.PI) / 180)),
+  };
+}
 
 const office = { latitude: 11.5564, longitude: 104.9282 };
 const circle: AllowedArea = { id: 'c', name: 'Office', kind: 'circle', center: office, radiusMeters: 150 };

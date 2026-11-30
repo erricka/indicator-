@@ -1,142 +1,111 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
 import { config } from '@/config';
-import { api, ApiError, type StaffProfile } from '@/lib/api';
+import { api, sessionStore, signIn as apiSignIn, signOut as apiSignOut } from '@/lib/api/client';
+import type { Me, Tenant } from '@/lib/api/types';
+import { setDisplayTimezone } from '@/lib/format';
+import { registerForPush, unregisterPush } from '@/lib/push';
 import { secureStorage } from '@/lib/storage/secureStorage';
 
 import { authenticateBiometric, getBiometricInfo, type BiometricInfo } from './biometrics';
 
-const TOKEN_KEY = 'sa.session.token';
-const BIOMETRIC_KEY = 'sa.biometric.enabled';
-const PROFILE_CACHE_KEY = 'sa.profile.cache';
+const BIOMETRIC_KEY = 'khatt.biometric';
 /** Re-lock with biometrics after the app has been in the background this long. */
-const RELOCK_AFTER_MS = 60_000;
+const RELOCK_AFTER_MS = 5 * 60_000;
 
 export type AuthStatus = 'loading' | 'signedOut' | 'locked' | 'signedIn';
 
-type AuthContextValue = {
+type AuthValue = {
   status: AuthStatus;
-  token: string | null;
-  user: StaffProfile | null;
+  user: Me | null;
+  tenant: Tenant | null;
   biometric: BiometricInfo;
   biometricEnabled: boolean;
-  /** `login` is an employee ID or email. With `remember` off the session ends when the app closes. */
-  signIn(login: string, password: string, remember?: boolean): Promise<void>;
+  can(...permissions: string[]): boolean;
+  signIn(company: string, username: string, password: string): Promise<void>;
   signOut(): Promise<void>;
-  /** Biometric unlock of a stored session. Returns true on success. */
   unlock(): Promise<boolean>;
-  /** Turning it on asks for a biometric check first. Returns the new state. */
-  setBiometricEnabled(enabled: boolean): Promise<boolean>;
-  setUser(user: StaffProfile): void;
-  /** Signs out locally when the backend says the session is no longer valid. */
-  handleAuthError(error: unknown): boolean;
+  setBiometricEnabled(on: boolean): Promise<boolean>;
+  reload(): Promise<void>;
 };
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+const Ctx = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>('loading');
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUserState] = useState<StaffProfile | null>(null);
+  const [user, setUser] = useState<Me | null>(null);
+  const [tenant, setTenant] = useState<Tenant | null>(null);
   const [biometric, setBiometric] = useState<BiometricInfo>({ available: false, label: 'Biometrics', kind: 'none' });
-  const [biometricEnabled, setBiometricEnabledState] = useState(false);
-  const backgroundedAt = useRef<number | null>(null);
+  const [biometricEnabled, setBio] = useState(false);
+  const background = useRef<number | null>(null);
 
-  const setUser = useCallback((next: StaffProfile) => {
-    setUserState(next);
-    AsyncStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(next)).catch(() => undefined);
+  const loadMe = useCallback(async () => {
+    const me = await api<{ type: string; user: Me; tenant: Tenant }>('/me');
+    setDisplayTimezone(me.tenant.timezone);
+    setUser(me.user);
+    setTenant(me.tenant);
+    return me;
   }, []);
 
-  const clearSession = useCallback(async () => {
-    setToken(null);
-    setUserState(null);
+  const reset = useCallback(() => {
+    setUser(null);
+    setTenant(null);
     setStatus('signedOut');
-    await Promise.all([
-      secureStorage.remove(TOKEN_KEY),
-      AsyncStorage.removeItem(PROFILE_CACHE_KEY),
-    ]).catch(() => undefined);
-  }, []);
+    qc.clear();
+  }, [qc]);
 
-  // Restore a saved session on launch.
   useEffect(() => {
-    let cancelled = false;
+    sessionStore.onSignedOut(reset);
     (async () => {
-      const [bio, savedToken, bioPref] = await Promise.all([
-        getBiometricInfo(),
-        secureStorage.get(TOKEN_KEY).catch(() => null),
-        secureStorage.get(BIOMETRIC_KEY).catch(() => null),
-      ]);
-      if (cancelled) return;
-      setBiometric(bio);
-      const bioOn = bio.available && bioPref === '1';
-      setBiometricEnabledState(bioOn);
-      if (!savedToken) {
-        setStatus('signedOut');
-        return;
-      }
-
-      let profile: StaffProfile | null = null;
+      const [info, bio] = await Promise.all([getBiometricInfo(), secureStorage.get(BIOMETRIC_KEY).catch(() => null)]);
+      setBiometric(info);
+      const bioOn = bio === '1' && info.available;
+      setBio(bioOn);
+      const s = await sessionStore.load();
+      if (!s) return setStatus('signedOut');
       try {
-        profile = await api.getProfile(savedToken);
-        AsyncStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile)).catch(() => undefined);
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'UNAUTHORIZED') {
-          if (!cancelled) await clearSession();
-          return;
-        }
-        // Offline: fall back to the cached profile so the app still opens.
-        const cached = await AsyncStorage.getItem(PROFILE_CACHE_KEY).catch(() => null);
-        profile = cached ? (JSON.parse(cached) as StaffProfile) : null;
-      }
-      if (cancelled) return;
-      if (!profile) {
+        await loadMe();
+        setStatus(bioOn ? 'locked' : 'signedIn');
+        registerForPush().catch(() => undefined);
+      } catch {
+        await sessionStore.save(null);
         setStatus('signedOut');
-        return;
       }
-      setToken(savedToken);
-      setUserState(profile);
-      setStatus(bioOn ? 'locked' : 'signedIn');
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [clearSession]);
+  }, [loadMe, reset]);
 
-  // Lock again after time in the background when biometric unlock is on.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'background') {
-        backgroundedAt.current = Date.now();
-      } else if (next === 'active' && backgroundedAt.current != null) {
-        const away = Date.now() - backgroundedAt.current;
-        backgroundedAt.current = null;
-        if (biometricEnabled && away > RELOCK_AFTER_MS) {
-          setStatus((s) => (s === 'signedIn' ? 'locked' : s));
-        }
+      if (next === 'background') background.current = Date.now();
+      if (next === 'active' && background.current) {
+        const away = Date.now() - background.current;
+        background.current = null;
+        if (biometricEnabled && away > RELOCK_AFTER_MS) setStatus((s) => (s === 'signedIn' ? 'locked' : s));
+        if (away > 60_000) qc.invalidateQueries();
       }
     });
     return () => sub.remove();
-  }, [biometricEnabled]);
+  }, [biometricEnabled, qc]);
 
   const signIn = useCallback(
-    async (login: string, password: string, remember = true) => {
-      const session = await api.signIn(login, password);
-      if (remember) await secureStorage.set(TOKEN_KEY, session.token);
-      else await secureStorage.remove(TOKEN_KEY).catch(() => undefined);
-      setToken(session.token);
-      setUser(session.user);
+    async (company: string, username: string, password: string) => {
+      qc.clear();
+      await apiSignIn(company.trim().toLowerCase(), username.trim(), password);
+      await loadMe();
       setStatus('signedIn');
+      registerForPush().catch(() => undefined);
     },
-    [setUser],
+    [loadMe, qc],
   );
 
   const signOut = useCallback(async () => {
-    const current = token;
-    await clearSession();
-    if (current) await api.signOut(current).catch(() => undefined);
-  }, [token, clearSession]);
+    await unregisterPush().catch(() => undefined);
+    await apiSignOut();
+    reset();
+  }, [reset]);
 
   const unlock = useCallback(async () => {
     const ok = await authenticateBiometric(`Unlock ${config.brandName}`);
@@ -145,59 +114,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setBiometricEnabled = useCallback(
-    async (enabled: boolean) => {
-      if (enabled) {
+    async (on: boolean) => {
+      if (on) {
         if (!biometric.available) return false;
-        const ok = await authenticateBiometric(`Enable ${biometric.label}`);
-        if (!ok) return false;
+        if (!(await authenticateBiometric(`Turn on ${biometric.label}`))) return false;
       }
-      await secureStorage.set(BIOMETRIC_KEY, enabled ? '1' : '0');
-      setBiometricEnabledState(enabled);
-      return enabled;
+      await secureStorage.set(BIOMETRIC_KEY, on ? '1' : '0');
+      setBio(on);
+      return on;
     },
     [biometric],
   );
 
-  const handleAuthError = useCallback(
-    (error: unknown) => {
-      if (error instanceof ApiError && error.code === 'UNAUTHORIZED') {
-        clearSession();
-        return true;
-      }
-      return false;
-    },
-    [clearSession],
-  );
-
-  const value = useMemo<AuthContextValue>(
+  const value = useMemo<AuthValue>(
     () => ({
-      status,
-      token,
-      user,
-      biometric,
-      biometricEnabled,
-      signIn,
-      signOut,
-      unlock,
-      setBiometricEnabled,
-      setUser,
-      handleAuthError,
+      status, user, tenant, biometric, biometricEnabled,
+      can: (...p) => p.some((x) => user?.permissions.includes(x)),
+      signIn, signOut, unlock, setBiometricEnabled,
+      reload: async () => void (await loadMe()),
     }),
-    [status, token, user, biometric, biometricEnabled, signIn, signOut, unlock, setBiometricEnabled, setUser, handleAuthError],
+    [status, user, tenant, biometric, biometricEnabled, signIn, signOut, unlock, setBiometricEnabled, loadMe],
   );
 
-  return <AuthContext value={value}>{children}</AuthContext>;
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-export function useAuth(): AuthContextValue {
-  const ctx = use(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
-  return ctx;
+export function useAuth() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useAuth must be used inside AuthProvider');
+  return v;
 }
 
-/** For screens rendered only while signed in. */
-export function useSession() {
-  const auth = useAuth();
-  if (!auth.token || !auth.user) throw new Error('useSession used without a signed-in user');
-  return { ...auth, token: auth.token, user: auth.user };
+/** The signed-in user; only call inside the signed-in area. */
+export function useMe() {
+  const { user, tenant } = useAuth();
+  if (!user || !tenant) throw new Error('Not signed in');
+  return { user, tenant };
 }

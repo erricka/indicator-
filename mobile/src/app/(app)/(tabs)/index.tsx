@@ -1,207 +1,186 @@
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { ActivityCard, ClockText, EmptyState, OverviewCard, statusTone } from '@/components/attendance/cards';
+import { ClockButton } from '@/components/attendance/ClockButton';
 import { AppText } from '@/components/ui/AppText';
-import { Avatar, Badge, DatePill, HeaderButton, SectionHeader } from '@/components/ui/primitives';
-import { ScreenShell, ScreenTitle } from '@/components/ui/ScreenShell';
+import { Avatar, Banner, Card, Chip, Empty, IconTile, Screen, SectionTitle, type IconName, type Tone } from '@/components/ui/kit';
 import { useNow } from '@/hooks/useNow';
-import { useAttendance } from '@/lib/attendance/AttendanceProvider';
-import {
-  breakStatus,
-  checkInStatus,
-  checkOutStatus,
-  dayEvents,
-  dayPhase,
-  isWorkDay,
-  workedMinutes,
-  type PunchStatus,
-} from '@/lib/attendance/rules';
-import { useSession } from '@/lib/auth/AuthProvider';
-import { formatClock, formatHm, formatLongDate, formatShortDate, fromDateKey, minutesOfDay, parseHm } from '@/lib/time';
+import type { PunchSummary } from '@/lib/api/types';
+import { errorMessage, useToday } from '@/lib/api/queries';
+import { remainingMinutes, sessionViews } from '@/lib/attendance';
+import { useAuth, useMe } from '@/lib/auth/AuthProvider';
+import { fmt, greeting } from '@/lib/format';
 import { colors } from '@/theme';
 
+const PUNCH_STATUS: Record<string, { label: string; tone: Tone }> = {
+  normal: { label: 'On time', tone: 'green' },
+  late: { label: 'Late', tone: 'amber' },
+  early: { label: 'Early', tone: 'amber' },
+  rest_day: { label: 'Rest day', tone: 'blue' },
+};
+
 export default function HomeScreen() {
-  const router = useRouter();
-  const { user } = useSession();
-  const { today, days, todayKey, refresh, leaveRequests } = useAttendance();
+  const { user } = useMe();
+  const { can } = useAuth();
+  const today = useToday();
   const now = useNow(30_000);
-  const [refreshing, setRefreshing] = useState(false);
-  const shift = user.shift;
-  const phase = dayPhase(today);
-  const firstName = user.name.split(' ')[0];
+  const { width } = useWindowDimensions();
+  const itemWidth = Math.min(width - 72, 320);
+  const views = useMemo(() => (today.data ? sessionViews(today.data, now) : []), [today.data, now]);
+  const actionableIndex = views.findIndex((v) => v.actionable);
+  // Rest on the next session to punch, or the last one when the day is done.
+  const firstActionable = actionableIndex >= 0 ? actionableIndex : Math.max(0, views.length - 1);
+  // What the person swiped to; it resets whenever the next session to punch changes.
+  const [swiped, setSwiped] = useState<{ base: number; index: number } | null>(null);
+  const focused = swiped && swiped.base === firstActionable ? swiped.index : firstActionable;
+  const setFocused = (index: number) => setSwiped({ base: firstActionable, index });
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  const inAt = today?.checkIn ? new Date(today.checkIn.at) : null;
-  const outAt = today?.checkOut ? new Date(today.checkOut.at) : null;
-  const lastBreak = today?.breaks[today.breaks.length - 1] ?? null;
-  const breakAt = lastBreak ? new Date(lastBreak.start) : null;
-  const nowMins = minutesOfDay(now);
-  const worked = workedMinutes(today, now);
+  useEffect(() => {
+    scroller.current?.scrollTo({ x: firstActionable * itemWidth, animated: false });
+  }, [firstActionable, itemWidth]);
 
-  const recent = useMemo(
-    () =>
-      [...days.values()]
-        .filter((d) => d.date <= todayKey)
-        .flatMap((d) => dayEvents(d, shift).filter((e) => e.type === 'check_in' || e.type === 'check_out'))
-        .sort((a, b) => b.at.getTime() - a.at.getTime())
-        .slice(0, 3),
-    [days, shift, todayKey],
-  );
+  const current = views[focused];
+  const punches = useMemo(() => {
+    const t = today.data;
+    if (!t) return [];
+    const list: (PunchSummary & { session: string })[] = [];
+    t.sessions.forEach((s) => {
+      if (s.in) list.push({ ...s.in, session: s.name });
+      if (s.out) list.push({ ...s.out, session: s.name });
+    });
+    t.extra_punches.forEach((p) => list.push({ ...p, session: 'Extra' }));
+    return list.sort((a, b) => b.at.localeCompare(a.at));
+  }, [today.data]);
 
-  const notifications = useMemo(() => {
-    const list: string[] = [];
-    if (phase === 'not_started' && isWorkDay(now, shift) && nowMins >= parseHm(shift.start) && !today?.leave) {
-      list.push(`You haven't checked in yet. Your shift started at ${formatHm(shift.start)}.`);
-    }
-    for (const r of leaveRequests.filter((x) => x.status === 'pending')) {
-      list.push(
-        `Leave request ${formatShortDate(fromDateKey(r.from))}${r.to !== r.from ? ` – ${formatShortDate(fromDateKey(r.to))}` : ''} is waiting for approval.`,
-      );
-    }
-    return list;
-  }, [phase, now, nowMins, shift, today, leaveRequests]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await refresh();
-    setRefreshing(false);
-  };
-
-  const goCheckIn = () => router.push('/check-in');
+  const open = (sessionId?: number) => router.push({ pathname: '/check-in', params: sessionId ? { session: String(sessionId) } : {} });
+  const actions: { icon: IconName; label: string; tone: Tone; to: string }[] = [
+    { icon: 'airplane-outline', label: 'Leave', tone: 'purple', to: '/leave' },
+    { icon: 'finger-print-outline', label: 'Fix punch', tone: 'amber', to: '/missed' },
+    { icon: 'timer-outline', label: 'Overtime', tone: 'orange', to: '/overtime' },
+    can('requests.approve') ? { icon: 'people-outline', label: 'My team', tone: 'green', to: '/team' } : { icon: 'calendar-outline', label: 'Calendar', tone: 'blue', to: '/history' },
+  ];
 
   return (
-    <ScreenShell
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
-      header={
-        <View style={{ gap: 26 }}>
-          <View style={styles.topRow}>
-            <HeaderButton icon="grid" label="Monthly report" onPress={() => router.navigate('/report')} />
-            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-              <HeaderButton
-                icon="notifications-outline"
-                label={notifications.length ? `${notifications.length} notifications` : 'Notifications'}
-                badge={notifications.length > 0}
-                onPress={() =>
-                  Alert.alert('Notifications', notifications.length ? notifications.join('\n\n') : "You're all caught up.")
-                }
+    <Screen tabBar refreshControl={<RefreshControl refreshing={today.isRefetching} onRefresh={() => void today.refetch()} tintColor={colors.primary} />}>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <AppText variant="label" muted weight="regular">{greeting(now)}</AppText>
+          <AppText variant="heading">{user.name}</AppText>
+        </View>
+        <Pressable onPress={() => router.push('/profile')} accessibilityLabel="Profile"><Avatar name={user.name} size={46} /></Pressable>
+      </View>
+
+      {today.error && <View style={{ marginTop: 16 }}><Banner text={errorMessage(today.error) ?? ''} /></View>}
+      {today.data && !today.data.working && (
+        <View style={{ marginTop: 16 }}>
+          <Banner tone="blue" icon="sunny-outline" text={today.data.holiday ? `Public holiday: ${today.data.holiday}. Enjoy your day off!` : today.data.reason === 'day_off' ? 'You are rostered off today.' : "It's the weekend — no shift today."} />
+        </View>
+      )}
+
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={itemWidth}
+        decelerationRate="fast"
+        contentContainerStyle={{ paddingHorizontal: (width - 40 - itemWidth) / 2 }}
+        style={{ marginHorizontal: -20, marginTop: 12 }}
+        onMomentumScrollEnd={(e) => setFocused(Math.round(e.nativeEvent.contentOffset.x / itemWidth))}>
+        {views.length === 0 ? (
+          <View style={{ width: itemWidth, alignItems: 'center' }}>
+            <ClockButton state={today.data?.working === false ? 'off' : 'waiting'} subtitle={today.data?.holiday ?? (today.isLoading ? 'Loading…' : 'No shift today')} />
+          </View>
+        ) : (
+          views.map((v, i) => (
+            <View key={v.session.timetable_id} style={{ width: itemWidth, alignItems: 'center' }}>
+              <ClockButton
+                state={v.state}
+                subtitle={v.subtitle}
+                progress={v.progress}
+                dim={i !== focused}
+                onPress={v.actionable ? () => open(v.session.timetable_id) : undefined}
               />
-              <Pressable onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel="Your profile">
-                <Avatar name={user.name} size={52} ring />
-              </Pressable>
+            </View>
+          ))
+        )}
+      </ScrollView>
+      {views.length > 1 && (
+        <View style={styles.dots}>{views.map((v, i) => <View key={v.session.timetable_id} style={[styles.pageDot, i === focused && { backgroundColor: colors.primary, width: 16 }]} />)}</View>
+      )}
+
+      {current && today.data && (
+        <Card style={{ marginTop: 16, padding: 0 }}>
+          <View style={{ flexDirection: 'row' }}>
+            <View style={styles.timeCell}>
+              <Ionicons name="play-outline" size={20} color={colors.textMuted} />
+              <View><AppText variant="caption" muted>Shift Start Time</AppText><AppText weight="semibold">{fmt.time12(current.session.start)}</AppText></View>
+            </View>
+            <View style={styles.divider} />
+            <View style={styles.timeCell}>
+              <Ionicons name="flag-outline" size={20} color={colors.green} />
+              <View><AppText variant="caption" muted>Shift End Time</AppText><AppText weight="semibold">{fmt.time12(current.session.end)}</AppText></View>
             </View>
           </View>
-          <ScreenTitle eyebrow="Time to do what you do best" title={`What's up, ${firstName}!`} />
-        </View>
-      }>
-      <View style={styles.rowBetween}>
-        <AppText variant="heading">
-          Overview
-        </AppText>
-        <DatePill label={formatLongDate(now)} />
+          <View style={styles.remaining}>
+            <AppText variant="caption" muted>
+              {current.state === 'done' ? 'Worked today ' : 'Remaining time of recent shift '}
+              <AppText variant="caption" weight="semibold">{current.state === 'done' ? fmt.long(today.data.worked_minutes) : fmt.long(remainingMinutes(today.data, current.session, now))}</AppText>
+            </AppText>
+          </View>
+        </Card>
+      )}
+
+      <View style={styles.actions}>
+        {actions.map((a) => (
+          <Pressable key={a.label} onPress={() => router.push(a.to as never)} style={({ pressed }) => [styles.action, pressed && { opacity: 0.8 }]}>
+            <IconTile icon={a.icon} tone={a.tone} size={44} />
+            <AppText variant="caption" weight="medium" style={{ textAlign: 'center' }} numberOfLines={1}>{a.label}</AppText>
+          </Pressable>
+        ))}
       </View>
 
-      <View style={{ gap: 10 }}>
-        <View style={styles.grid}>
-          <OverviewCard
-            icon="arrow-down"
-            iconRotate="45deg"
-            title="Check in"
-            value={<ClockText date={inAt} fontSize={21} />}
-            badge={inAt ? <TileBadge status={checkInStatus(inAt, shift)} /> : undefined}
-            showPlaceholderBadge
-            caption={
-              inAt
-                ? 'Checked in success'
-                : today?.leave
-                  ? 'On leave today'
-                  : nowMins >= parseHm(shift.start)
-                    ? 'Not checked in yet'
-                    : `Shift starts ${formatHm(shift.start)}`
-            }
-            onPress={goCheckIn}
-          />
-          <OverviewCard
-            icon="arrow-up"
-            iconRotate="45deg"
-            title="Check out"
-            value={<ClockText date={outAt} fontSize={21} />}
-            badge={outAt ? <TileBadge status={checkOutStatus(outAt, shift)} /> : undefined}
-            showPlaceholderBadge
-            caption={
-              outAt
-                ? 'Checked out success'
-                : !inAt || nowMins < parseHm(shift.end)
-                  ? "It's not time yet"
-                  : 'Ready to check out'
-            }
-            onPress={goCheckIn}
-          />
+      <SectionTitle title="Last activities" action="See all" onAction={() => router.push('/history')} />
+      {punches.length === 0 ? (
+        <Card><Empty icon="finger-print-outline" title="No activity yet today" body="Your check-ins and check-outs will show up here." /></Card>
+      ) : (
+        <View style={{ gap: 10 }}>
+          {punches.map((p) => {
+            const s = PUNCH_STATUS[p.status] ?? { label: p.status, tone: 'gray' as Tone };
+            return (
+              <Card key={p.id} style={styles.activity}>
+                <View style={styles.activityIcon}><Ionicons name={p.type === 'in' ? 'enter-outline' : 'exit-outline'} size={20} color={colors.text} /></View>
+                <View style={{ flex: 1 }}>
+                  <AppText weight="medium">{p.type === 'in' ? 'Clock in' : 'Clock out'}</AppText>
+                  <AppText variant="caption" muted>{p.session} · {fmt.dayLabel(today.data!.date)}</AppText>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <AppText weight="medium">{fmt.clock(p.at)}</AppText>
+                  <AppText variant="caption" color={s.tone === 'green' ? colors.green : s.tone === 'amber' ? colors.amber : colors.primary}>
+                    {s.label}{p.status === 'late' && p.offset_minutes ? ` ${p.offset_minutes}m` : ''}
+                  </AppText>
+                </View>
+              </Card>
+            );
+          })}
         </View>
-        <View style={styles.grid}>
-          <OverviewCard
-            icon="cafe-outline"
-            title="Break"
-            value={<ClockText date={breakAt} fontSize={21} />}
-            badge={breakAt ? <TileBadge status={breakStatus(breakAt, shift)} /> : undefined}
-            showPlaceholderBadge
-            caption={
-              phase === 'on_break'
-                ? 'Break ongoing'
-                : lastBreak
-                  ? 'Break finished'
-                  : `Break from ${formatHm(shift.breakStart)}`
-            }
-            onPress={goCheckIn}
-          />
-          <OverviewCard
-            icon="stopwatch-outline"
-            title="Work hours"
-            value={
-              <View style={styles.hoursRow}>
-                <AppText variant="body" weight="bold" style={{ fontSize: 16, marginRight: 9, marginBottom: 3 }}>
-                  Total
-                </AppText>
-                <AppText variant="clock" style={{ fontSize: 22 }}>
-                  {Math.floor(worked / 60)}
-                </AppText>
-                <AppText variant="caption" weight="semibold" muted style={styles.unit}>
-                  h
-                </AppText>
-                <AppText variant="clock" style={{ fontSize: 22 }}>
-                  {Math.floor(worked % 60)}
-                </AppText>
-                <AppText variant="caption" weight="semibold" muted style={styles.unit}>
-                  m
-                </AppText>
-              </View>
-            }
-            caption={`Updated ${formatClock(now)}`}
-            onPress={() => router.navigate('/report')}
-          />
-        </View>
-      </View>
-
-      <View style={{ gap: 14 }}>
-        <SectionHeader title="Recent Activity" action="See All" onAction={() => router.navigate('/history')} />
-        {recent.length === 0 ? (
-          <EmptyState icon="time-outline" title="No activity yet" body="Your check-ins and check-outs will appear here." />
-        ) : (
-          recent.map((event) => <ActivityCard key={event.id} event={event} />)
-        )}
-      </View>
-    </ScreenShell>
+      )}
+      {today.data?.shift && <View style={{ marginTop: 16, alignItems: 'center' }}><Chip icon="briefcase-outline" label={today.data.shift.name} /></View>}
+    </Screen>
   );
-}
-
-function TileBadge({ status }: { status: PunchStatus }) {
-  return <Badge label={status.label} tone={statusTone(status)} variant="tile" />;
 }
 
 const styles = StyleSheet.create({
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  grid: { flexDirection: 'row', gap: 10 },
-  hoursRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  unit: { marginBottom: 4, marginLeft: 2, marginRight: 5 },
+  header: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 4 },
+  pageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.borderStrong },
+  timeCell: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
+  divider: { width: 1, backgroundColor: colors.border, marginVertical: 12 },
+  remaining: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.canvas, paddingVertical: 10, alignItems: 'center', borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  action: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  activity: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  activityIcon: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
 });

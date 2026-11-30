@@ -1,39 +1,36 @@
-import {
-  Manrope_400Regular,
-  Manrope_500Medium,
-  Manrope_600SemiBold,
-  Manrope_700Bold,
-  Manrope_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/manrope';
-import { Stack } from 'expo-router';
+import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, useFonts } from '@expo-google-fonts/poppins';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import * as Notifications from 'expo-notifications';
+import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
+import { ApiError } from '@/lib/api/client';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthProvider';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
+const SCREEN_FOR: Record<string, string> = { leave: '/leave', corrections: '/missed', overtime: '/overtime', notifications: '/notifications', team: '/team', attendance: '/' };
+
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
-    Manrope_400Regular,
-    Manrope_500Medium,
-    Manrope_600SemiBold,
-    Manrope_700Bold,
-    Manrope_800ExtraBold,
-  });
+  const [fontsLoaded, fontError] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2 } } }),
+  );
   return (
-    <AuthProvider>
-      <RootNavigator fontsReady={fontsLoaded || fontError != null} />
-    </AuthProvider>
+    <QueryClientProvider client={client}>
+      <AuthProvider>
+        <StatusBar style="dark" />
+        <RootNavigator fontsReady={fontsLoaded || fontError != null} />
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
-/**
- * Three mutually exclusive areas, chosen by auth state:
- * signed out → sign-in, session locked → biometric unlock, signed in → the app.
- */
+/** Signed out → sign-in, session locked → biometric unlock, signed in → the app. */
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { status } = useAuth();
   const ready = fontsReady && status !== 'loading';
@@ -42,10 +39,21 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     if (ready) SplashScreen.hideAsync().catch(() => undefined);
   }, [ready]);
 
+  // Tapping a push notification opens the related screen.
+  useEffect(() => {
+    if (Platform.OS === 'web' || status !== 'signedIn') return;
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const screen = (r.notification.request.content.data as { screen?: string } | undefined)?.screen;
+      const target = screen ? SCREEN_FOR[screen] : undefined;
+      if (target) router.push(target as never);
+    });
+    return () => sub.remove();
+  }, [status]);
+
   if (!ready) return null;
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ink }, animation: 'fade' }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas }, animation: 'fade' }}>
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
@@ -55,6 +63,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       <Stack.Protected guard={status === 'locked'}>
         <Stack.Screen name="unlock" />
       </Stack.Protected>
+      <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }

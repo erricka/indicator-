@@ -23,6 +23,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: './assets/images/icon.png',
   scheme: 'smartattendance',
   userInterfaceStyle: 'light',
+  backgroundColor: '#F5F7FB',
   ios: {
     bundleIdentifier: IOS_BUNDLE_ID,
     supportsTablet: false,
@@ -73,6 +74,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-secure-store',
+    ['expo-notifications', { color: '#2463EB' }],
+    ['expo-camera', { cameraPermission: `${APP_NAME} uses the camera to scan invite and check-in QR codes.`, recordAudioAndroid: false }],
+    [
+      'expo-image-picker',
+      {
+        cameraPermission: `${APP_NAME} uses the camera for check-in selfies and photos for missed-punch requests.`,
+        photosPermission: `${APP_NAME} attaches photos you choose to leave and missed-punch requests.`,
+      },
+    ],
     [
       'react-native-maps',
       {
@@ -82,6 +92,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
   ],
   extra: {
+    // Expo push tokens are issued per EAS project (`npx eas-cli@latest init` prints the id).
+    eas: process.env.EAS_PROJECT_ID ? { projectId: process.env.EAS_PROJECT_ID } : undefined,
     // Read at runtime by src/config.ts to pick the map provider.
     googleMapsIos: Boolean(GOOGLE_MAPS_IOS_API_KEY),
     googleMapsAndroid: Boolean(GOOGLE_MAPS_ANDROID_API_KEY),

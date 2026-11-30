@@ -1,0 +1,57 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+
+import { DateSheet, TimeSheet } from '@/components/forms/pickers';
+import { AppText } from '@/components/ui/AppText';
+import { Banner, Button, Card, Field, Input, Screen, SelectBox } from '@/components/ui/kit';
+import { api } from '@/lib/api/client';
+import { errorMessage } from '@/lib/api/queries';
+import { fmt, isoDate } from '@/lib/format';
+
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+export default function NewOvertimeScreen() {
+  const qc = useQueryClient();
+  const [date, setDate] = useState(isoDate(new Date()));
+  const [start, setStart] = useState('17:00');
+  const [end, setEnd] = useState('19:00');
+  const [reason, setReason] = useState('');
+  const [picker, setPicker] = useState<'date' | 'start' | 'end' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const minutes = toMin(end) - toMin(start);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/overtime', { method: 'POST', body: { work_date: date, start_time: start, end_time: end, reason } });
+      qc.invalidateQueries({ queryKey: ['/overtime'] });
+      router.back();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen title="Request Overtime" back footer={<Button title="Send request" onPress={submit} loading={busy} disabled={!reason.trim() || minutes <= 0} />}>
+      <View style={{ gap: 18, marginTop: 4 }}>
+        <Field label="Day"><SelectBox icon="calendar-outline" value={fmt.dayLabel(date)} placeholder="Day" onPress={() => setPicker('date')} /></Field>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}><Field label="From"><SelectBox icon="time-outline" value={start} placeholder="17:00" onPress={() => setPicker('start')} /></Field></View>
+          <View style={{ flex: 1 }}><Field label="To"><SelectBox icon="time-outline" value={end} placeholder="19:00" onPress={() => setPicker('end')} /></Field></View>
+        </View>
+        <Card style={{ alignItems: 'center' }}><AppText variant="caption" muted>Total</AppText><AppText variant="title">{minutes > 0 ? fmt.long(minutes) : '—'}</AppText></Card>
+        <Field label="What did you work on?"><Input value={reason} onChangeText={setReason} placeholder="Month-end stock count" multiline /></Field>
+        {error && <Banner text={error} />}
+      </View>
+      <DateSheet open={picker === 'date'} onClose={() => setPicker(null)} value={date} onChange={setDate} />
+      <TimeSheet open={picker === 'start'} onClose={() => setPicker(null)} value={start} onChange={setStart} />
+      <TimeSheet open={picker === 'end'} onClose={() => setPicker(null)} value={end} onChange={setEnd} />
+    </Screen>
+  );
+}
