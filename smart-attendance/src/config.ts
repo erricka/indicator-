@@ -19,12 +19,20 @@ const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 export const config = {
+  /** Product name shown on the sign-in screen. */
+  brandName: process.env.EXPO_PUBLIC_BRAND_NAME || 'KHCOLO Atten',
+  /** HR contact for "Forgot password?" and "Contact HR". Empty hides the email option. */
+  hrEmail: process.env.EXPO_PUBLIC_HR_EMAIL ?? '',
+
   /** Base URL of the attendance REST API. Empty → the on-device demo backend is used. */
   apiUrl,
   demoMode: apiUrl === '',
 
   /** Fixes with a larger accuracy radius than this (metres) are not accepted for check-in. */
   maxAccuracyMeters: num(process.env.EXPO_PUBLIC_MAX_GPS_ACCURACY_M, 50),
+
+  /** Ask for Face ID / fingerprint before every check-in and check-out (when the device has it). */
+  requireBiometricPunch: process.env.EXPO_PUBLIC_REQUIRE_BIOMETRIC_PUNCH !== 'false',
 
   /** Where the demo backend places its office until you move it. */
   demoOffice: {

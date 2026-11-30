@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type Ref } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { colors, font, radius } from '@/theme';
 
@@ -20,11 +20,11 @@ export function TextField({ label, icon, error, secure, style, ref, ...input }: 
   const [hidden, setHidden] = useState(true);
   return (
     <View style={{ gap: 8 }}>
-      <AppText variant="label" weight="semibold">
+      <AppText variant="label" weight="semibold" color="#3F4048" style={{ fontSize: 14.5, paddingLeft: 4 }}>
         {label}
       </AppText>
       <View style={[styles.field, focused && styles.focused, !!error && styles.invalid]}>
-        <Ionicons name={icon} size={19} color={focused ? colors.primary : colors.textMuted} />
+        <Ionicons name={icon} size={22} color={colors.textMuted} />
         <TextInput
           ref={ref}
           {...input}
@@ -39,20 +39,21 @@ export function TextField({ label, icon, error, secure, style, ref, ...input }: 
             setFocused(false);
             input.onBlur?.(e);
           }}
-          style={[styles.input, style]}
+          style={[styles.input, secure && hidden && input.value ? styles.dots : null, style]}
         />
         {secure ? (
           <Pressable
             onPress={() => setHidden((h) => !h)}
-            hitSlop={10}
+            hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}>
-            <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={colors.textMuted} />
+            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
+            style={({ pressed }) => [styles.eye, pressed && { opacity: 0.7 }]}>
+            <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={22} color={colors.text} />
           </Pressable>
         ) : null}
       </View>
       {error ? (
-        <AppText variant="caption" color={colors.red}>
+        <AppText variant="caption" color={colors.red} style={{ paddingLeft: 4 }}>
           {error}
         </AppText>
       ) : null}
@@ -64,15 +65,35 @@ const styles = StyleSheet.create({
   field: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    height: 56,
-    paddingHorizontal: 18,
-    borderRadius: radius.inner + 2,
+    gap: 14,
+    height: 58,
+    paddingLeft: 18,
+    paddingRight: 7,
+    borderRadius: radius.inner + 4,
     backgroundColor: colors.card,
     borderWidth: 1.5,
     borderColor: colors.card,
   },
   focused: { borderColor: colors.primary },
   invalid: { borderColor: colors.red },
-  input: { flex: 1, height: '100%', fontFamily: font.medium, fontSize: 15.5, color: colors.text },
+  // minWidth 0 lets the field shrink on web, where inputs have an intrinsic width.
+  input: {
+    flex: 1,
+    minWidth: 0,
+    height: '100%',
+    fontFamily: font.medium,
+    fontSize: 16,
+    color: colors.text,
+    // The field's own border shows focus; hide the browser's outline in the web preview.
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as object) : null),
+  },
+  dots: { letterSpacing: 3 },
+  eye: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.sheet,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

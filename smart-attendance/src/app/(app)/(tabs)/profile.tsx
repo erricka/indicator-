@@ -11,7 +11,7 @@ import { useAttendance } from '@/lib/attendance/AttendanceProvider';
 import { periodStats } from '@/lib/attendance/rules';
 import { useSession } from '@/lib/auth/AuthProvider';
 import { areaCenter } from '@/lib/geo/geofence';
-import { addDays, formatDuration, formatHm, formatLongDate, formatMonthYear, fromDateKey, toDateKey } from '@/lib/time';
+import { addDays, formatDuration, formatLongDate, formatMonthYear, fromDateKey, toDateKey } from '@/lib/time';
 import { colors, radius } from '@/theme';
 
 const WEEK = [
@@ -77,7 +77,7 @@ export default function ProfileScreen() {
             <AppText variant="body" weight="regular" color={colors.textOnDarkMuted}>
               {user.position} · {user.department}
             </AppText>
-            <AppText variant="title" weight="semibold" color={colors.textOnDark} numberOfLines={1}>
+            <AppText variant="title" weight="extrabold" color={colors.textOnDark} numberOfLines={1}>
               {user.name}
             </AppText>
             <View style={styles.idPill}>
@@ -114,13 +114,15 @@ export default function ProfileScreen() {
       </Section>
 
       <Section title="Work schedule">
-        <Row icon="time-outline" label="Shift" value={`${formatHm(shift.start)} – ${formatHm(shift.end)}`} />
+        <Row icon="time-outline" label="Shift" value={`${shift.start} – ${shift.end}`} />
+        <Row icon="cafe-outline" label="Break" value={`From ${shift.breakStart} · ${shift.breakMinutes} min`} />
+        <Row icon="hourglass-outline" label="Grace period" value={`${shift.graceMinutes} min`} />
         <Row
-          icon="cafe-outline"
-          label="Break"
-          value={`From ${formatHm(shift.breakStart)} · ${shift.breakMinutes} min`}
+          icon="briefcase-outline"
+          label="Work modes"
+          value={user.allowedModes.map((m) => m[0].toUpperCase() + m.slice(1)).join(' · ') || '—'}
+          last
         />
-        <Row icon="hourglass-outline" label="Grace period" value={`${shift.graceMinutes} min`} last />
         <View style={styles.days}>
           {WEEK.map(({ d, l }) => {
             const on = shift.workDays.includes(d);
@@ -172,7 +174,7 @@ export default function ProfileScreen() {
       </Section>
 
       <Section title="Security">
-        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+        <View style={styles.row}>
           <IconCircle name={biometric.kind === 'face' ? 'scan-outline' : 'finger-print'} size={38} />
           <View style={{ flex: 1 }}>
             <AppText variant="label">Unlock with {biometric.label}</AppText>
@@ -189,6 +191,14 @@ export default function ProfileScreen() {
             accessibilityLabel={`Unlock with ${biometric.label}`}
           />
         </View>
+        <Row
+          icon="shield-checkmark-outline"
+          label="Check-in"
+          value={
+            config.requireBiometricPunch && biometric.available ? `${biometric.label} before each punch` : 'Location only'
+          }
+          last
+        />
       </Section>
 
       <Section title="App">
@@ -254,7 +264,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: colors.overlayButton,
+    backgroundColor: colors.headerButton,
   },
   stats: { flexDirection: 'row', gap: 10 },
   stat: { flex: 1, gap: 6, padding: 12 },

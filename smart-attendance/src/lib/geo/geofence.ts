@@ -1,4 +1,4 @@
-import type { AllowedArea, GeoPoint, LocationFix } from '@/lib/api/types';
+import type { AllowedArea, GeoPoint, LocationFix, WorkMode } from '@/lib/api/types';
 
 /** Mean Earth radius (IUGG), metres. */
 const EARTH_RADIUS_M = 6_371_008.8;
@@ -106,7 +106,8 @@ export function measureAll(point: GeoPoint, areas: AllowedArea[]): AreaMeasureme
     });
 }
 
-export type GeofenceStatus = 'inside' | 'outside' | 'low_accuracy' | 'mocked' | 'no_areas';
+/** `unrestricted`: remote / field work, where any genuine, accurate position is accepted. */
+export type GeofenceStatus = 'inside' | 'outside' | 'low_accuracy' | 'mocked' | 'no_areas' | 'unrestricted';
 
 export type GeofenceResult = {
   status: GeofenceStatus;
@@ -149,6 +150,27 @@ export function validateLocation(
   }
   if (best?.inside) return { status: 'inside', ok: true, best, accuracy };
   return { status: 'outside', ok: false, best, accuracy };
+}
+
+/**
+ * Location policy per work mode. Office punches must be inside an allowed area.
+ * Remote and field punches still need a genuine (not mocked), accurate fix, which
+ * is recorded, but are not tied to an area.
+ */
+export function validatePunchLocation(
+  fix: LocationFix,
+  areas: AllowedArea[],
+  mode: WorkMode,
+  options: GeofenceOptions,
+): GeofenceResult {
+  if (mode === 'office') return validateLocation(fix, areas, options);
+  const best = measureAll(fix, areas)[0] ?? null;
+  const accuracy = fix.accuracy;
+  if (fix.mocked) return { status: 'mocked', ok: false, best, accuracy };
+  if (accuracy == null || accuracy > options.maxAccuracyMeters) {
+    return { status: 'low_accuracy', ok: false, best, accuracy };
+  }
+  return { status: 'unrestricted', ok: true, best, accuracy };
 }
 
 /** Bounding region that fits every given point plus `paddingMeters` around them. */

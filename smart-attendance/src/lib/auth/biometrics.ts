@@ -53,3 +53,8 @@ export async function authenticateBiometric(reason: string): Promise<boolean> {
     return false;
   }
 }
+
+/** Biometric check for a punch. Resolves to the time it succeeded, or null. */
+export async function verifyIdentity(reason: string): Promise<number | null> {
+  return (await authenticateBiometric(reason)) ? Date.now() : null;
+}

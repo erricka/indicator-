@@ -4,6 +4,21 @@
  */
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_LONG = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -79,6 +94,16 @@ export function formatHm(hm: string): string {
 /** `"Wed, Jul 22 2024"` — the date style used across the design. */
 export function formatLongDate(d: Date): string {
   return `${DAY_SHORT[d.getDay()]}, ${MONTH_SHORT[d.getMonth()]} ${d.getDate()} ${d.getFullYear()}`;
+}
+
+/** `"Thursday, Nov 26 2026"` */
+export function formatFullDate(d: Date): string {
+  return `${DAY_LONG[d.getDay()]}, ${MONTH_SHORT[d.getMonth()]} ${d.getDate()} ${d.getFullYear()}`;
+}
+
+/** `"November 2026"` */
+export function formatMonthLong(d: Date): string {
+  return `${MONTH_LONG[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** `"Jul 22"` */

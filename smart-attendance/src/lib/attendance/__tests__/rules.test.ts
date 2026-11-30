@@ -29,6 +29,8 @@ const at = (hm: string, date = new Date(2026, 6, 22)) => {
 const punch = (d: Date): Punch => ({
   at: d.toISOString(),
   location: { latitude: 0, longitude: 0, accuracy: 5, mocked: false, timestamp: d.getTime() },
+  mode: 'office',
+  verification: 'biometric',
   areaId: 'a',
   areaName: 'Office',
   distanceMeters: 10,
@@ -45,7 +47,7 @@ describe('check-in status', () => {
   it('is on time when early', () => {
     const s = checkInStatus(at('08:48'), shift);
     expect(s.kind).toBe('on_time');
-    expect(s.note).toBe('12 min early');
+    expect(s.note).toBe('12 Min early');
   });
 
   it('is on time within the grace period', () => {
@@ -56,7 +58,7 @@ describe('check-in status', () => {
     const s = checkInStatus(at('09:22'), shift);
     expect(s.kind).toBe('late');
     expect(s.label).toBe('Late');
-    expect(s.note).toBe('22 min late');
+    expect(s.note).toBe('22 Min late');
   });
 
   it('formats hour-plus offsets', () => {
@@ -69,14 +71,15 @@ describe('check-out and break status', () => {
     expect(checkOutStatus(at('17:30'), shift).kind).toBe('early');
   });
 
-  it('is on time shortly after shift end', () => {
-    expect(checkOutStatus(at('18:10'), shift).kind).toBe('on_time');
+  it('is on time exactly at shift end', () => {
+    expect(checkOutStatus(at('18:00'), shift).kind).toBe('on_time');
   });
 
-  it('counts 30+ minutes after the end as overtime', () => {
-    const s = checkOutStatus(at('18:45'), shift);
+  it('counts every minute after the end as overtime', () => {
+    const s = checkOutStatus(at('18:06'), shift);
     expect(s.kind).toBe('overtime');
-    expect(s.note).toBe('45 min extra');
+    expect(s.note).toBe('Overtime 6m');
+    expect(checkOutStatus(at('19:15'), shift).note).toBe('Overtime 1h 15m');
   });
 
   it('flags breaks that start too early', () => {
@@ -127,19 +130,25 @@ describe('day summaries', () => {
     expect(daySummaryStatus('2026-07-22', day({ checkIn: punch(at('08:59')) }), shift, now)).toBe('in_progress');
     const lateDay = day({ date: '2026-07-21', checkIn: punch(at('09:30', new Date(2026, 6, 21))), checkOut: punch(at('18:00', new Date(2026, 6, 21))) });
     expect(daySummaryStatus('2026-07-21', lateDay, shift, now)).toBe('late');
+    expect(daySummaryStatus('2026-07-21', day({ date: '2026-07-21', leave: 'annual' }), shift, now)).toBe('leave');
   });
 
   it('aggregates a period', () => {
     const d20 = new Date(2026, 6, 20);
     const d21 = new Date(2026, 6, 21);
     const days = new Map<string, AttendanceDay>([
+      ['2026-07-16', day({ date: '2026-07-16', leave: 'sick' })],
       ['2026-07-20', day({ date: '2026-07-20', checkIn: punch(at('08:50', d20)), checkOut: punch(at('18:00', d20)), breaks: [] })],
       ['2026-07-21', day({ date: '2026-07-21', checkIn: punch(at('09:30', d21)), checkOut: punch(at('18:30', d21)), breaks: [] })],
     ]);
-    const stats = periodStats(['2026-07-17', '2026-07-18', '2026-07-19', '2026-07-20', '2026-07-21'], days, shift, now);
+    const keys = ['2026-07-16', '2026-07-17', '2026-07-18', '2026-07-19', '2026-07-20', '2026-07-21'];
+    const stats = periodStats(keys, days, shift, now);
     expect(stats.presentDays).toBe(2);
     expect(stats.lateDays).toBe(1);
     expect(stats.absentDays).toBe(1); // Fri 17th; 18th/19th are the weekend
+    expect(stats.leaveDays).toBe(1); // Thu 16th
+    expect(stats.workingDays).toBe(3); // leave is not counted against attendance
+    expect(stats.attendanceRate).toBeCloseTo(2 / 3);
     expect(stats.onTimeRate).toBeCloseTo(0.5);
     expect(stats.averageWorkedMinutes).toBe(545);
     expect(stats.overtimeMinutes).toBe(130);

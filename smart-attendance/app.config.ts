@@ -6,6 +6,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * See `.env.example` and the README.
  */
 
+const APP_NAME = process.env.APP_NAME || 'KHCOLO Atten';
 const IOS_BUNDLE_ID = process.env.IOS_BUNDLE_ID ?? 'com.example.smartattendance';
 const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE ?? 'com.example.smartattendance';
 
@@ -15,7 +16,7 @@ const GOOGLE_MAPS_ANDROID_API_KEY = process.env.GOOGLE_MAPS_ANDROID_API_KEY || u
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: 'Smart Attendance',
+  name: APP_NAME,
   slug: 'smart-attendance',
   version: '1.0.0',
   orientation: 'portrait',
@@ -32,7 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: ANDROID_PACKAGE,
     adaptiveIcon: {
-      backgroundColor: '#5A5FE0',
+      backgroundColor: '#2B45F4',
       foregroundImage: './assets/images/android-icon-foreground.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
@@ -50,7 +51,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#0B0B10',
+        backgroundColor: '#0E0F13',
         image: './assets/images/splash-icon.png',
         imageWidth: 96,
       },
@@ -59,7 +60,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-location',
       {
         locationWhenInUsePermission:
-          'Smart Attendance uses your location when you check in or out, to confirm you are at an approved work location.',
+          `${APP_NAME} uses your location when you check in or out, to confirm where you are working from.`,
         // Foreground only: drop the "Always" usage strings the plugin adds by default.
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
@@ -68,7 +69,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-local-authentication',
       {
-        faceIDPermission: 'Use Face ID to unlock Smart Attendance quickly and securely.',
+        faceIDPermission: `${APP_NAME} uses Face ID to confirm it is you when you unlock the app or check in.`,
       },
     ],
     'expo-secure-store',

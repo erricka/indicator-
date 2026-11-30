@@ -1,4 +1,12 @@
-import { ApiError, type ApiErrorCode, type AttendanceApi, type AttendanceDay, type Session, type StaffProfile } from './types';
+import {
+  ApiError,
+  type ApiErrorCode,
+  type AttendanceApi,
+  type AttendanceDay,
+  type LeaveRequest,
+  type Session,
+  type StaffProfile,
+} from './types';
 
 const KNOWN_CODES: ApiErrorCode[] = [
   'INVALID_CREDENTIALS',
@@ -13,6 +21,9 @@ const KNOWN_CODES: ApiErrorCode[] = [
   'ALREADY_CHECKED_OUT',
   'ON_BREAK',
   'NOT_ON_BREAK',
+  'MODE_NOT_ALLOWED',
+  'INVALID_LEAVE',
+  'INSUFFICIENT_LEAVE',
 ];
 
 /**
@@ -64,14 +75,16 @@ export function createHttpApi(baseUrl: string, timeoutMs = 15_000): AttendanceAp
 
   return {
     kind: 'http',
-    signIn: (email, password) => request<Session>('POST', '/auth/login', undefined, { email, password }),
+    signIn: (login, password) => request<Session>('POST', '/auth/login', undefined, { login, password }),
     signOut: (token) => request<void>('POST', '/auth/logout', token).catch(() => undefined),
     getProfile: (token) => request<StaffProfile>('GET', '/me', token),
     listDays: (token, from, to) =>
       request<AttendanceDay[]>('GET', `/attendance?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, token),
-    checkIn: (token, location) => request<AttendanceDay>('POST', '/attendance/check-in', token, { location }),
-    checkOut: (token, location) => request<AttendanceDay>('POST', '/attendance/check-out', token, { location }),
+    checkIn: (token, body) => request<AttendanceDay>('POST', '/attendance/check-in', token, body),
+    checkOut: (token, body) => request<AttendanceDay>('POST', '/attendance/check-out', token, body),
     startBreak: (token) => request<AttendanceDay>('POST', '/attendance/break/start', token),
     endBreak: (token) => request<AttendanceDay>('POST', '/attendance/break/end', token),
+    listLeaveRequests: (token) => request<LeaveRequest[]>('GET', '/leave/requests', token),
+    requestLeave: (token, body) => request<LeaveRequest>('POST', '/leave/requests', token, body),
   };
 }

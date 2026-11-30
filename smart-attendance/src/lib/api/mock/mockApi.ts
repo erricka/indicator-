@@ -4,15 +4,17 @@ import {
   type AttendanceApi,
   type AttendanceDay,
   type GeoPoint,
-  type LocationFix,
+  type LeaveRequest,
+  type Punch,
+  type PunchRequest,
   type Session,
   type StaffProfile,
 } from '@/lib/api/types';
 import { dayPhase } from '@/lib/attendance/rules';
-import { validateLocation } from '@/lib/geo/geofence';
-import { toDateKey } from '@/lib/time';
+import { validatePunchLocation } from '@/lib/geo/geofence';
+import { addDays, fromDateKey, toDateKey } from '@/lib/time';
 
-import { DEMO_EMAIL, DEMO_PASSWORD, demoHistory, demoProfile } from './seed';
+import { DEMO_PASSWORD, demoHistory, demoLeaveRequests, demoProfile } from './seed';
 
 export type KeyValueStorage = {
   getItem(key: string): Promise<string | null>;
@@ -20,12 +22,14 @@ export type KeyValueStorage = {
 };
 
 type Db = {
-  version: 1;
-  users: Record<string, { email: string; password: string; profile: StaffProfile }>;
+  version: 2;
+  users: Record<string, { password: string; profile: StaffProfile }>;
   /** token → user id */
   sessions: Record<string, string>;
   /** user id → date key → day */
   days: Record<string, Record<string, AttendanceDay>>;
+  /** user id → leave requests */
+  leave: Record<string, LeaveRequest[]>;
 };
 
 export type MockApiOptions = {
@@ -39,16 +43,18 @@ export type MockApiOptions = {
   maxFixAgeMs?: number;
 };
 
-const DB_KEY = 'smart-attendance/demo-db/v1';
+const DB_KEY = 'smart-attendance/demo-db/v2';
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const MODE_LABEL = { remote: 'Remote', field: 'Field work' } as const;
 
 const randomToken = () =>
   `demo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
 
 /**
  * A complete attendance backend that runs on the device and persists to
- * AsyncStorage. It enforces the same rules a production server must enforce
- * (auth, geofence, accuracy, mock-location and state checks), so the app's
- * error handling is exercised for real.
+ * AsyncStorage. It enforces the rules a production server must enforce (auth,
+ * work-mode permissions, geofence, GPS accuracy, mock-location, fix freshness,
+ * punch order, leave balance), so the app's error handling is exercised for real.
  */
 export function createMockApi(options: MockApiOptions): AttendanceApi {
   const { storage, office, maxAccuracyMeters, latencyMs = 0, maxFixAgeMs = 2 * 60_000 } = options;
@@ -68,10 +74,11 @@ export function createMockApi(options: MockApiOptions): AttendanceApi {
     const profile = demoProfile(office);
     const history = demoHistory(profile, now());
     cache = {
-      version: 1,
-      users: { [profile.id]: { email: DEMO_EMAIL, password: DEMO_PASSWORD, profile } },
+      version: 2,
+      users: { [profile.id]: { password: DEMO_PASSWORD, profile } },
       sessions: {},
       days: { [profile.id]: Object.fromEntries(history.map((d) => [d.date, d])) },
+      leave: { [profile.id]: demoLeaveRequests(profile, now()) },
     };
     await save();
     return cache;
@@ -96,14 +103,26 @@ export function createMockApi(options: MockApiOptions): AttendanceApi {
   }
 
   /** Server-side location check: never trust the client's own verdict. */
-  function verifyLocation(fix: LocationFix, areas: AllowedArea[]) {
+  function verifyPunch(req: PunchRequest, profile: StaffProfile): Punch {
+    if (!profile.allowedModes.includes(req.mode)) {
+      throw new ApiError('MODE_NOT_ALLOWED', `You are not set up for ${req.mode} check-ins. Contact HR.`, 403);
+    }
+    const fix = req.location;
     if (Math.abs(now().getTime() - fix.timestamp) > maxFixAgeMs) {
       throw new ApiError('STALE_LOCATION', 'That location reading is too old. Refresh your position and try again.', 422);
     }
-    const result = validateLocation(fix, areas, { maxAccuracyMeters });
+    const result = validatePunchLocation(fix, profile.allowedAreas, req.mode, { maxAccuracyMeters });
+    const base = { at: now().toISOString(), location: fix, mode: req.mode, verification: req.verification };
     switch (result.status) {
       case 'inside':
-        return result.best!;
+        return {
+          ...base,
+          areaId: result.best!.area.id,
+          areaName: result.best!.area.name,
+          distanceMeters: Math.round(result.best!.distanceToCenter),
+        };
+      case 'unrestricted':
+        return { ...base, areaId: null, areaName: MODE_LABEL[req.mode as 'remote' | 'field'], distanceMeters: null };
       case 'no_areas':
         throw new ApiError('NO_ALLOWED_AREA', 'No work location is assigned to you. Contact HR.', 422);
       case 'mocked':
@@ -115,17 +134,29 @@ export function createMockApi(options: MockApiOptions): AttendanceApi {
     }
   }
 
+  /** Working days (per the shift) in an inclusive date range. */
+  function workingDaysIn(from: string, to: string, profile: StaffProfile): number {
+    let n = 0;
+    for (let d = fromDateKey(from); toDateKey(d) <= to; d = addDays(d, 1)) {
+      if (profile.shift.workDays.includes(d.getDay())) n++;
+    }
+    return n;
+  }
+
   const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
   return {
     kind: 'mock',
 
-    async signIn(email, password): Promise<Session> {
+    async signIn(login, password): Promise<Session> {
       await delay();
       const db = await load();
-      const user = Object.values(db.users).find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+      const id = login.trim().toLowerCase();
+      const user = Object.values(db.users).find(
+        (u) => u.profile.email.toLowerCase() === id || u.profile.employeeId.toLowerCase() === id,
+      );
       if (!user || user.password !== password) {
-        throw new ApiError('INVALID_CREDENTIALS', 'Email or password is incorrect.', 401);
+        throw new ApiError('INVALID_CREDENTIALS', 'Employee ID, email or password is incorrect.', 401);
       }
       const token = randomToken();
       db.sessions[token] = user.profile.id;
@@ -154,41 +185,27 @@ export function createMockApi(options: MockApiOptions): AttendanceApi {
       return clone(days);
     },
 
-    async checkIn(token, fix) {
+    async checkIn(token, req) {
       await delay();
       const { db, user } = await authed(token);
       const day = todayFor(db, user.profile.id);
       if (day.checkOut) throw new ApiError('ALREADY_CHECKED_OUT', 'You have already finished for today.', 409);
       if (day.checkIn) throw new ApiError('ALREADY_CHECKED_IN', 'You are already checked in.', 409);
-      const area = verifyLocation(fix, user.profile.allowedAreas);
-      day.checkIn = {
-        at: now().toISOString(),
-        location: fix,
-        areaId: area.area.id,
-        areaName: area.area.name,
-        distanceMeters: Math.round(area.distanceToCenter),
-      };
+      day.checkIn = verifyPunch(req, user.profile);
       await save();
       return clone(day);
     },
 
-    async checkOut(token, fix) {
+    async checkOut(token, req) {
       await delay();
       const { db, user } = await authed(token);
       const day = todayFor(db, user.profile.id);
       if (!day.checkIn) throw new ApiError('NOT_CHECKED_IN', 'Check in before checking out.', 409);
       if (day.checkOut) throw new ApiError('ALREADY_CHECKED_OUT', 'You have already checked out.', 409);
-      const area = verifyLocation(fix, user.profile.allowedAreas);
-      const at = now().toISOString();
+      const punch = verifyPunch(req, user.profile);
       const open = day.breaks[day.breaks.length - 1];
-      if (open && open.end == null) open.end = at; // checking out ends an open break
-      day.checkOut = {
-        at,
-        location: fix,
-        areaId: area.area.id,
-        areaName: area.area.name,
-        distanceMeters: Math.round(area.distanceToCenter),
-      };
+      if (open && open.end == null) open.end = punch.at; // checking out ends an open break
+      day.checkOut = punch;
       await save();
       return clone(day);
     },
@@ -215,6 +232,51 @@ export function createMockApi(options: MockApiOptions): AttendanceApi {
       open.end = now().toISOString();
       await save();
       return clone(day);
+    },
+
+    async listLeaveRequests(token) {
+      await delay();
+      const { db, user } = await authed(token);
+      return clone([...(db.leave[user.profile.id] ?? [])].sort((a, b) => b.from.localeCompare(a.from)));
+    },
+
+    async requestLeave(token, req) {
+      await delay();
+      const { db, user } = await authed(token);
+      const profile = user.profile;
+      const today = toDateKey(now());
+      if (!DATE_KEY.test(req.from) || !DATE_KEY.test(req.to) || req.from > req.to) {
+        throw new ApiError('INVALID_LEAVE', 'Choose a valid start and end date.', 422);
+      }
+      if (req.from < today) throw new ApiError('INVALID_LEAVE', 'Leave cannot start in the past.', 422);
+      const days = workingDaysIn(req.from, req.to, profile);
+      if (days === 0) throw new ApiError('INVALID_LEAVE', 'Those dates have no working days.', 422);
+      const requests = (db.leave[profile.id] ??= []);
+      const overlaps = requests.some((r) => r.status !== 'rejected' && r.from <= req.to && req.from <= r.to);
+      if (overlaps) throw new ApiError('INVALID_LEAVE', 'You already have leave on some of those days.', 409);
+      const balance = profile.leaveBalances.find((b) => b.type === req.type);
+      if (balance) {
+        const pending = requests
+          .filter((r) => r.type === req.type && r.status === 'pending')
+          .reduce((sum, r) => sum + r.days, 0);
+        const left = balance.totalDays - balance.usedDays - pending;
+        if (days > left) {
+          throw new ApiError('INSUFFICIENT_LEAVE', `Only ${left} day${left === 1 ? '' : 's'} of this leave left.`, 422);
+        }
+      }
+      const request: LeaveRequest = {
+        id: `lr-${Date.now().toString(36)}`,
+        type: req.type,
+        from: req.from,
+        to: req.to,
+        days,
+        reason: req.reason?.trim() || undefined,
+        status: 'pending',
+        createdAt: now().toISOString(),
+      };
+      requests.push(request);
+      await save();
+      return clone(request);
     },
 
     async moveAreaTo(token, areaId, point) {

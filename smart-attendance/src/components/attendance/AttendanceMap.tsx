@@ -49,7 +49,16 @@ export function AttendanceMap(props: AttendanceMapProps) {
   return <NativeMap {...props} />;
 }
 
-function NativeMap({ areas, fix, focusAreaId, inside, recenterSignal = 0, insetTop = 0, style }: AttendanceMapProps) {
+function NativeMap({
+  areas,
+  fix,
+  focusAreaId,
+  inside,
+  recenterSignal = 0,
+  insetTop = 0,
+  insetBottom = 0,
+  style,
+}: AttendanceMapProps) {
   const mapRef = useRef<MapView>(null);
   const framedWithFix = useRef(false);
   const tracksViewChanges = useSettledMarker();
@@ -59,7 +68,7 @@ function NativeMap({ areas, fix, focusAreaId, inside, recenterSignal = 0, insetT
     const points = [...(focus ? areaOutline(focus) : []), ...(fix ? [fix] : [])];
     if (points.length === 0) return;
     mapRef.current?.fitToCoordinates(points, {
-      edgePadding: { top: insetTop + 40, right: 50, bottom: 50, left: 50 },
+      edgePadding: { top: insetTop + 40, right: 50, bottom: insetBottom + 40, left: 50 },
       animated,
     });
   };
@@ -81,8 +90,8 @@ function NativeMap({ areas, fix, focusAreaId, inside, recenterSignal = 0, insetT
   }, [recenterSignal]);
 
   const initialRegion = regionFor(focus ? areaOutline(focus) : fix ? [fix] : [{ latitude: 0, longitude: 0 }], 150);
-  const fenceStroke = inside === false ? colors.red : colors.primary;
-  const fenceFill = inside === false ? 'rgba(236,58,46,0.14)' : 'rgba(90,95,224,0.18)';
+  const fenceStroke = inside === false ? 'rgba(220,37,37,0.6)' : 'rgba(43,69,244,0.45)';
+  const fenceFill = inside === false ? 'rgba(220,37,37,0.10)' : colors.primaryFence;
 
   return (
     <View style={[styles.root, style]}>
@@ -136,7 +145,7 @@ function NativeMap({ areas, fix, focusAreaId, inside, recenterSignal = 0, insetT
         ))}
 
         {fix?.accuracy ? (
-          <Circle center={fix} radius={fix.accuracy} strokeWidth={0} fillColor="rgba(50,56,198,0.10)" />
+          <Circle center={fix} radius={fix.accuracy} strokeWidth={0} fillColor="rgba(43,69,244,0.18)" />
         ) : null}
 
         {fix ? (
@@ -148,7 +157,7 @@ function NativeMap({ areas, fix, focusAreaId, inside, recenterSignal = 0, insetT
             title="You are here">
             <View style={styles.userHalo}>
               <View style={styles.userDot}>
-                <Ionicons name="person" size={16} color={colors.primaryDeep} />
+                <Ionicons name="person" size={20} color={colors.primary} />
               </View>
             </View>
           </Marker>
@@ -171,17 +180,17 @@ const styles = StyleSheet.create({
     borderColor: '#fff',
   },
   userHalo: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: colors.primaryHalo,
     alignItems: 'center',
     justifyContent: 'center',
   },
   userDot: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',

@@ -44,18 +44,44 @@ function buildPattern(seed: number, width: number, height: number) {
   return { roads, blocks };
 }
 
+/** A regular city grid with one diagonal avenue, like the check-in map in the design. */
+function buildStreetGrid(seed: number, width: number, height: number) {
+  const r = rng(seed);
+  const roads: Road[] = [];
+  const blocks: Block[] = [];
+  for (let x = 18; x < width; x += 48 + Math.round(r() * 10)) roads.push({ x1: x, y1: -10, x2: x, y2: height + 10, w: 7 });
+  for (let y = 26; y < height; y += 54 + Math.round(r() * 12)) roads.push({ x1: -10, y1: y, x2: width + 10, y2: y, w: 7 });
+  roads.push({ x1: -10, y1: height * 0.36, x2: width + 10, y2: height * 0.12, w: 10 });
+  for (let i = 0; i < 5; i++) {
+    blocks.push({
+      x: 20 + r() * (width - 90),
+      y: 20 + r() * (height - 90),
+      w: 50 + r() * 40,
+      h: 40 + r() * 40,
+      fill: i % 2 === 0 ? colors.mapPark : colors.mapBlock,
+    });
+  }
+  return { roads, blocks };
+}
+
 export const MapPattern = memo(function MapPattern({
   seed = 7,
   style,
   opacity = 1,
+  street = false,
 }: {
   seed?: number;
   style?: StyleProp<ViewStyle>;
   opacity?: number;
+  /** Regular grid (check-in map) instead of the loose pattern used on cards. */
+  street?: boolean;
 }) {
   const W = 400;
-  const H = 300;
-  const { roads, blocks } = useMemo(() => buildPattern(seed, W, H), [seed]);
+  const H = street ? 600 : 300;
+  const { roads, blocks } = useMemo(
+    () => (street ? buildStreetGrid(seed, W, H) : buildPattern(seed, W, H)),
+    [seed, street, H],
+  );
   return (
     <View style={[StyleSheet.absoluteFill, { opacity }, style]} pointerEvents="none">
       <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice">
