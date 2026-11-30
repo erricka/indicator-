@@ -1,0 +1,160 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Permission;
+use App\Enums\Role;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Attributes\Connection;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+/**
+ * A person working for the tenant company (staff, supervisor or admin).
+ *
+ * @property int $id
+ * @property string $employee_code
+ * @property string $name
+ * @property Role $role
+ * @property ?int $department_id
+ * @property array<string, mixed> $attendance_rules
+ */
+#[Connection('tenant')]
+#[Fillable([
+    'employee_code', 'name', 'email', 'phone', 'password', 'role', 'department_id', 'position',
+    'shift_id', 'hire_date', 'status', 'language', 'attendance_rules', 'avatar_path', 'must_change_password',
+])]
+#[Hidden(['password'])]
+class User extends Authenticatable
+{
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, Notifiable, SoftDeletes;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+            'role' => Role::class,
+            'hire_date' => 'date',
+            'attendance_rules' => 'array',
+            'must_change_password' => 'boolean',
+            'last_login_at' => 'datetime',
+        ];
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(Shift::class);
+    }
+
+    public function locations(): BelongsToMany
+    {
+        return $this->belongsToMany(Location::class);
+    }
+
+    public function punches(): HasMany
+    {
+        return $this->hasMany(AttendancePunch::class);
+    }
+
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class);
+    }
+
+    public function leaveBalances(): HasMany
+    {
+        return $this->hasMany(LeaveBalance::class);
+    }
+
+    public function hasPermission(Permission $permission): bool
+    {
+        return $this->role->can($permission);
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === Role::Admin;
+    }
+
+    /**
+     * Departments this person heads, including all their sub-departments.
+     *
+     * @return list<int>
+     */
+    public function managedDepartmentIds(): array
+    {
+        $roots = Department::query()->where('head_user_id', $this->id)->pluck('id')->all();
+        if ($this->role === Role::Supervisor && $this->department_id && ! in_array($this->department_id, $roots, true)) {
+            $roots[] = $this->department_id;
+        }
+
+        return Department::descendantIdsOf($roots);
+    }
+
+    /**
+     * Whether this person may act on (approve for, edit, report on) another person.
+     */
+    public function manages(User $employee): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return $employee->id !== $this->id
+            && $employee->department_id !== null
+            && in_array($employee->department_id, $this->managedDepartmentIds(), true);
+    }
+
+    /**
+     * Restrict a user query to the people the given user may see.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $viewer): void
+    {
+        if ($viewer->isAdmin()) {
+            return;
+        }
+        if ($viewer->hasPermission(Permission::ReportsViewDepartment)) {
+            $query->where(fn (Builder $q) => $q->whereIn('department_id', $viewer->managedDepartmentIds())->orWhere('id', $viewer->id));
+
+            return;
+        }
+        $query->whereKey($viewer->id);
+    }
+
+    /**
+     * @param  Builder<User>  $query
+     */
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('status', 'active');
+    }
+
+    /**
+     * Expo push tokens for this person.
+     *
+     * @return list<string>
+     */
+    public function routeNotificationForExpo(): array
+    {
+        return $this->deviceTokens()->pluck('token')->all();
+    }
+}

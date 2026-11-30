@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Central;
+
+use App\Auth\TokenIssuer;
+use App\Enums\Role;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Central\StoreTenantRequest;
+use App\Http\Requests\Central\UpdateTenantRequest;
+use App\Http\Resources\TenantResource;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Tenancy\TenantManager;
+use App\Tenancy\TenantProvisioner;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
+
+/**
+ * Super admin: companies hosted on the platform.
+ */
+class TenantController extends Controller
+{
+    public function __construct(private TenantManager $tenancy) {}
+
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $tenants = Tenant::query()
+            ->when($request->string('search')->toString(), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'ilike', "%{$s}%")->orWhere('code', 'ilike', "%{$s}%")))
+            ->when($request->string('status')->toString(), fn ($q, $status) => $q->where('status', $status))
+            ->orderBy('name')
+            ->paginate($request->integer('per_page', 25));
+
+        return TenantResource::collection($tenants);
+    }
+
+    /**
+     * Creates the company, its own database and its first admin.
+     */
+    public function store(StoreTenantRequest $request, TenantProvisioner $provisioner): JsonResponse
+    {
+        $data = $request->validated();
+        $result = $provisioner->create(
+            collect($data)->except('admins')->all(),
+            $data['admins'] ?? [],
+        );
+
+        return response()->json([
+            'data' => new TenantResource($result['tenant']),
+            'admins' => collect($result['admins'])->map(fn (array $a) => [
+                'id' => $a['user']->id,
+                'employee_code' => $a['user']->employee_code,
+                'name' => $a['user']->name,
+                'email' => $a['user']->email,
+                // Shown once so the operator can hand the accounts over.
+                'password' => $a['password'],
+            ])->values(),
+        ], 201);
+    }
+
+    public function show(Tenant $tenant): JsonResponse
+    {
+        $this->tenancy->initialize($tenant);
+        $stats = [
+            'employees' => User::query()->count(),
+            'active_employees' => User::query()->active()->count(),
+            'admins' => User::query()->where('role', Role::Admin)->get(['id', 'employee_code', 'name', 'email']),
+        ];
+
+        return response()->json(['data' => new TenantResource($tenant), 'stats' => $stats]);
+    }
+
+    public function update(UpdateTenantRequest $request, Tenant $tenant): TenantResource
+    {
+        $tenant->update($request->validated());
+        Cache::forget("tenant:{$tenant->id}");
+
+        return new TenantResource($tenant);
+    }
+
+    public function suspend(Tenant $tenant): TenantResource
+    {
+        $tenant->forceFill(['status' => Tenant::STATUS_SUSPENDED])->save();
+        Cache::forget("tenant:{$tenant->id}");
+
+        return new TenantResource($tenant);
+    }
+
+    public function activate(Tenant $tenant): TenantResource
+    {
+        $tenant->forceFill(['status' => Tenant::STATUS_ACTIVE])->save();
+        Cache::forget("tenant:{$tenant->id}");
+
+        return new TenantResource($tenant);
+    }
+
+    /**
+     * Resets a company admin's password and signs them out everywhere. Returns
+     * the new password once when it was generated.
+     */
+    public function resetAdminPassword(Request $request, Tenant $tenant, TokenIssuer $tokens): JsonResponse
+    {
+        $data = $request->validate([
+            'user_id' => ['nullable', 'integer'],
+            'password' => ['nullable', 'string', Password::min(8)],
+        ]);
+        $this->tenancy->initialize($tenant);
+
+        $admin = User::query()->where('role', Role::Admin)
+            ->when($data['user_id'] ?? null, fn ($q, $id) => $q->whereKey($id))
+            ->orderBy('id')
+            ->firstOrFail();
+
+        $generated = empty($data['password']) ? Str::password(14, symbols: false) : null;
+        $admin->forceFill(['password' => $data['password'] ?? $generated, 'must_change_password' => true, 'status' => 'active'])->save();
+        $tokens->revokeAllFor('tenant', $admin->id);
+
+        return response()->json([
+            'admin' => ['id' => $admin->id, 'employee_code' => $admin->employee_code, 'name' => $admin->name],
+            'password' => $generated,
+        ]);
+    }
+}

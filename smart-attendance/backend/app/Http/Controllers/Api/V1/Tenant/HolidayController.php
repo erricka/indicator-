@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Tenant;
+
+use App\Exceptions\ApiException;
+use App\Http\Controllers\Controller;
+use App\Models\Holiday;
+use App\Services\HolidayImporter;
+use App\Tenancy\TenantManager;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Throwable;
+
+/**
+ * Public (government) and company holidays — never counted as working days.
+ */
+class HolidayController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $year = $request->integer('year', (int) now()->year);
+
+        return response()->json(['data' => Holiday::query()->whereYear('date', $year)->orderBy('date')->get()]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $this->validated($request);
+
+        return response()->json(['data' => Holiday::query()->create($data + ['source' => 'manual'])], 201);
+    }
+
+    public function update(Request $request, Holiday $holiday): JsonResponse
+    {
+        $holiday->update($this->validated($request, true));
+
+        return response()->json(['data' => $holiday]);
+    }
+
+    public function destroy(Holiday $holiday): JsonResponse
+    {
+        $holiday->delete();
+
+        return response()->json(null, 204);
+    }
+
+    /**
+     * Imports the government's public holidays for a year (country from the company profile).
+     */
+    public function import(Request $request, HolidayImporter $importer, TenantManager $tenancy): JsonResponse
+    {
+        $data = $request->validate(['year' => ['required', 'integer', 'min:2000', 'max:2100'], 'country_code' => ['nullable', 'string', 'size:2']]);
+        try {
+            $count = $importer->import($data['country_code'] ?? $tenancy->tenant()->country_code, $data['year']);
+        } catch (Throwable $e) {
+            throw new ApiException('IMPORT_FAILED', 'Public holidays could not be downloaded right now. Add them manually or try again later.', 502);
+        }
+
+        return response()->json(['imported' => $count, 'data' => Holiday::query()->whereYear('date', $data['year'])->orderBy('date')->get()]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validated(Request $request, bool $partial = false): array
+    {
+        $req = $partial ? 'sometimes' : 'required';
+
+        return $request->validate([
+            'date' => [$req, 'date'],
+            'name' => [$req, 'string', 'max:150'],
+            'local_name' => ['nullable', 'string', 'max:150'],
+            'type' => ['sometimes', 'in:public,company'],
+        ]);
+    }
+}

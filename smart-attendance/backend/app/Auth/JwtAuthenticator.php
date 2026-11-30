@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Auth;
+
+use App\Models\SuperAdmin;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Tenancy\TenantManager;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
+
+/**
+ * Resolves the caller from a Bearer JWT. For company users this also switches
+ * the `tenant` connection to the company's database named in the token.
+ */
+class JwtAuthenticator
+{
+    public function __construct(private JwtService $jwt, private TenantManager $tenancy) {}
+
+    public function authenticate(Request $request): SuperAdmin|User|null
+    {
+        $token = $request->bearerToken();
+        if ($token === null || $token === '') {
+            return null;
+        }
+
+        try {
+            $claims = $this->jwt->decode($token);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (($claims->typ ?? null) === 'central') {
+            return SuperAdmin::query()->find($claims->sub);
+        }
+
+        if (($claims->typ ?? null) !== 'tenant' || ! isset($claims->tid)) {
+            return null;
+        }
+
+        $tenant = Cache::remember("tenant:{$claims->tid}", 60, fn () => Tenant::query()->find($claims->tid));
+        if ($tenant === null || ! $tenant->isActive()) {
+            return null;
+        }
+
+        $this->tenancy->initialize($tenant);
+
+        return User::query()->active()->find($claims->sub);
+    }
+}

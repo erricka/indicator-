@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Tenant;
+
+use App\Exceptions\ApiException;
+use App\Http\Controllers\Controller;
+use App\Models\Department;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/**
+ * The company structure each customer builds for itself.
+ */
+class DepartmentController extends Controller
+{
+    public function index(): JsonResponse
+    {
+        $departments = Department::query()->with('head:id,name,employee_code')->withCount('members')->orderBy('name')->get();
+
+        return response()->json(['data' => $departments->map(fn (Department $d) => [
+            'id' => $d->id, 'name' => $d->name, 'code' => $d->code, 'kind' => $d->kind, 'parent_id' => $d->parent_id,
+            'head' => $d->head ? ['id' => $d->head->id, 'name' => $d->head->name, 'employee_code' => $d->head->employee_code] : null,
+            'default_shift_id' => $d->default_shift_id, 'members_count' => $d->members_count,
+            'location_ids' => $d->locations()->pluck('locations.id'),
+        ])]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $department = Department::query()->create($this->validated($request));
+        $department->locations()->sync($request->input('location_ids', []));
+
+        return response()->json(['data' => $department], 201);
+    }
+
+    public function update(Request $request, Department $department): JsonResponse
+    {
+        $data = $this->validated($request, $department);
+        if (isset($data['parent_id']) && in_array($data['parent_id'], Department::descendantIdsOf([$department->id]), true)) {
+            throw new ApiException('INVALID_PARENT', 'A unit cannot be moved under itself.');
+        }
+        $department->update($data);
+        if ($request->has('location_ids')) {
+            $department->locations()->sync($request->input('location_ids', []));
+        }
+
+        return response()->json(['data' => $department]);
+    }
+
+    public function destroy(Department $department): JsonResponse
+    {
+        if ($department->members()->exists() || $department->children()->exists()) {
+            throw new ApiException('NOT_EMPTY', 'Move its people and sub-units first.', 409);
+        }
+        $department->delete();
+
+        return response()->json(null, 204);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validated(Request $request, ?Department $department = null): array
+    {
+        $required = $department ? 'sometimes' : 'required';
+
+        return $request->validate([
+            'name' => [$required, 'string', 'max:150'],
+            'code' => ['nullable', 'string', 'max:40', Rule::unique('tenant.departments', 'code')->ignore($department?->id)],
+            'kind' => ['nullable', 'string', 'max:30'],
+            'parent_id' => ['nullable', 'integer', Rule::exists('tenant.departments', 'id')],
+            'head_user_id' => ['nullable', 'integer', Rule::exists('tenant.users', 'id')],
+            'default_shift_id' => ['nullable', 'integer', Rule::exists('tenant.shifts', 'id')],
+            'location_ids' => ['sometimes', 'array'],
+            'location_ids.*' => ['integer', Rule::exists('tenant.locations', 'id')],
+        ]);
+    }
+}
