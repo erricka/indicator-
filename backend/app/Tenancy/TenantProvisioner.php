@@ -26,9 +26,9 @@ class TenantProvisioner
     /**
      * @param  array{name: string, code: string, timezone?: string, country_code?: string, contact_name?: ?string, contact_email?: ?string, plan?: ?string, max_employees?: ?int, expires_at?: ?string}  $company
      * @param  list<array{name?: ?string, employee_code?: ?string, email?: ?string, password?: ?string}>  $admins
-     *         The company's admin accounts; empty → `tenancy.default_admin_count` generated ones.
+     *                                                                                                             The company's admin accounts; empty → `tenancy.default_admin_count` generated ones.
      * @return array{tenant: Tenant, admins: list<array{user: User, password: ?string}>}
-     *         `password` is returned once, only when it was generated.
+     *                                                                                   `password` is returned once, only when it was generated.
      */
     public function create(array $company, array $admins = []): array
     {
@@ -90,15 +90,15 @@ class TenantProvisioner
         $shift->timetables()->attach([$morning->id => ['position' => 1], $afternoon->id => ['position' => 2]]);
 
         $leaveTypes = [
-            ['Annual leave', 'annual', 18, true, false],
-            ['Sick leave', 'sick', 7, true, false],
-            ['Special leave', 'special', 90, true, true],
-            ['Unpaid leave', 'unpaid', 30, false, false],
+            ['Annual leave', 'annual', 18, true, false, '#10B981'],
+            ['Sick leave', 'sick', 7, true, false, '#F59E0B'],
+            ['Special leave', 'special', 90, true, true, '#8B5CF6'],
+            ['Unpaid leave', 'unpaid', 30, false, false, '#64748B'],
         ];
-        foreach ($leaveTypes as $i => [$name, $leaveCode, $days, $paid, $attachment]) {
+        foreach ($leaveTypes as $i => [$name, $leaveCode, $days, $paid, $attachment, $color]) {
             LeaveType::query()->create([
                 'name' => $name, 'code' => $leaveCode, 'days_per_year' => $days,
-                'is_paid' => $paid, 'requires_attachment' => $attachment, 'position' => $i,
+                'is_paid' => $paid, 'requires_attachment' => $attachment, 'position' => $i, 'color' => $color,
             ]);
         }
 

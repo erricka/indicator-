@@ -1,0 +1,179 @@
+/**
+ * Small fetch client for the KHCOLO Atten API (OAuth2 password + rotating
+ * refresh tokens). Access tokens are short-lived; a 401 triggers one refresh.
+ */
+const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1';
+const STORE = 'khatt.session';
+
+export type Session = {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+  company: string | null;
+};
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public errors: Record<string, string[]> = {},
+  ) {
+    super(message);
+  }
+}
+
+let session: Session | null = read();
+let refreshing: Promise<Session | null> | null = null;
+const listeners = new Set<(s: Session | null) => void>();
+
+function read(): Session | null {
+  try {
+    const raw = localStorage.getItem(STORE);
+    return raw ? (JSON.parse(raw) as Session) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(next: Session | null) {
+  session = next;
+  try {
+    if (next) localStorage.setItem(STORE, JSON.stringify(next));
+    else localStorage.removeItem(STORE);
+  } catch {
+    /* private mode: keep the session in memory only */
+  }
+  listeners.forEach((l) => l(next));
+}
+
+export const auth = {
+  get: () => session,
+  subscribe(fn: (s: Session | null) => void) {
+    listeners.add(fn);
+    return () => {
+      listeners.delete(fn);
+    };
+  },
+  clear: () => write(null),
+};
+
+type TokenResponse = { access_token: string; refresh_token: string; expires_in: number };
+
+async function parseError(res: Response): Promise<ApiError> {
+  let body: { error?: string; message?: string; errors?: Record<string, string[]> } = {};
+  try {
+    body = await res.json();
+  } catch {
+    /* not JSON */
+  }
+  const first = body.errors ? Object.values(body.errors)[0]?.[0] : undefined;
+  return new ApiError(res.status, body.error ?? String(res.status), first ?? body.message ?? res.statusText, body.errors ?? {});
+}
+
+export async function signIn(company: string | null, username: string, password: string) {
+  const res = await fetch(`${BASE}/auth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ grant_type: 'password', company: company || null, username, password, client: 'web' }),
+  });
+  if (!res.ok) throw await parseError(res);
+  const data = (await res.json()) as TokenResponse;
+  write({ access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + data.expires_in * 1000, company });
+  return data;
+}
+
+async function refresh(): Promise<Session | null> {
+  const current = session;
+  if (!current) return null;
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch(`${BASE}/auth/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: current.refresh_token, client: 'web' }),
+      });
+      if (!res.ok) {
+        write(null);
+        return null;
+      }
+      const data = (await res.json()) as TokenResponse;
+      const next = { ...current, access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + data.expires_in * 1000 };
+      write(next);
+      return next;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+export async function signOut() {
+  const current = session;
+  write(null);
+  if (current) {
+    await fetch(`${BASE}/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ refresh_token: current.refresh_token }),
+    }).catch(() => undefined);
+  }
+}
+
+type Options = { method?: string; body?: unknown; query?: Record<string, string | number | boolean | null | undefined> };
+
+function url(path: string, query?: Options['query']) {
+  const qs = new URLSearchParams();
+  Object.entries(query ?? {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+  });
+  const q = qs.toString();
+  return `${BASE}${path}${q ? `?${q}` : ''}`;
+}
+
+async function send(path: string, opts: Options, retry = true): Promise<Response> {
+  let current = session;
+  if (current && current.expires_at - Date.now() < 20_000) current = await refresh();
+  const isForm = opts.body instanceof FormData;
+  const res = await fetch(url(path, opts.query), {
+    method: opts.method ?? 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(isForm || opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(current ? { Authorization: `Bearer ${current.access_token}` } : {}),
+    },
+    body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body),
+  });
+  if (res.status === 401 && retry && current) {
+    const next = await refresh();
+    if (next) return send(path, opts, false);
+  }
+  return res;
+}
+
+export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
+  const res = await send(path, opts);
+  if (!res.ok) throw await parseError(res);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+/** Downloads a file (CSV export, attachments) with the current token. */
+export async function download(path: string, query?: Options['query'], fallbackName = 'download') {
+  const res = await send(path, { query });
+  if (!res.ok) throw await parseError(res);
+  const blob = await res.blob();
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+
+/** Fetches a protected image or file and returns an object URL for <img>/<a>. */
+export async function blobUrl(path: string) {
+  const res = await send(path, {});
+  if (!res.ok) throw await parseError(res);
+  return URL.createObjectURL(await res.blob());
+}
