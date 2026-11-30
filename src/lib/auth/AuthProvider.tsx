@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
+import { config } from '@/config';
 import { api, ApiError, type StaffProfile } from '@/lib/api';
 import { secureStorage } from '@/lib/storage/secureStorage';
 
@@ -21,7 +22,8 @@ type AuthContextValue = {
   user: StaffProfile | null;
   biometric: BiometricInfo;
   biometricEnabled: boolean;
-  signIn(email: string, password: string): Promise<void>;
+  /** `login` is an employee ID or email. With `remember` off the session ends when the app closes. */
+  signIn(login: string, password: string, remember?: boolean): Promise<void>;
   signOut(): Promise<void>;
   /** Biometric unlock of a stored session. Returns true on success. */
   unlock(): Promise<boolean>;
@@ -119,9 +121,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [biometricEnabled]);
 
   const signIn = useCallback(
-    async (email: string, password: string) => {
-      const session = await api.signIn(email, password);
-      await secureStorage.set(TOKEN_KEY, session.token);
+    async (login: string, password: string, remember = true) => {
+      const session = await api.signIn(login, password);
+      if (remember) await secureStorage.set(TOKEN_KEY, session.token);
+      else await secureStorage.remove(TOKEN_KEY).catch(() => undefined);
       setToken(session.token);
       setUser(session.user);
       setStatus('signedIn');
@@ -136,7 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [token, clearSession]);
 
   const unlock = useCallback(async () => {
-    const ok = await authenticateBiometric('Unlock Smart Attendance');
+    const ok = await authenticateBiometric(`Unlock ${config.brandName}`);
     if (ok) setStatus('signedIn');
     return ok;
   }, []);

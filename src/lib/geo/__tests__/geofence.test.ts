@@ -7,6 +7,7 @@ import {
   isPointInPolygon,
   measureAll,
   validateLocation,
+  validatePunchLocation,
 } from '@/lib/geo/geofence';
 
 const office = { latitude: 11.5564, longitude: 104.9282 };
@@ -118,6 +119,26 @@ describe('validateLocation', () => {
   it('treats the boundary as inside', () => {
     expect(validateLocation(fixAt(0, 149.5), [circle], opts).ok).toBe(true);
     expect(validateLocation(fixAt(0, 151), [circle], opts).ok).toBe(false);
+  });
+});
+
+describe('validatePunchLocation', () => {
+  const opts = { maxAccuracyMeters: 50 };
+
+  it('applies the geofence to office punches', () => {
+    expect(validatePunchLocation(fixAt(0, 400), [circle], 'office', opts).status).toBe('outside');
+  });
+
+  it('accepts remote and field punches anywhere, still reporting the nearest area', () => {
+    const r = validatePunchLocation(fixAt(0, 5000), [circle], 'remote', opts);
+    expect(r).toMatchObject({ status: 'unrestricted', ok: true });
+    expect(r.best?.area.id).toBe('c');
+    expect(validatePunchLocation(fixAt(0, 5000), [], 'field', opts).ok).toBe(true);
+  });
+
+  it('still rejects mocked or vague fixes for remote and field work', () => {
+    expect(validatePunchLocation(fixAt(0, 0, { mocked: true }), [circle], 'remote', opts).status).toBe('mocked');
+    expect(validatePunchLocation(fixAt(0, 0, { accuracy: 90 }), [circle], 'field', opts).status).toBe('low_accuracy');
   });
 });
 

@@ -32,7 +32,7 @@ export default function RootLayout() {
 
 /**
  * Three mutually exclusive areas, chosen by auth state:
- * signed out → sign-in, session locked → biometric unlock, signed in → tabs.
+ * signed out → sign-in, session locked → biometric unlock, signed in → the app.
  */
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { status } = useAuth();
@@ -47,7 +47,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ink }, animation: 'fade' }}>
       <Stack.Protected guard={status === 'signedIn'}>
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(app)" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="sign-in" />

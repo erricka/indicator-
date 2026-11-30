@@ -55,11 +55,14 @@ export type PunchStatus = {
   note: string;
 };
 
+function amount(mins: number): string {
+  return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} Min`;
+}
+
 function offsetNote(offset: number): string {
   const mins = Math.round(Math.abs(offset));
-  if (mins === 0) return 'Right on schedule';
-  const amount = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
-  return `${amount} ${offset < 0 ? 'early' : 'late'}`;
+  if (mins === 0) return 'Right on time';
+  return `${amount(mins)} ${offset < 0 ? 'early' : 'late'}`;
 }
 
 /** Check-in is on time up to `graceMinutes` after shift start; arriving early is fine. */
@@ -74,16 +77,18 @@ export function checkInStatus(at: Date, shift: WorkShift): PunchStatus {
   };
 }
 
-/** Leaving before shift end is early; 30+ min after the end counts as overtime. */
+/** Leaving before shift end is an early leave; every minute after the end is overtime. */
 export function checkOutStatus(at: Date, shift: WorkShift): PunchStatus {
   const offset = minutesBetween(atTime(at, shift.end), at);
-  if (offset < 0) {
-    return { kind: 'early', offsetMinutes: offset, label: 'Early leave', note: offsetNote(offset) };
+  const mins = Math.round(Math.abs(offset));
+  if (offset < 0 && mins > 0) {
+    return { kind: 'early', offsetMinutes: offset, label: 'Early leave', note: `Left ${amount(mins)} early` };
   }
-  if (offset >= 30) {
-    return { kind: 'overtime', offsetMinutes: offset, label: 'Overtime', note: `${offsetNote(offset).replace(' late', '')} extra` };
+  if (mins >= 1) {
+    const short = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+    return { kind: 'overtime', offsetMinutes: offset, label: 'Overtime', note: `Overtime ${short}` };
   }
-  return { kind: 'on_time', offsetMinutes: offset, label: 'On time', note: offsetNote(offset) };
+  return { kind: 'on_time', offsetMinutes: offset, label: 'On time', note: 'Right on time' };
 }
 
 /** Breaks are expected from `breakStart` onward; starting earlier is flagged "Too early". */
@@ -95,7 +100,7 @@ export function breakStatus(at: Date, shift: WorkShift): PunchStatus {
   return { kind: 'on_time', offsetMinutes: offset, label: 'On time', note: offsetNote(offset) };
 }
 
-export type DaySummaryStatus = 'present' | 'late' | 'absent' | 'in_progress' | 'day_off' | 'upcoming';
+export type DaySummaryStatus = 'present' | 'late' | 'absent' | 'leave' | 'in_progress' | 'day_off' | 'upcoming';
 
 export function daySummaryStatus(
   dateKey: string,
@@ -110,6 +115,7 @@ export function daySummaryStatus(
     return checkInStatus(new Date(day.checkIn.at), shift).kind === 'late' ? 'late' : 'present';
   }
   if (!isWorkDay(date, shift)) return 'day_off';
+  if (day?.leave) return 'leave';
   if (date.getTime() >= todayStart.getTime()) return 'upcoming';
   return 'absent';
 }
@@ -118,15 +124,22 @@ export const SUMMARY_LABEL: Record<DaySummaryStatus, string> = {
   present: 'Present',
   late: 'Late',
   absent: 'Absent',
+  leave: 'On leave',
   in_progress: 'In progress',
   day_off: 'Day off',
   upcoming: 'Upcoming',
 };
 
 export type PeriodStats = {
+  /** Days attended, late days included. */
   presentDays: number;
   lateDays: number;
   absentDays: number;
+  leaveDays: number;
+  /** Scheduled working days so far, leave excluded. */
+  workingDays: number;
+  /** Present ÷ working days. */
+  attendanceRate: number | null;
   onTimeRate: number | null;
   averageWorkedMinutes: number | null;
   overtimeMinutes: number;
@@ -142,6 +155,7 @@ export function periodStats(
   let present = 0;
   let late = 0;
   let absent = 0;
+  let leave = 0;
   let worked = 0;
   let finished = 0;
   let overtime = 0;
@@ -151,16 +165,21 @@ export function periodStats(
     if (status === 'present' || status === 'late' || status === 'in_progress') present++;
     if (status === 'late') late++;
     if (status === 'absent') absent++;
+    if (status === 'leave') leave++;
     if (day?.checkIn && day.checkOut) {
       finished++;
       worked += workedMinutes(day, now);
       overtime += overtimeMinutes(day, shift, now);
     }
   }
+  const workingDays = present + absent;
   return {
     presentDays: present,
     lateDays: late,
     absentDays: absent,
+    leaveDays: leave,
+    workingDays,
+    attendanceRate: workingDays === 0 ? null : present / workingDays,
     onTimeRate: present === 0 ? null : (present - late) / present,
     averageWorkedMinutes: finished === 0 ? null : worked / finished,
     overtimeMinutes: overtime,

@@ -1,6 +1,14 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { api, ApiError, type AttendanceDay, type GeoPoint, type LocationFix } from '@/lib/api';
+import {
+  api,
+  ApiError,
+  type AttendanceDay,
+  type GeoPoint,
+  type LeaveRequest,
+  type NewLeaveRequest,
+  type PunchRequest,
+} from '@/lib/api';
 import { useSession } from '@/lib/auth/AuthProvider';
 import { addDays, fromDateKey, toDateKey } from '@/lib/time';
 
@@ -14,10 +22,12 @@ type AttendanceContextValue = {
   refresh(): Promise<void>;
   /** Fetches any days in the range that have not been loaded yet. */
   ensureRange(from: string, to: string): Promise<void>;
-  checkIn(fix: LocationFix): Promise<AttendanceDay>;
-  checkOut(fix: LocationFix): Promise<AttendanceDay>;
+  checkIn(request: PunchRequest): Promise<AttendanceDay>;
+  checkOut(request: PunchRequest): Promise<AttendanceDay>;
   startBreak(): Promise<AttendanceDay>;
   endBreak(): Promise<AttendanceDay>;
+  leaveRequests: LeaveRequest[];
+  requestLeave(request: NewLeaveRequest): Promise<LeaveRequest>;
   /** Demo backend only. */
   moveAreaTo?: (areaId: string, point: GeoPoint) => Promise<void>;
 };
@@ -33,6 +43,7 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [todayKey, setTodayKey] = useState(() => toDateKey(new Date()));
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const loaded = useRef(new Set<string>());
 
   const merge = useCallback((incoming: AttendanceDay[], from: string, to: string) => {
@@ -79,6 +90,10 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
         if (!handleAuthError(e)) setError(e instanceof Error ? e.message : 'Could not load attendance.');
       })
       .finally(() => setLoading(false));
+    api
+      .listLeaveRequests(token)
+      .then(setLeaveRequests)
+      .catch((e) => handleAuthError(e));
   }, [token, merge, handleAuthError]);
 
   const ensureRange = useCallback(
@@ -107,8 +122,22 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
     [handleAuthError],
   );
 
-  const checkIn = useCallback((fix: LocationFix) => run(() => api.checkIn(token, fix)), [run, token]);
-  const checkOut = useCallback((fix: LocationFix) => run(() => api.checkOut(token, fix)), [run, token]);
+  const checkIn = useCallback((req: PunchRequest) => run(() => api.checkIn(token, req)), [run, token]);
+  const checkOut = useCallback((req: PunchRequest) => run(() => api.checkOut(token, req)), [run, token]);
+
+  const requestLeave = useCallback(
+    async (req: NewLeaveRequest) => {
+      try {
+        const created = await api.requestLeave(token, req);
+        setLeaveRequests((prev) => [created, ...prev]);
+        return created;
+      } catch (e) {
+        handleAuthError(e);
+        throw e;
+      }
+    },
+    [token, handleAuthError],
+  );
   const startBreak = useCallback(() => run(() => api.startBreak(token)), [run, token]);
   const endBreak = useCallback(() => run(() => api.endBreak(token)), [run, token]);
 
@@ -137,9 +166,25 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
       checkOut,
       startBreak,
       endBreak,
+      leaveRequests,
+      requestLeave,
       moveAreaTo,
     }),
-    [todayKey, days, loading, error, refresh, ensureRange, checkIn, checkOut, startBreak, endBreak, moveAreaTo],
+    [
+      todayKey,
+      days,
+      loading,
+      error,
+      refresh,
+      ensureRange,
+      checkIn,
+      checkOut,
+      startBreak,
+      endBreak,
+      leaveRequests,
+      requestLeave,
+      moveAreaTo,
+    ],
   );
 
   return <AttendanceContext value={value}>{children}</AttendanceContext>;

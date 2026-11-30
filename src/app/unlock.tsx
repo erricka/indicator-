@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -38,13 +37,12 @@ export default function UnlockScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 28 }]}>
       <StatusBar style="light" />
-      <LinearGradient colors={[colors.ink, colors.ink, colors.navy]} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
       <View style={styles.center}>
         <Avatar name={user?.name ?? '?'} size={96} ring />
         <AppText variant="body" weight="regular" color={colors.textOnDarkMuted} style={{ marginTop: 24 }}>
           Session locked
         </AppText>
-        <AppText variant="display" weight="semibold" color={colors.textOnDark}>
+        <AppText variant="display" color={colors.textOnDark}>
           Hi, {firstName}
         </AppText>
         <Pressable
@@ -55,7 +53,7 @@ export default function UnlockScreen() {
           style={({ pressed }) => [styles.bioButton, pressed && { opacity: 0.8 }]}>
           <Ionicons name={icon} size={40} color="#fff" />
         </Pressable>
-        <AppText variant="label" weight="medium" color={failed ? colors.orange : colors.textOnDarkMuted}>
+        <AppText variant="label" weight="medium" color={failed ? colors.notify : colors.textOnDarkMuted}>
           {failed ? `${biometric.label} didn't match. Try again.` : `Unlock with ${biometric.label}`}
         </AppText>
       </View>
@@ -80,7 +78,7 @@ const styles = StyleSheet.create({
     width: 92,
     height: 92,
     borderRadius: 46,
-    backgroundColor: colors.overlayButton,
+    backgroundColor: colors.headerButton,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',

@@ -45,6 +45,32 @@ export type WorkShift = {
   workDays: number[];
 };
 
+/** Where the staff member is working from. Only `office` is tied to an allowed area. */
+export type WorkMode = 'office' | 'remote' | 'field';
+
+export type LeaveType = 'annual' | 'sick' | 'unpaid';
+
+export type LeaveBalance = {
+  type: LeaveType;
+  totalDays: number;
+  usedDays: number;
+};
+
+export type LeaveRequest = {
+  id: string;
+  type: LeaveType;
+  /** First and last day, `YYYY-MM-DD`, inclusive. */
+  from: string;
+  to: string;
+  /** Working days the request covers. */
+  days: number;
+  reason?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+};
+
+export type NewLeaveRequest = Pick<LeaveRequest, 'type' | 'from' | 'to' | 'reason'>;
+
 export type StaffProfile = {
   id: string;
   employeeId: string;
@@ -58,6 +84,9 @@ export type StaffProfile = {
   joinedOn: string;
   shift: WorkShift;
   allowedAreas: AllowedArea[];
+  /** Work modes this person may check in with. */
+  allowedModes: WorkMode[];
+  leaveBalances: LeaveBalance[];
 };
 
 /** A GPS reading as sent to the backend with every check-in / check-out. */
@@ -70,14 +99,26 @@ export type LocationFix = GeoPoint & {
   timestamp: number;
 };
 
+/** Body of a check-in / check-out request. */
+export type PunchRequest = {
+  location: LocationFix;
+  mode: WorkMode;
+  /** How the device confirmed who is punching. Client-reported; informative only. */
+  verification: 'biometric' | 'none';
+};
+
 export type Punch = {
   /** ISO-8601 timestamp of the punch (server time). */
   at: string;
   location: LocationFix;
-  areaId: string;
+  mode: WorkMode;
+  verification: 'biometric' | 'none';
+  /** The allowed area for office punches; null for remote / field. */
+  areaId: string | null;
+  /** Area name, or "Remote" / "Field" label. */
   areaName: string;
-  /** Distance from the staff member to the area centre, in metres. */
-  distanceMeters: number;
+  /** Distance to the area centre for office punches, in metres. */
+  distanceMeters: number | null;
 };
 
 export type BreakPeriod = {
@@ -91,6 +132,8 @@ export type AttendanceDay = {
   checkIn: Punch | null;
   checkOut: Punch | null;
   breaks: BreakPeriod[];
+  /** Set when the day is covered by approved leave. */
+  leave?: LeaveType | null;
 };
 
 export type Session = {
@@ -111,6 +154,9 @@ export type ApiErrorCode =
   | 'ALREADY_CHECKED_OUT'
   | 'ON_BREAK'
   | 'NOT_ON_BREAK'
+  | 'MODE_NOT_ALLOWED'
+  | 'INVALID_LEAVE'
+  | 'INSUFFICIENT_LEAVE'
   | 'NETWORK'
   | 'UNKNOWN';
 
@@ -132,15 +178,18 @@ export class ApiError extends Error {
  */
 export interface AttendanceApi {
   readonly kind: 'mock' | 'http';
-  signIn(email: string, password: string): Promise<Session>;
+  /** `login` is an employee ID (e.g. KH-0241) or an email address. */
+  signIn(login: string, password: string): Promise<Session>;
   signOut(token: string): Promise<void>;
   getProfile(token: string): Promise<StaffProfile>;
   /** Days in the inclusive range, oldest first. Days without records may be omitted. */
   listDays(token: string, from: string, to: string): Promise<AttendanceDay[]>;
-  checkIn(token: string, fix: LocationFix): Promise<AttendanceDay>;
-  checkOut(token: string, fix: LocationFix): Promise<AttendanceDay>;
+  checkIn(token: string, request: PunchRequest): Promise<AttendanceDay>;
+  checkOut(token: string, request: PunchRequest): Promise<AttendanceDay>;
   startBreak(token: string): Promise<AttendanceDay>;
   endBreak(token: string): Promise<AttendanceDay>;
+  listLeaveRequests(token: string): Promise<LeaveRequest[]>;
+  requestLeave(token: string, request: NewLeaveRequest): Promise<LeaveRequest>;
   /** Demo backend only: move an allowed area so the demo can be tried anywhere. */
   moveAreaTo?(token: string, areaId: string, point: GeoPoint): Promise<StaffProfile>;
 }

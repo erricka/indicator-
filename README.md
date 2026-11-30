@@ -1,31 +1,42 @@
-# Smart Attendance — React Native app (Milestone 3)
+# KHCOLO Atten — React Native attendance app (Milestone 3)
 
 iOS and Android staff attendance app built with Expo (SDK 58) and React Native 0.88.
-Staff sign in, then check in and out with GPS. A check-in is accepted only inside an
-allowed work area, which is shown on Google Maps. The UI follows the
+Staff sign in with their employee ID, then check in and out with GPS on Google Maps.
+Office check-ins are accepted only inside an allowed area; remote and field check-ins
+still need a genuine GPS fix. Face ID or fingerprint confirms who is checking in.
+
+The UI follows the team's design (`Attendance_App_UI_1.pdf`: sign-in, home, check-in,
+history, monthly report), which builds on the
 [Smart Attendance App Design](https://dribbble.com/shots/24893167-Smart-Attendance-App-Design) shot.
 
-| Sign in | Home | Check in | Checked in |
-| --- | --- | --- | --- |
-| ![](docs/screenshots/1-sign-in.jpg) | ![](docs/screenshots/2-home.jpg) | ![](docs/screenshots/3-check-in.jpg) | ![](docs/screenshots/4-checked-in.jpg) |
+| Sign in | Home | Check in | Checked in | Outside the zone |
+| --- | --- | --- | --- | --- |
+| ![](docs/screenshots/1-sign-in.jpg) | ![](docs/screenshots/2-home.jpg) | ![](docs/screenshots/3-check-in.jpg) | ![](docs/screenshots/4-checked-in.jpg) | ![](docs/screenshots/5-outside-zone.jpg) |
 
-| Outside the area | History | Profile |
-| --- | --- | --- |
-| ![](docs/screenshots/5-outside-area.jpg) | ![](docs/screenshots/6-history.jpg) | ![](docs/screenshots/7-profile.jpg) |
+| Remote work | History | Monthly report | Request leave | Profile |
+| --- | --- | --- | --- | --- |
+| ![](docs/screenshots/6-remote.jpg) | ![](docs/screenshots/7-history.jpg) | ![](docs/screenshots/8-report.jpg) | ![](docs/screenshots/9-request-leave.jpg) | ![](docs/screenshots/10-profile.jpg) |
 
-<sub>Screenshots are from the web preview, which draws the geofence with SVG. On iOS and Android the map is Google Maps.</sub>
+<sub>Screenshots are from the web preview. It draws the map with SVG and has no Face ID, so the
+tile reads "Identity · Signed in". On iOS and Android the map is Google Maps and the tile
+reads "Face ID · Verified".</sub>
 
 ## Milestone checklist
 
 | Sub-task | Where |
 | --- | --- |
 | Setup React Native project | Expo SDK 58, Expo Router, TypeScript (strict), Jest, ESLint, Expo build profiles (`eas.json`) |
-| iOS & Android authentication | `src/lib/auth`: email/password sign-in, token in Keychain / Keystore (`expo-secure-store`), session restore, optional Face ID / Touch ID / fingerprint unlock with re-lock after 60 s in background, sign-out |
-| Staff profile & attendance screen | `src/app/(tabs)/profile.tsx`, `index.tsx` (overview), `history.tsx` (week strip, daily summary, punch list) |
-| Check-in / Check-out | `src/app/(tabs)/check-in.tsx`: check in, start/end break, check out; on time, late, early and overtime statuses |
-| Require GPS location for check-in | `src/lib/location/useLiveLocation.ts`: foreground permission flow, GPS-off handling, live watch, and a fresh high-accuracy reading taken for every punch |
-| Integrate Google Maps API | `src/components/attendance/AttendanceMap.tsx`: `react-native-maps` with `PROVIDER_GOOGLE`, a custom map style, geofence circles and polygons, live position with an accuracy halo; Google Maps directions link |
-| Validate staff location / allowed area | `src/lib/geo/geofence.ts`: circle and polygon areas, distance to the boundary, GPS-accuracy limit, mock-location rejection. The demo backend runs the same checks on the "server" side |
+| iOS & Android authentication | `src/app/sign-in.tsx`, `src/lib/auth`: sign-in by employee ID or email. "Remember me" keeps the token in Keychain / Keystore. Optional Face ID / fingerprint unlock, with re-lock after 60 s in the background. "Forgot password?" and "Contact HR" email HR |
+| Staff profile & attendance screen | `(tabs)/index.tsx` (overview), `history.tsx` (week strip, monthly Present / Late / Absent, punches by date), `report.tsx` (attendance %, weekly hours, leave), `profile.tsx` |
+| Check-in / Check-out | `src/app/(app)/check-in.tsx`: Office / Remote / Field, check in, break, check out. Statuses: on time, late, early leave, overtime |
+| Require GPS location for check-in | `src/lib/location/useLiveLocation.ts`: foreground permission flow, GPS-off handling, a live position for the map, and a fresh high-accuracy reading for every punch |
+| Integrate Google Maps API | `src/components/attendance/AttendanceMap.tsx`: `react-native-maps` with `PROVIDER_GOOGLE` and a custom style, showing the geofence circles / polygons and the live position with its accuracy halo. Also a Google Maps directions link, and street addresses for remote work |
+| Validate staff location / allowed area | `src/lib/geo/geofence.ts`: circle and polygon areas, distance to the boundary, GPS-accuracy limit, mock-location rejection, rules per work mode. The demo backend runs the same checks on the "server" side |
+
+Also from the design:
+- Face ID / fingerprint confirmation before each punch.
+- Monthly report with CSV export.
+- Leave balance and leave requests.
 
 ## Run it
 
@@ -38,17 +49,18 @@ npx expo start
 ```
 
 With no backend configured, the app runs in **demo mode**: a backend that runs on the device and
-keeps its data in AsyncStorage, with three weeks of seeded history. Sign in with
-`staff@demo.app` / `demo1234`, or tap **Use** on the sign-in screen.
+keeps its data in AsyncStorage, with six weeks of seeded history. Sign in with `KH-0241` /
+`demo1234`, or tap **Use demo** on the sign-in screen.
 
-The demo office is in a fixed place, so you will be outside it. On the Check in screen,
-tap **Demo: move office here** to move it to where you are.
+The demo office is in a fixed place (Phnom Penh by default), so you will probably be outside it.
+On the Check in screen, tap **Demo: move office here** to move it to you, or pick **Remote**.
 
 ### Which build to use
 
-- **Expo Go** works for a quick look. Android shows Google Maps. iOS shows Apple Maps,
+- **Expo Go** is enough for a quick look. Android shows Google Maps. iOS shows Apple Maps,
   because Expo Go cannot load the Google Maps SDK for iOS.
-- A **development build** gives Google Maps on both platforms. It needs the API keys below:
+- A **development build** gives Google Maps on both platforms, plus Face ID with the app's own
+  permission text. It needs the API keys below:
 
 ```bash
 npx expo run:android
@@ -80,35 +92,50 @@ If a key is missing, the app degrades instead of crashing:
 - iOS falls back to Apple Maps.
 - Android shows a drawn map with a notice, because the Google Maps SDK will not start without a key.
 
-The profile screen shows which map provider is active.
-
 ## Configuration
 
 | Variable | Used | Purpose |
 | --- | --- | --- |
 | `GOOGLE_MAPS_ANDROID_API_KEY` / `GOOGLE_MAPS_IOS_API_KEY` | build | Google Maps SDK keys |
+| `APP_NAME` | build | Name under the app icon (default `KHCOLO Atten`) |
 | `ANDROID_PACKAGE` / `IOS_BUNDLE_ID` | build | App identifiers (default `com.example.smartattendance`) |
 | `EXPO_PUBLIC_API_URL` | runtime | Attendance REST API base URL. Empty means demo mode |
 | `EXPO_PUBLIC_MAX_GPS_ACCURACY_M` | runtime | Largest accepted GPS accuracy radius (default 50 m) |
+| `EXPO_PUBLIC_REQUIRE_BIOMETRIC_PUNCH` | runtime | `false` turns off Face ID / fingerprint before punches |
+| `EXPO_PUBLIC_BRAND_NAME` | runtime | Name on the sign-in screen |
+| `EXPO_PUBLIC_HR_EMAIL` | runtime | Where "Forgot password?" and "Contact HR" send email |
 | `EXPO_PUBLIC_DEMO_OFFICE_LAT` / `_LNG` | runtime | Starting location of the demo office |
 
 `EXPO_PUBLIC_*` values are embedded in the app bundle, so never put secrets in them.
 
-## Location rules
+## Check-in rules
 
-A punch is allowed only if all of these hold. The order is the same on the device and in the demo backend:
+| Mode | Location needed |
+| --- | --- |
+| Office | Inside an allowed area (circle or polygon) |
+| Remote / Field | Anywhere; the position is recorded |
 
-1. The staff member has at least one allowed area (a circle with a radius, or a polygon).
-2. The OS does not flag the position as mocked. Expo reports this on both Android and iOS.
-3. The GPS accuracy radius is no larger than `EXPO_PUBLIC_MAX_GPS_ACCURACY_M`.
-4. The point is inside an allowed area.
-5. Backend only: the reading is less than 2 minutes old, so an old position cannot be replayed.
+Every mode also requires:
 
-The map uses a live position, but every check-in and check-out takes a new high-accuracy
-reading (`getCurrentPositionAsync`, highest accuracy, 15 s timeout).
+- The mode is allowed for the staff member (`allowedModes`).
+- The OS does not flag the position as mocked.
+- The GPS accuracy radius is no larger than `EXPO_PUBLIC_MAX_GPS_ACCURACY_M`.
+- Backend only: the reading is less than 2 minutes old, so an old position cannot be replayed.
 
-> **A production backend must repeat these checks.** Anything on a phone can be tampered
-> with; the app's own verdict is only for the user experience.
+The map uses a live position, but each punch takes a new high-accuracy reading. When the device
+has Face ID or a fingerprint enrolled, the app asks for it first; the verification is valid for
+2 minutes.
+
+Timing rules:
+
+| Event | Rule |
+| --- | --- |
+| Check-in | On time up to the grace period after shift start, late after |
+| Check-out | Every minute after shift end counts as overtime; before the end is an early leave |
+| Break | "Too early" if it starts before the break window |
+
+> **A production backend must repeat these checks.** Anything on a phone can be tampered with.
+> The app's own verdict, and its `verification` flag, are only for the user experience.
 
 ## Backend API contract
 
@@ -117,18 +144,20 @@ in `src/lib/api/types.ts`.
 
 | Method & path | Body | Returns |
 | --- | --- | --- |
-| `POST /auth/login` | `{ email, password }` | `{ token, user: StaffProfile }` |
+| `POST /auth/login` | `{ login, password }` (`login` is employee ID or email) | `{ token, user: StaffProfile }` |
 | `POST /auth/logout` | – | – |
-| `GET /me` | – | `StaffProfile` (includes `shift` and `allowedAreas`) |
-| `GET /attendance?from=YYYY-MM-DD&to=YYYY-MM-DD` | – | `AttendanceDay[]` |
-| `POST /attendance/check-in` | `{ location: LocationFix }` | `AttendanceDay` |
-| `POST /attendance/check-out` | `{ location: LocationFix }` | `AttendanceDay` |
+| `GET /me` | – | `StaffProfile` (shift, allowed areas, allowed modes, leave balances) |
+| `GET /attendance?from=YYYY-MM-DD&to=YYYY-MM-DD` | – | `AttendanceDay[]` (days on leave carry `leave`) |
+| `POST /attendance/check-in` | `{ location, mode, verification }` | `AttendanceDay` |
+| `POST /attendance/check-out` | `{ location, mode, verification }` | `AttendanceDay` |
 | `POST /attendance/break/start` | – | `AttendanceDay` |
 | `POST /attendance/break/end` | – | `AttendanceDay` |
+| `GET /leave/requests` | – | `LeaveRequest[]` |
+| `POST /leave/requests` | `{ type, from, to, reason? }` | `LeaveRequest` (`pending`) |
 
 - Authenticated calls send `Authorization: Bearer <token>`.
 - Errors are `{ "code": "...", "message": "..." }`, using the codes in `ApiErrorCode`
-  (`OUTSIDE_AREA`, `LOW_ACCURACY`, `MOCK_LOCATION`, `ALREADY_CHECKED_IN`, …).
+  (`OUTSIDE_AREA`, `LOW_ACCURACY`, `MOCK_LOCATION`, `MODE_NOT_ALLOWED`, `INSUFFICIENT_LEAVE`, …).
 - A `401` signs the user out.
 
 `src/lib/api/mock/mockApi.ts` is a working reference implementation of these rules.
@@ -136,20 +165,23 @@ in `src/lib/api/types.ts`.
 ## Project layout
 
 ```
-app.config.ts                 native config: permissions, Google Maps keys, plugins
-src/app/                      screens (Expo Router)
-  _layout.tsx                 fonts + auth-gated stack: sign-in | unlock | (tabs)
+app.config.ts                    native config: name, permissions, Google Maps keys, plugins
+src/app/                         screens (Expo Router)
+  _layout.tsx                    fonts + auth-gated stack: sign-in | unlock | (app)
   sign-in.tsx, unlock.tsx
-  (tabs)/index.tsx            home overview
-  (tabs)/check-in.tsx         GPS check-in / check-out / breaks
-  (tabs)/history.tsx          attendance history
-  (tabs)/profile.tsx          staff profile and settings
-src/components/               UI kit, map, cards, floating tab bar
-src/lib/api/                  types, REST client, on-device demo backend
-src/lib/auth/                 session + biometrics
-src/lib/attendance/           attendance rules + state provider
-src/lib/geo/geofence.ts       distance, circle and polygon checks, validation policy
-src/lib/location/             GPS permission and tracking hook
+  (app)/_layout.tsx              signed-in stack + attendance data provider
+  (app)/check-in.tsx             full-screen map check-in / check-out / breaks
+  (app)/(tabs)/index.tsx         home overview
+  (app)/(tabs)/history.tsx       attendance history
+  (app)/(tabs)/report.tsx        monthly report, leave, CSV export
+  (app)/(tabs)/profile.tsx       staff profile and settings
+src/components/                  UI kit, map, cards, charts, floating tab bar
+src/lib/api/                     types, REST client, on-device demo backend
+src/lib/auth/                    session, remember-me, biometrics
+src/lib/attendance/              attendance rules, monthly report, state provider
+src/lib/geo/geofence.ts          distance, circle and polygon checks, per-mode policy
+src/lib/location/                GPS permission and tracking, address lookup
+src/lib/export/                  CSV share (native share sheet, browser download on web)
 ```
 
 ## Checks
@@ -170,15 +202,14 @@ npm run lint
 npx expo-doctor
 ```
 
-The tests cover the geofence maths and policy, the attendance rules, and the demo
-backend's state machine (43 tests).
+There are 57 tests. They cover the geofence maths and per-mode policy, the attendance rules, the
+monthly report and CSV, and the demo backend (auth, punches, work modes, leave requests).
 
 ## Not included yet
 
-- **QR-code check-in.** The design shows one; it would add `expo-camera` as a second factor
-  next to GPS.
-- **Night shifts.** A shift that crosses midnight is not handled: punches belong to the
-  calendar day of the check-in.
-- **Background location.** None by design. Location is read only while the check-in screen
-  is open.
+- **QR-code check-in.** The Dribbble shot shows one; it would add `expo-camera` as a further factor.
+- **Night shifts.** A shift that crosses midnight is not handled: punches belong to the calendar
+  day of the check-in.
+- **Background location.** None by design. Location is read only while the check-in screen is open.
+- **Leave approval.** The app only creates requests; approving them is a backend or HR-tool job.
 - **Web.** The web build exists for previews only. It keeps its session in `localStorage`.
