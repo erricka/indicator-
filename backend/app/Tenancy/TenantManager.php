@@ -47,7 +47,8 @@ class TenantManager
     }
 
     /**
-     * Runs a callback inside each active tenant in turn.
+     * Runs a callback inside each active tenant in turn, then switches back to
+     * whichever tenant (if any) was active before.
      *
      * @param  callable(Tenant): void  $callback
      */
@@ -58,12 +59,16 @@ class TenantManager
             $query->where('status', Tenant::STATUS_ACTIVE);
         }
 
-        foreach ($query->cursor() as $tenant) {
-            $this->initialize($tenant);
-            try {
+        $previous = $this->current;
+        try {
+            foreach ($query->cursor() as $tenant) {
+                $this->initialize($tenant);
                 $callback($tenant);
-            } finally {
-                $this->end();
+            }
+        } finally {
+            $this->end();
+            if ($previous !== null) {
+                $this->initialize($previous);
             }
         }
     }

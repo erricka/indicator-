@@ -1,0 +1,148 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AttendancePunch;
+use App\Models\Holiday;
+use App\Models\Setting;
+use Illuminate\Http\UploadedFile;
+use Tests\TestCase;
+
+class AttendancePunchTest extends TestCase
+{
+    public function test_today_shows_the_two_sessions_and_the_next_action(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $this->at('2026-12-02 07:30');
+
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/attendance/today')
+            ->assertOk()
+            ->assertJsonPath('data.working', true)
+            ->assertJsonPath('data.sessions.0.name', 'Morning')
+            ->assertJsonPath('data.sessions.0.start', '08:00')
+            ->assertJsonPath('data.sessions.1.name', 'Afternoon')
+            ->assertJsonPath('data.next.type', 'in')
+            ->assertJsonPath('data.next.label', 'Clock In · Morning')
+            ->assertJsonPath('data.next.open', true)
+            ->assertJsonPath('data.locations.0.name', 'Main Office');
+    }
+
+    public function test_a_full_day_is_four_punches_graded_against_the_timetables(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $punch = function (string $time) use ($staff) {
+            $this->at("2026-12-02 {$time}");
+
+            return $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps(20, 10) + ['mode' => 'office']);
+        };
+
+        $punch('07:52')->assertCreated()->assertJsonPath('punch.type', 'in')->assertJsonPath('punch.status', 'normal')
+            ->assertJsonPath('punch.session', 'Morning')->assertJsonPath('punch.location', 'Main Office')->assertJsonPath('punch.verified_by', 'gps');
+        $punch('12:01')->assertCreated()->assertJsonPath('punch.type', 'out')->assertJsonPath('punch.status', 'normal');
+        $punch('13:15')->assertCreated()->assertJsonPath('punch.type', 'in')->assertJsonPath('punch.session', 'Afternoon')
+            ->assertJsonPath('punch.status', 'late')->assertJsonPath('punch.offset_minutes', 15);
+        $punch('16:40')->assertCreated()->assertJsonPath('punch.type', 'out')->assertJsonPath('punch.status', 'early')
+            ->assertJsonPath('today.next', null);
+        $punch('17:30')->assertStatus(409)->assertJsonPath('error', 'NOTHING_TO_PUNCH');
+
+        $this->assertSame(4, AttendancePunch::query()->count());
+    }
+
+    public function test_clock_in_is_refused_outside_the_area_or_with_untrustworthy_gps(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $this->at('2026-12-02 07:55');
+        $api = $this->actingAsTenantUser($staff);
+
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 400))->assertUnprocessable()->assertJsonPath('error', 'OUTSIDE_AREA');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 0, ['mocked' => true]))->assertJsonPath('error', 'MOCK_LOCATION');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 0, ['accuracy' => 300]))->assertJsonPath('error', 'LOW_ACCURACY');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 0, ['timestamp' => now()->subMinutes(10)->getTimestampMs()]))->assertJsonPath('error', 'STALE_LOCATION');
+        $api->postJson('/api/v1/attendance/punch', [])->assertJsonPath('error', 'LOCATION_REQUIRED');
+        $this->assertSame(0, AttendancePunch::query()->count());
+    }
+
+    public function test_office_wifi_ip_is_accepted_without_gps_when_the_company_allows_it(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $this->at('2026-12-02 07:55');
+
+        $this->actingAsTenantUser($staff)->withServerVariables(['REMOTE_ADDR' => '203.0.113.42'])
+            ->postJson('/api/v1/attendance/punch', ['mode' => 'office'])
+            ->assertCreated()->assertJsonPath('punch.verified_by', 'ip');
+    }
+
+    public function test_qr_mode_needs_the_entrance_qr_code(): void
+    {
+        ['staff' => $staff, 'office' => $office, 'admin' => $admin] = $this->company();
+        Setting::query()->updateOrCreate(['key' => 'checkin_verification'], ['value' => 'qr']);
+        $payload = $this->actingAsTenantUser($admin)->getJson("/api/v1/locations/{$office->id}/qr")->assertOk()->json('payload');
+        $this->at('2026-12-02 07:55');
+        $api = $this->actingAsTenantUser($staff);
+
+        $api->postJson('/api/v1/attendance/punch', $this->gps())->assertJsonPath('error', 'QR_REQUIRED');
+        $api->postJson('/api/v1/attendance/punch', $this->gps() + ['qr' => 'khatt:1:forged'])->assertJsonPath('error', 'QR_INVALID');
+        $api->postJson('/api/v1/attendance/punch', $this->gps() + ['qr' => $payload])->assertCreated()->assertJsonPath('punch.verified_by', 'qr');
+    }
+
+    public function test_remote_work_accepts_any_place_with_genuine_gps_but_respects_allowed_modes(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $this->at('2026-12-02 07:55');
+
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps(0, 9000) + ['mode' => 'remote'])
+            ->assertCreated()->assertJsonPath('punch.location', null);
+
+        $staff->update(['attendance_rules' => ['allowed_modes' => ['office']]]);
+        $this->at('2026-12-02 12:05');
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps(0, 9000) + ['mode' => 'field'])
+            ->assertForbidden()->assertJsonPath('error', 'MODE_NOT_ALLOWED');
+    }
+
+    public function test_clock_in_opens_one_hour_before_the_session(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $this->at('2026-12-02 06:30');
+
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps())
+            ->assertStatus(409)->assertJsonPath('error', 'NOT_OPEN_YET');
+    }
+
+    public function test_missing_the_morning_still_lets_you_clock_in_for_the_afternoon(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $this->at('2026-12-02 13:02');
+
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/attendance/today')
+            ->assertJsonPath('data.next.label', 'Clock In · Afternoon');
+    }
+
+    public function test_weekends_and_holidays_are_rest_days_but_work_can_still_be_recorded(): void
+    {
+        ['staff' => $staff] = $this->company();
+        Holiday::query()->create(['date' => '2026-12-31', 'name' => 'Company Year-End']);
+
+        $this->at('2026-12-05 09:00');
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/attendance/today')
+            ->assertJsonPath('data.working', false)->assertJsonPath('data.reason', 'weekend');
+
+        $this->at('2026-12-31 09:00');
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/attendance/today')
+            ->assertJsonPath('data.reason', 'holiday')->assertJsonPath('data.holiday', 'Company Year-End');
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps())
+            ->assertCreated()->assertJsonPath('punch.status', 'rest_day');
+    }
+
+    public function test_a_selfie_is_required_and_stored_when_the_company_turns_it_on(): void
+    {
+        ['staff' => $staff] = $this->company();
+        Setting::query()->updateOrCreate(['key' => 'require_selfie'], ['value' => true]);
+        $this->at('2026-12-02 07:55');
+        $api = $this->actingAsTenantUser($staff);
+
+        $api->postJson('/api/v1/attendance/punch', $this->gps())->assertJsonPath('error', 'SELFIE_REQUIRED');
+        $api->post('/api/v1/attendance/punch', $this->gps() + ['selfie' => UploadedFile::fake()->image('me.jpg')], ['Accept' => 'application/json'])
+            ->assertCreated();
+        $this->assertNotNull(AttendancePunch::query()->first()->selfie_path);
+    }
+}

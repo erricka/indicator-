@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Enums\RequestStatus;
+use App\Models\Concerns\StoresTimesInUtc;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A request for leave over a date range (or half a day).
@@ -14,6 +16,8 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['user_id', 'leave_type_id', 'start_date', 'end_date', 'part', 'start_time', 'end_time', 'days', 'reason', 'attachment_path', 'status', 'approver_id', 'decided_by', 'decided_at', 'response_note'])]
 class LeaveRequest extends Model
 {
+    use StoresTimesInUtc;
+
     /**
      * @return array<string, string>
      */
