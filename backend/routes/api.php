@@ -1,0 +1,32 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Central\TenantController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| KHCOLO Atten API v1
+|--------------------------------------------------------------------------
+| Public: OAuth2 token endpoint and JWKS. Central: super admin (tenants).
+| Tenant: everything else; the company database is selected from the JWT.
+*/
+
+Route::prefix('v1')->name('v1.')->group(function () {
+    Route::post('auth/token', [AuthController::class, 'token'])->middleware('throttle:auth')->name('auth.token');
+    Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
+
+    Route::middleware(['auth:api', 'throttle:api'])->group(function () {
+        Route::get('me', [AuthController::class, 'me'])->name('me');
+        Route::post('me/password', [AuthController::class, 'changePassword'])->name('me.password');
+
+        Route::prefix('central')->name('central.')->middleware('super.admin')->group(function () {
+            Route::apiResource('tenants', TenantController::class)->except('destroy');
+            Route::post('tenants/{tenant}/suspend', [TenantController::class, 'suspend'])->name('tenants.suspend');
+            Route::post('tenants/{tenant}/activate', [TenantController::class, 'activate'])->name('tenants.activate');
+            Route::post('tenants/{tenant}/reset-admin-password', [TenantController::class, 'resetAdminPassword'])->name('tenants.reset-admin-password');
+        });
+
+        Route::middleware('tenant.user')->group(base_path('routes/tenant.php'));
+    });
+});

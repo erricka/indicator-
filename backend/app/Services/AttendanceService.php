@@ -1,0 +1,312 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\PunchType;
+use App\Enums\WorkMode;
+use App\Exceptions\ApiException;
+use App\Models\AttendancePunch;
+use App\Models\Timetable;
+use App\Models\User;
+use App\Notifications\TelegramReporter;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
+
+/**
+ * The clock-in button: works out which punch is due next (DingTalk style —
+ * one check-in and one check-out per timetable session), verifies where the
+ * person is, and records the punch with its evidence and status.
+ */
+class AttendanceService
+{
+    public function __construct(
+        private WorkCalendar $calendar,
+        private LocationVerifier $verifier,
+        private TenantSettings $settings,
+        private TelegramReporter $telegram,
+    ) {}
+
+    public function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now($this->settings->timezone());
+    }
+
+    /**
+     * Today's sessions, punches and the next action for the clock button.
+     *
+     * @return array<string, mixed>
+     */
+    public function today(User $user, ?CarbonImmutable $now = null): array
+    {
+        $now ??= $this->now();
+        $day = $this->calendar->day($user, $now);
+        $punches = AttendancePunch::query()->where('user_id', $user->id)->whereDate('work_date', $day['date'])->orderBy('punched_at')->get();
+        $sessions = $this->sessions($day, $now);
+        $next = $this->nextAction($sessions, $punches, $now, $day['working']);
+
+        return [
+            'date' => $day['date'],
+            'working' => $day['working'],
+            'reason' => $day['reason'],
+            'holiday' => $day['holiday'],
+            'shift' => $day['shift'] ? ['id' => $day['shift']->id, 'name' => $day['shift']->name] : null,
+            'sessions' => $sessions->map(fn (array $s) => [
+                'timetable_id' => $s['timetable']->id,
+                'name' => $s['timetable']->name,
+                'start' => substr($s['timetable']->start_time, 0, 5),
+                'end' => substr($s['timetable']->end_time, 0, 5),
+                'in' => $this->punchSummary($punches->first(fn ($p) => $p->timetable_id === $s['timetable']->id && $p->type === PunchType::In)),
+                'out' => $this->punchSummary($punches->first(fn ($p) => $p->timetable_id === $s['timetable']->id && $p->type === PunchType::Out)),
+            ])->values()->all(),
+            'extra_punches' => $punches->whereNull('timetable_id')->map(fn ($p) => $this->punchSummary($p))->values()->all(),
+            'next' => $next === null ? null : [
+                'type' => $next['type']->value,
+                'timetable_id' => $next['timetable']?->id,
+                'label' => $next['label'],
+                'open' => $next['open'],
+                'opens_at' => $next['opens_at']?->toIso8601String(),
+                'closes_at' => $next['closes_at']?->toIso8601String(),
+                'scheduled_at' => $next['scheduled_at']?->toIso8601String(),
+            ],
+            'worked_minutes' => $this->workedMinutes($punches, $now),
+            'rules' => [
+                'verification' => $this->settings->verification()->value,
+                'allowed_modes' => array_values((array) (($user->attendance_rules ?? [])['allowed_modes'] ?? $this->settings->get('allowed_modes'))),
+                'require_selfie' => (bool) (($user->attendance_rules ?? [])['require_selfie'] ?? $this->settings->get('require_selfie')),
+                'max_gps_accuracy_meters' => $this->settings->maxGpsAccuracy(),
+            ],
+            'locations' => $this->verifier->sitesFor($user)->map(fn ($l) => [
+                'id' => $l->id, 'name' => $l->name, 'address' => $l->address, 'kind' => $l->kind,
+                'latitude' => $l->latitude, 'longitude' => $l->longitude, 'radius_meters' => $l->radius_meters, 'polygon' => $l->polygon,
+            ])->values()->all(),
+            'server_time' => $now->toIso8601String(),
+            'timezone' => $this->settings->timezone(),
+        ];
+    }
+
+    /**
+     * Records the next punch for this person.
+     *
+     * @param  array{mode?: string, latitude?: ?float, longitude?: ?float, accuracy?: ?float, mocked?: ?bool, timestamp?: ?int, qr?: ?string, expected_type?: ?string, expected_timetable_id?: ?int, device?: ?string, note?: ?string}  $input
+     */
+    public function punch(User $user, array $input, ?string $ip, ?UploadedFile $selfie = null): AttendancePunch
+    {
+        $now = $this->now();
+        $day = $this->calendar->day($user, $now);
+        $punches = AttendancePunch::query()->where('user_id', $user->id)->whereDate('work_date', $day['date'])->get();
+        $next = $this->nextAction($this->sessions($day, $now), $punches, $now, $day['working']);
+
+        if ($next === null) {
+            throw new ApiException('NOTHING_TO_PUNCH', "You're all done for today.", 409);
+        }
+        if (! $next['open']) {
+            throw new ApiException('NOT_OPEN_YET', 'Clock-in opens at '.$next['opens_at']->format('g:i A').'.', 409);
+        }
+        if (isset($input['expected_type']) && ($input['expected_type'] !== $next['type']->value
+            || (int) ($input['expected_timetable_id'] ?? 0) !== (int) ($next['timetable']?->id ?? 0))) {
+            throw new ApiException('STATE_CHANGED', 'Your attendance changed on another device. Refresh and try again.', 409);
+        }
+
+        $mode = WorkMode::tryFrom($input['mode'] ?? 'office') ?? WorkMode::Office;
+        $fix = isset($input['latitude'], $input['longitude']) ? [
+            'latitude' => (float) $input['latitude'],
+            'longitude' => (float) $input['longitude'],
+            'accuracy' => isset($input['accuracy']) ? (float) $input['accuracy'] : null,
+            'mocked' => (bool) ($input['mocked'] ?? false),
+            'timestamp' => $input['timestamp'] ?? null,
+        ] : null;
+        $verified = $this->verifier->verify($user, $mode, $fix, $ip, $input['qr'] ?? null);
+
+        $requireSelfie = (bool) (($user->attendance_rules ?? [])['require_selfie'] ?? $this->settings->get('require_selfie'));
+        if ($requireSelfie && $selfie === null) {
+            throw new ApiException('SELFIE_REQUIRED', 'Take a selfie to clock in.');
+        }
+
+        [$status, $offset] = $this->grade($next, $now);
+        $selfiePath = $selfie?->store("selfies/{$day['date']}", 'local');
+
+        try {
+            $punch = AttendancePunch::query()->create([
+                'user_id' => $user->id,
+                'work_date' => $day['date'],
+                'timetable_id' => $next['timetable']?->id,
+                'type' => $next['type'],
+                'punched_at' => $now,
+                'status' => $status,
+                'offset_minutes' => $offset,
+                'mode' => $mode,
+                'source' => 'app',
+                'verified_by' => $verified['verified_by'],
+                'latitude' => $fix['latitude'] ?? null,
+                'longitude' => $fix['longitude'] ?? null,
+                'accuracy' => $fix['accuracy'] ?? null,
+                'mocked' => $fix['mocked'] ?? false,
+                'ip' => $ip,
+                'device' => isset($input['device']) ? mb_substr((string) $input['device'], 0, 190) : null,
+                'location_id' => $verified['location']?->id,
+                'distance_meters' => $verified['distance'],
+                'selfie_path' => $selfiePath,
+                'note' => $input['note'] ?? null,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            throw new ApiException('ALREADY_PUNCHED', 'That punch is already recorded.', 409);
+        }
+
+        $this->telegram->punch($user, $punch);
+
+        return $punch->load('location', 'timetable');
+    }
+
+    /**
+     * Grades a punch against its timetable: late / early / normal, with minutes.
+     *
+     * @param  array{type: PunchType, timetable: ?Timetable, scheduled_at: ?CarbonImmutable}  $next
+     * @return array{0: string, 1: int}
+     */
+    public function grade(array $next, CarbonImmutable $at): array
+    {
+        if ($next['timetable'] === null || $next['scheduled_at'] === null) {
+            return ['rest_day', 0];
+        }
+        $offset = (int) floor($next['scheduled_at']->diffInMinutes($at, false));
+        if ($next['type'] === PunchType::In) {
+            return [$offset > $next['timetable']->late_grace_minutes ? 'late' : 'normal', $offset];
+        }
+
+        return [$offset < 0 ? 'early' : 'normal', $offset];
+    }
+
+    /**
+     * Grades a punch made at an arbitrary time (missed-attendance approvals, admin edits).
+     *
+     * @return array{0: string, 1: int}
+     */
+    public function gradeAt(?Timetable $timetable, PunchType $type, string $date, CarbonImmutable $at): array
+    {
+        if ($timetable === null) {
+            return ['rest_day', 0];
+        }
+        $tz = $this->settings->timezone();
+        $scheduled = CarbonImmutable::parse($date.' '.($type === PunchType::In ? $timetable->start_time : $timetable->end_time), $tz);
+
+        return $this->grade(['type' => $type, 'timetable' => $timetable, 'scheduled_at' => $scheduled], $at);
+    }
+
+    /**
+     * Minutes worked from punch pairs; an open session counts up to now.
+     *
+     * @param  Collection<int, AttendancePunch>  $punches
+     */
+    public function workedMinutes(Collection $punches, ?CarbonImmutable $now = null): int
+    {
+        $total = 0;
+        foreach ($punches->groupBy(fn ($p) => $p->timetable_id ?? 'rest') as $group) {
+            $in = $group->first(fn ($p) => $p->type === PunchType::In);
+            $out = $group->first(fn ($p) => $p->type === PunchType::Out);
+            if ($in === null) {
+                continue;
+            }
+            $end = $out?->punched_at ?? ($now !== null && $in->work_date->isSameDay($now) ? $now : null);
+            if ($end !== null && $end->greaterThan($in->punched_at)) {
+                $total += (int) floor($in->punched_at->diffInMinutes($end));
+            }
+        }
+
+        return $total;
+    }
+
+    /**
+     * @param  array{date: string, working: bool, shift: mixed}  $day
+     * @return Collection<int, array{timetable: Timetable, start: CarbonImmutable, end: CarbonImmutable}>
+     */
+    private function sessions(array $day, CarbonImmutable $now): Collection
+    {
+        if (! $day['working'] || $day['shift'] === null) {
+            return collect();
+        }
+        $tz = $now->getTimezone();
+
+        return $day['shift']->timetables->map(fn (Timetable $t) => [
+            'timetable' => $t,
+            'start' => CarbonImmutable::parse($day['date'].' '.$t->start_time, $tz),
+            'end' => CarbonImmutable::parse($day['date'].' '.$t->end_time, $tz),
+        ])->sortBy('start')->values();
+    }
+
+    /**
+     * The next punch due. Each session has a check-in (open from `checkin_opens_before`
+     * minutes before the start until the end) and a check-out (until
+     * `checkout_closes_after` minutes after the end, or the next session's start).
+     * Missed punches are skipped; they can be fixed with a missed-attendance request.
+     *
+     * @param  Collection<int, array{timetable: Timetable, start: CarbonImmutable, end: CarbonImmutable}>  $sessions
+     * @param  Collection<int, AttendancePunch>  $punches
+     * @return array{type: PunchType, timetable: ?Timetable, label: string, open: bool, opens_at: ?CarbonImmutable, closes_at: ?CarbonImmutable, scheduled_at: ?CarbonImmutable}|null
+     */
+    private function nextAction(Collection $sessions, Collection $punches, CarbonImmutable $now, bool $working): ?array
+    {
+        if (! $working || $sessions->isEmpty()) {
+            $in = $punches->first(fn ($p) => $p->timetable_id === null && $p->type === PunchType::In);
+            $out = $punches->first(fn ($p) => $p->timetable_id === null && $p->type === PunchType::Out);
+            if ($in === null) {
+                return ['type' => PunchType::In, 'timetable' => null, 'label' => 'Clock In', 'open' => true, 'opens_at' => null, 'closes_at' => null, 'scheduled_at' => null];
+            }
+            if ($out === null) {
+                return ['type' => PunchType::Out, 'timetable' => null, 'label' => 'Clock Out', 'open' => true, 'opens_at' => null, 'closes_at' => null, 'scheduled_at' => null];
+            }
+
+            return null;
+        }
+
+        foreach ($sessions as $i => $s) {
+            $t = $s['timetable'];
+            $in = $punches->first(fn ($p) => $p->timetable_id === $t->id && $p->type === PunchType::In);
+            $out = $punches->first(fn ($p) => $p->timetable_id === $t->id && $p->type === PunchType::Out);
+            $nextStart = $sessions->get($i + 1)['start'] ?? null;
+            $outCloses = $s['end']->addMinutes($t->checkout_closes_after);
+            if ($nextStart !== null && $nextStart->lessThan($outCloses)) {
+                $outCloses = $nextStart;
+            }
+            $inOpens = $s['start']->subMinutes($t->checkin_opens_before);
+
+            if ($in === null) {
+                if ($now->lessThan($inOpens)) {
+                    return ['type' => PunchType::In, 'timetable' => $t, 'label' => "Clock In · {$t->name}", 'open' => false, 'opens_at' => $inOpens, 'closes_at' => $s['end'], 'scheduled_at' => $s['start']];
+                }
+                if ($now->lessThanOrEqualTo($s['end'])) {
+                    return ['type' => PunchType::In, 'timetable' => $t, 'label' => "Clock In · {$t->name}", 'open' => true, 'opens_at' => $inOpens, 'closes_at' => $s['end'], 'scheduled_at' => $s['start']];
+                }
+            }
+            if ($out === null && $t->require_checkout && $now->lessThan($outCloses) && ($in !== null || $now->greaterThan($s['end']))) {
+                return ['type' => PunchType::Out, 'timetable' => $t, 'label' => "Clock Out · {$t->name}", 'open' => true, 'opens_at' => null, 'closes_at' => $outCloses, 'scheduled_at' => $s['end']];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function punchSummary(?AttendancePunch $punch): ?array
+    {
+        if ($punch === null) {
+            return null;
+        }
+
+        return [
+            'id' => $punch->id,
+            'type' => $punch->type->value,
+            'at' => $punch->punched_at->toIso8601String(),
+            'status' => $punch->status,
+            'offset_minutes' => $punch->offset_minutes,
+            'mode' => $punch->mode->value,
+            'source' => $punch->source,
+            'verified_by' => $punch->verified_by,
+            'location' => $punch->location_id,
+            'distance_meters' => $punch->distance_meters,
+        ];
+    }
+}
