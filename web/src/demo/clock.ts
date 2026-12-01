@@ -12,7 +12,10 @@ export const nowMinutes = () => {
 export const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 export const hm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
 /** "2026-12-01" + 485 → "2026-12-01T08:05:00+07:00" */
-export const isoAt = (date: string, min: number) => `${date}T${hm(Math.floor(min))}:${pad(Math.round((min % 1) * 60))}+07:00`;
+export const isoAt = (date: string, min: number) => {
+  const sec = Math.round(min * 60); // round once, so 59.6 s never becomes ":60"
+  return `${date}T${hm(Math.floor(sec / 60))}:${pad(sec % 60)}+07:00`;
+};
 export const isoNow = () => {
   const l = local();
   return `${l.toISOString().slice(0, 19)}+07:00`;

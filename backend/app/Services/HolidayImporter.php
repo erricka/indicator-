@@ -13,7 +13,11 @@ use RuntimeException;
 class HolidayImporter
 {
     /**
-     * @return int Number of holidays added or updated.
+     * Adds the year's public holidays. A date the company already has a holiday on is
+     * left alone (it may have been renamed or switched off); the same holiday only has
+     * its local name refreshed.
+     *
+     * @return int Number of holidays added.
      */
     public function import(string $countryCode, int $year): int
     {
@@ -26,13 +30,17 @@ class HolidayImporter
             throw new RuntimeException("Public holidays for {$countryCode} {$year} could not be downloaded.");
         }
 
+        $existing = Holiday::query()->whereYear('date', $year)->get()->groupBy(fn (Holiday $h) => $h->date->toDateString());
         $count = 0;
         foreach ($response->json() as $row) {
-            Holiday::query()->updateOrCreate(
-                ['date' => $row['date'], 'name' => $row['name']],
-                ['local_name' => $row['localName'] ?? null, 'type' => 'public', 'source' => 'import'],
-            );
-            $count++;
+            $same = $existing->get($row['date'])?->firstWhere('name', $row['name']);
+            if ($same) {
+                $same->update(['local_name' => $row['localName'] ?? $same->local_name]);
+            } elseif (! $existing->has($row['date'])) {
+                Holiday::query()->create(['date' => $row['date'], 'name' => $row['name'], 'local_name' => $row['localName'] ?? null, 'type' => 'public', 'source' => 'import']);
+                $existing->put($row['date'], collect());
+                $count++;
+            }
         }
 
         return $count;

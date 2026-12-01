@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
+use App\Models\Shift;
 use App\Models\Timetable;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -104,6 +105,61 @@ class ReportAndStructureTest extends TestCase
         $new = $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', ['employee_code' => 'KH-0500', 'name' => 'New Starter'])->assertCreated()->json('data.id');
         $grid = collect($this->actingAsTenantUser($admin)->getJson("/api/v1/reports/grid?from=2026-12-07&to=2026-12-09&user_id={$new}")->json('data.0.days'))->pluck('status', 'date');
         $this->assertSame(['2026-12-07' => 'not_started', '2026-12-08' => 'not_started', '2026-12-09' => 'not_yet'], $grid->all());
+    }
+
+    public function test_the_daily_report_lists_late_absent_and_leave_days_with_filters(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->week();
+        $api = $this->actingAsTenantUser($admin);
+        $url = fn (string $query) => "/api/v1/reports/daily?from=2026-12-01&to=2026-12-09&user_id={$staff->id}&{$query}";
+        $q = fn (string $query) => $api->getJson($url($query))->assertOk();
+
+        $late = $q('status=late');
+        $this->assertSame(['2026-12-02'], array_column($late->json('data'), 'date'));
+        $late->assertJsonPath('totals.absent', 1)->assertJsonPath('totals.days', 5)->assertJsonPath('meta.total', 1);   // totals ignore the issue filter
+        $this->assertSame(['2026-12-03', '2026-12-07'], array_column($q('per_page=2&page=2')->json('data'), 'date'));
+        $this->assertSame(['2026-12-07'], array_column($q('status=absent')->json('data'), 'date'));
+        $annual = LeaveType::query()->where('code', 'annual')->value('id');
+        $sick = LeaveType::query()->where('code', 'sick')->value('id');
+        $this->assertSame(['2026-12-03'], array_column($q("status=leave&leave_type_id={$annual}")->json('data'), 'date'));
+        $this->assertSame([], $q("status=leave&leave_type_id={$sick}")->json('data'));
+        $all = $q('');
+        // Without filters: working days only (no holiday, rostered day off or weekend).
+        $this->assertSame(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-07', '2026-12-09'], array_column($all->json('data'), 'date'));
+        $all->assertJsonPath('totals.late', 1)->assertJsonPath('totals.absent', 1)->assertJsonPath('totals.leave', 1);
+        $api->getJson($url('status=nonsense'))->assertStatus(422);
+    }
+
+    public function test_monthly_filters_and_excel_export(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->week();
+        $staff->update(['name' => 'សុខា គឹម']);
+        $api = $this->actingAsTenantUser($admin);
+
+        $this->assertSame([$staff->id], array_column(array_column($api->getJson('/api/v1/reports/monthly?month=2026-12&status=late')->json('data'), 'user'), 'id'));
+        $annual = LeaveType::query()->where('code', 'annual')->value('id');
+        $this->assertCount(1, $api->getJson("/api/v1/reports/monthly?month=2026-12&leave_type_id={$annual}")->json('data'));
+        $default = Shift::query()->where('is_default', true)->value('id');
+        $this->assertCount(3, $api->getJson("/api/v1/reports/monthly?month=2026-12&shift_id={$default}")->json('data'));
+
+        $response = $api->get('/api/v1/reports/export?type=monthly&format=xlsx&month=2026-12&status=late')->assertOk();
+        $this->assertSame('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('acme-attendance-monthly-2026-12.xlsx', (string) $response->headers->get('Content-Disposition'));
+        $file = tempnam(sys_get_temp_dir(), 'x');
+        file_put_contents($file, $response->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($file) === true);
+        $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $this->assertStringContainsString('សុខា គឹម', $sheet);
+        $this->assertStringContainsString('<t xml:space="preserve">Employee ID</t>', $sheet);
+        $this->assertStringNotContainsString('Ada Admin', $sheet);   // filtered to people who were late
+        $this->assertSame(2, substr_count($sheet, '<row '));
+        $zip->close();
+        @unlink($file);
+
+        $daily = $api->get("/api/v1/reports/export?type=daily&format=csv&from=2026-12-01&to=2026-12-09&status=absent&user_id={$staff->id}")->assertOk();
+        $this->assertStringContainsString('acme-attendance-daily-2026-12-01_2026-12-09.csv', (string) $daily->headers->get('Content-Disposition'));
+        $this->assertSame(2, substr_count(trim((string) $daily->getContent()), "\n") + 1);
     }
 
     public function test_reports_are_scoped_by_role(): void

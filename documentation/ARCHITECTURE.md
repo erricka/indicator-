@@ -138,7 +138,12 @@ Details: [SECURITY.md](SECURITY.md).
 - **Classification** (`ReportService`): turns schedules, punches, leave and holidays into a
   status per person per day (present, late, early, incomplete, absent, leave, holiday,
   weekend, day off…) and monthly figures. The dashboard, reports, exports and the phone app
-  all use it, so the numbers agree everywhere.
+  all use it, so the numbers agree everywhere. Excel files are written by
+  `App\Support\XlsxWriter` (no spreadsheet library); PDFs are printed by the browser, which
+  shapes Khmer text correctly.
+- **Memoising.** `WorkCalendar` remembers holidays, rosters and shifts while it works. Models
+  that shape the calendar use `ShapesCalendar`, so any change to them makes every calendar drop
+  what it remembered; switching company does too. This keeps long-running workers correct.
 
 ## Requests and approvals
 
@@ -178,6 +183,7 @@ reminds people who have not clocked in or out for a session yet, at most once pe
 |---|---|---|
 | `attendance:remind` | every 5 minutes | Reminds people who have not clocked in, or out, for a session yet. |
 | `leave:rollover` | daily 00:10 | Opens the new leave year per person (calendar year or hire anniversary); old years are kept. |
+| `holidays:import` | daily 02:30 | For companies with automatic holidays on: adds this year's public holidays if missing, and next year's from November, once per year; tells admins to check the dates. A failed download is retried the next day. |
 | `tenants:migrate` | each deploy | Runs company migrations on every company database. |
 
 ## Languages
@@ -195,7 +201,7 @@ smart-attendance/                project root
 ├── backend/                     Laravel API
 │   ├── app/
 │   │   ├── Auth/                JWT issuing and checking
-│   │   ├── Console/Commands/    platform:owner, tenants:migrate, leave:rollover, attendance:remind, jwt:keys, demo:seed
+│   │   ├── Console/Commands/    platform:owner, tenants:migrate, leave:rollover, holidays:import, attendance:remind, jwt:keys, demo:seed
 │   │   ├── Enums/               Role, Permission, statuses
 │   │   ├── Http/Controllers/Api/V1/{Central,Tenant}/
 │   │   ├── Models/              company models (tenant connection) and central models
@@ -205,7 +211,7 @@ smart-attendance/                project root
 │   ├── database/migrations/     central; tenant/ for company databases
 │   ├── lang/km.json             Khmer messages
 │   ├── routes/api.php, tenant.php
-│   └── tests/Feature/           49 feature tests on real PostgreSQL
+│   └── tests/Feature/           76 feature tests on real PostgreSQL
 ├── web/                         HR web app (React)
 │   └── src/{pages,platform,components,lib,demo}
 ├── mobile/                      phone app (Expo)
@@ -227,5 +233,5 @@ smart-attendance/                project root
 | IP behind proxies | Only the server-seen address is stored; `TRUSTED_PROXIES` for load balancers; IP is a supplementary check unless the company chooses otherwise. | Mobile data IPs say nothing about location, by design. |
 | Changing rules rewrite the past | Punches, statuses and leave are stored; reports recompute from current schedules. | Effective-dated schedules (roadmap step 4). |
 | Push delivery | Queue with retries, invalid tokens removed, in-app history as the source of truth. | Delivery log per message. |
-| Holiday data quality | Imported, then editable by each company. | An official source (decision 6). |
+| Holiday data quality | Imported automatically every year, then editable by each company; any day can be switched off; admins are asked to check new dates. | An official source (decision 6). |
 | Single database server | Daily per-company backups, tested restores. | Streaming replica for failover. |

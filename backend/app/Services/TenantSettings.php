@@ -19,6 +19,14 @@ class TenantSettings
 
     public function __construct(private TenantManager $tenancy) {}
 
+    /**
+     * The company these settings currently belong to, if one is initialised.
+     */
+    public function companyId(): ?string
+    {
+        return $this->tenancy->current()?->id;
+    }
+
     public function get(string $key): mixed
     {
         return $this->all()[$key] ?? null;

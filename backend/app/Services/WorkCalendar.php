@@ -14,10 +14,16 @@ use Illuminate\Support\Collection;
 /**
  * Answers "is this a working day for this person, and on which shift?" using
  * weekend days, public/company holidays and roster changes (days off, make-up
- * work days, shift swaps). Results are memoised for the request.
+ * work days, shift swaps). Results are memoised until one of those records
+ * changes (see ShapesCalendar), or another company's data is asked for.
  */
 class WorkCalendar
 {
+    /** Bumped whenever a holiday, roster change, shift or session is saved or deleted. */
+    private static int $generation = 0;
+
+    private ?string $memoFor = null;
+
     /** @var array<int, Collection<string, Holiday>> */
     private array $holidaysByYear = [];
 
@@ -38,6 +44,7 @@ class WorkCalendar
      */
     public function day(User $user, CarbonInterface $date): array
     {
+        $this->refresh();
         $key = $date->toDateString();
         // Before someone started (hire date, else the day their account was made) nothing is expected of them.
         if ($key < $this->startDate($user)) {
@@ -82,10 +89,29 @@ class WorkCalendar
 
     public function holiday(string $date): ?Holiday
     {
+        $this->refresh();
         $year = (int) substr($date, 0, 4);
-        $this->holidaysByYear[$year] ??= Holiday::query()->whereYear('date', $year)->get()->keyBy(fn (Holiday $h) => $h->date->toDateString());
+        $this->holidaysByYear[$year] ??= Holiday::query()->whereYear('date', $year)->where('active', true)->get()->keyBy(fn (Holiday $h) => $h->date->toDateString());
 
         return $this->holidaysByYear[$year]->get($date);
+    }
+
+    public static function changed(): void
+    {
+        self::$generation++;
+    }
+
+    /**
+     * Drops memoised data when it may be stale: after a change, or when this
+     * instance (kept by a cached controller or a worker) serves another company.
+     */
+    private function refresh(): void
+    {
+        $key = self::$generation.'@'.($this->settings->companyId() ?? '');
+        if ($this->memoFor !== $key) {
+            $this->forget();
+            $this->memoFor = $key;
+        }
     }
 
     public function forget(): void

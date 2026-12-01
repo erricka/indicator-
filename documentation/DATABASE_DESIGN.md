@@ -46,7 +46,7 @@ foreign keys declared in the database.
 | `timetables` | A working period (session), e.g. Morning 08:00–12:00. | `name` · `start_time`, `end_time` · `checkin_opens_before` (60 min) · `late_grace_minutes` (10) · `checkout_closes_after` (240) · `require_checkout` |
 | `shifts` | A set of timetables worked on a day. | `name` · `color` · `is_default` |
 | `shift_timetable` | Which timetables a shift has, in order. | `shift_id`, `timetable_id` (primary key together) · `position` |
-| `holidays` | Public and company holidays. | `date` · `name` · `local_name` (Khmer) · `type` · `source` (`manual`, `import`) · unique (`date`, `name`) |
+| `holidays` | Public and company holidays. A switched-off holiday is an ordinary working day. | `date` · `name` · `local_name` (Khmer) · `type` · `source` (`manual`, `import`) · `active` · unique (`date`, `name`) |
 | `schedule_overrides` | Roster: date ranges where a person or unit is off or works another shift. | `user_id` or `department_id` · `start_date`, `end_date` · `kind` · `shift_id` · `note` · `created_by` |
 | `locations` | Work sites. | `name` · `code` · `address` · `kind` (`circle`, `polygon`) · `latitude`, `longitude`, `radius_meters` (150) · `polygon` jsonb · `ip_ranges` jsonb (office Wi-Fi) · `qr_secret` (entrance QR) · `active` |
 | `department_location`, `location_user` | Which sites a unit or a person may use. | composite primary keys |
@@ -101,7 +101,7 @@ older ones.
 | departments, organizational_units, branches | `departments` with `kind` and `parent_id` | One tree for all three. |
 | employees, employee_profiles | `users` | One table; profile fields on the row. |
 | employee_employment_history | `employment_history` | |
-| public_holidays | `holidays` | Needs an `active` flag (roadmap 9). |
+| public_holidays | `holidays` | With an `active` flag. |
 | working_days | `settings.weekend_days` + `schedule_overrides` | Weekly pattern per shift **to add** (roadmap 4). |
 | working_hours, timetables | `timetables` | |
 | break_periods | gaps between timetables | Explicit breaks **to add** (roadmap 4). |
@@ -127,8 +127,8 @@ older ones.
 - Requests are cancelled or rejected, never deleted.
 - Old leave years are kept as separate balance rows.
 - An admin can delete a wrong punch; its previous state stays in `attendance_audits`.
-- Departments and holidays can still be deleted outright; departments with sub-units
-  cannot. Deactivation flags are on the roadmap.
+- Holidays can be switched off (`active`) instead of deleted. Departments can still be deleted
+  outright, except those with sub-units or people; a deactivation flag is on the roadmap.
 - The ledger, job history and audit log reference people with `restrict`, so a person with any
   history cannot be hard-deleted by mistake. Older tables (punches, requests, balances) still
   cascade; people are never hard-deleted through the API, and changing those to `restrict` is

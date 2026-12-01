@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Audited;
+use App\Models\Concerns\ShapesCalendar;
 use App\Models\Concerns\StoresTimesInUtc;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['user_id', 'department_id', 'start_date', 'end_date', 'kind', 'shift_id', 'note', 'created_by'])]
 class ScheduleOverride extends Model
 {
-    use Audited;
+    use Audited, ShapesCalendar;
     use StoresTimesInUtc;
 
     public function auditName(): string

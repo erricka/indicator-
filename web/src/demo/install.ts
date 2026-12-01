@@ -85,6 +85,7 @@ export function installDemoApi() {
     if (result.status === 404 || (result.status ?? 200) >= 500) console.warn('[demo api]', method, path, result.status, JSON.stringify(result.json));
     await new Promise((r) => setTimeout(r, 120 + Math.random() * 180));
     if (result.status === 204) return new Response(null, { status: 204 });
+    if (result.bytes !== undefined) return new Response(result.bytes as BodyInit, { status: result.status ?? 200, headers: result.headers });
     if (result.text !== undefined) return new Response(result.text, { status: result.status ?? 200, headers: result.headers });
     return new Response(JSON.stringify(result.json ?? {}), { status: result.status ?? 200, headers: { 'Content-Type': 'application/json' } });
   };
