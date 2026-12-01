@@ -79,6 +79,18 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
+          {import.meta.env.VITE_DEMO === '1' && (
+            <div className="mt-6 rounded-2xl border border-line bg-subtle p-4">
+              <div className="text-[13px] font-semibold text-ink">Demo accounts · password demo1234</div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {([['company', 'demo', 'ADMIN1', 'HR admin'], ['company', 'demo', 'KH-0242', 'Supervisor'], ['platform', '', 'owner@khcolo.app', 'Platform owner']] as const).map(([m, co, user, label]) => (
+                  <button key={label} type="button" onClick={() => (setMode(m), setCompany(co), setUsername(user), setPassword('demo1234'), setError(null))} className="h-8 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-semibold text-ink-2 hover:border-brand-500 hover:text-brand-600">
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="mt-6 text-center text-[13px] text-muted">Staff check in with the KHCOLO Atten mobile app.</p>
         </div>
         <div className="text-xs text-muted">© {new Date().getFullYear()} KHCOLO · Secure sign-in (OAuth2 · JWT)</div>

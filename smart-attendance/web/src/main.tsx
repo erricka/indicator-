@@ -1,12 +1,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
+import { BrowserRouter, HashRouter } from 'react-router';
 import { App } from './App';
 import { ToastProvider } from './components/ui';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import './index.css';
+
+/** `VITE_DEMO=1` builds a self-contained demo: API calls are answered in the browser. */
+const DEMO = import.meta.env.VITE_DEMO === '1';
+if (DEMO) {
+  const { installDemoApi } = await import('./demo/install');
+  installDemoApi();
+}
+const Router = DEMO ? HashRouter : BrowserRouter;
 
 const client = new QueryClient({
   defaultOptions: {
@@ -14,16 +22,21 @@ const client = new QueryClient({
   },
 });
 
+if (DEMO) {
+  const { onDemoChange } = await import('./demo/install');
+  onDemoChange(() => client.invalidateQueries());
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <BrowserRouter>
+      <Router>
         <ToastProvider>
           <AuthProvider>
             <App />
           </AuthProvider>
         </ToastProvider>
-      </BrowserRouter>
+      </Router>
     </QueryClientProvider>
   </StrictMode>,
 );

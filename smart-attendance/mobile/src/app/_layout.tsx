@@ -20,6 +20,12 @@ export default function RootLayout() {
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2 } } }),
   );
+  // In the browser demo, the HR web app and this app share data: refresh when it changes.
+  useEffect(() => {
+    const demo = (globalThis as { khattDemo?: { onChange: (fn: () => void) => () => void } }).khattDemo;
+    return demo?.onChange(() => void client.invalidateQueries());
+  }, [client]);
+
   return (
     <QueryClientProvider client={client}>
       <AuthProvider>

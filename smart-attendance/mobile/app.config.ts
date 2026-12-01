@@ -99,6 +99,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     googleMapsAndroid: Boolean(GOOGLE_MAPS_ANDROID_API_KEY),
   },
   experiments: {
+    // Set when the web build is served from a sub-path (the browser demo serves it at /phone).
+    baseUrl: process.env.EXPO_BASE_URL || undefined,
     typedRoutes: true,
     reactCompiler: true,
   },

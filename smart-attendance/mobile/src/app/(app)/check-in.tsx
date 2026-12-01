@@ -64,6 +64,9 @@ export default function CheckInScreen() {
   const isOut = next?.type === 'out';
   const waitMin = next && !next.open ? minutesUntil(next.opens_at, now) : 0;
   const distance = nearest && !nearest.inside ? nearest.distanceToEdge : 0;
+  // Without GPS, companies that accept the office network still let people check in.
+  const locationOff = loc.permission === 'denied' || loc.permission === 'blocked' || (loc.fix === null && loc.error !== null);
+  const networkCheckIn = onSiteRequired && locationOff && (verification === 'gps_or_ip' || verification === 'ip');
 
   const punch = async () => {
     if (!t || !next) return;
@@ -107,7 +110,9 @@ export default function CheckInScreen() {
     ? 'Loading your shift…'
     : !next
       ? 'You are done for today 🎉'
-      : loc.permission === 'denied' || loc.permission === 'blocked'
+      : networkCheckIn
+        ? `Checking ${isOut ? 'out' : 'in'} on the office network`
+        : loc.permission === 'denied' || loc.permission === 'blocked'
         ? 'Location access is off'
         : !onSiteRequired
           ? `${mode === 'remote' ? 'Remote' : 'Field'} check-in — your location is recorded`
@@ -118,6 +123,8 @@ export default function CheckInScreen() {
               : 'Finding your location…';
   const sub = !next
     ? 'All sessions are complete. See you next shift!'
+    : networkCheckIn
+      ? "Location is off, so the office Wi-Fi confirms you're at work."
     : !onSiteRequired
       ? 'GPS must be genuine and accurate.'
       : inside === false
