@@ -77,7 +77,7 @@ export default function HomeScreen() {
       {today.error && <View style={{ marginTop: 16 }}><Banner text={errorMessage(today.error) ?? ''} /></View>}
       {today.data && !today.data.working && (
         <View style={{ marginTop: 16 }}>
-          <Banner tone="blue" icon="sunny-outline" text={today.data.holiday ? tr('Public holiday: {name}. Enjoy your day off!', { name: today.data.holiday }) : today.data.reason === 'day_off' ? tr('You are rostered off today.') : tr("It's the weekend — no shift today.")} />
+          <Banner tone="blue" icon="sunny-outline" text={today.data.holiday ? tr('Public holiday: {name}. Enjoy your day off!', { name: today.data.holiday }) : today.data.reason === 'day_off' ? tr('You are rostered off today.') : today.data.reason === 'not_started' ? tr('Your work here has not started yet. Nothing to clock today.') : tr("It's the weekend — no shift today.")} />
         </View>
       )}
 

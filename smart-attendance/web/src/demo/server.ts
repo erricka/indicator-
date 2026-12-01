@@ -1,4 +1,6 @@
 import { addDays, hm, isoAt, isoNow, minOf, monthEnd, nowMinutes, range, timeOf, today, toMin } from './clock';
+import { jobStart, jobsOf, trackJob } from './jobs';
+import { listChanges, trackCompany, trackPlatform } from './changes';
 import {
   approverFor, balances, classify, countDays, dayInfo, descendants, fail, HttpError, invalid, isAdmin, managedDepartmentIds, manages, monthly,
   nextAction, nextId, notify, personRef, punchesOn, timetablesOf, visibleUsers, workedMinutes,
@@ -239,11 +241,43 @@ const tenantRoutes: Route[] = [
   }),
   R('PATCH', '/leave/balances/:id', (x) => {
     need(x, 'leave.manage');
+    required(x.body, 'entitled_days', 'reason');
     const id = Number(x.p[0]);
     const u = find(x.c.users, String(Math.floor(id / 1000)));
     const b = balances(x.c, u).find((r) => r.balance_id === id) ?? fail(404, 'not_found', 'Not found.');
-    x.c.entitlements[`${u.id}:${b.leave_type_id}:${b.period_start}`] = Number(x.body.entitled_days);
-    return ok({ data: b });
+    const next = Number(x.body.entitled_days);
+    x.c.entitlements[`${u.id}:${b.leave_type_id}:${b.period_start}`] = next;
+    if (next !== b.entitled) {
+      // The ledger row and the audit entry are the same record in the demo.
+      x.c.changes ??= [];
+      x.c.seq += 1;
+      x.c.changes.unshift({
+        id: x.c.seq, at: isoNow(), actor: { id: x.actor.id, name: x.actor.name }, ip: '203.0.113.24', action: 'leave_balance.adjusted',
+        subject: { type: 'leave_balance', id: String(id), label: `${u.name} · ${b.name} ${b.period_start}` },
+        before: { entitled_days: b.entitled }, after: { entitled_days: next, reason: str(x.body.reason) },
+      });
+    }
+    return ok({ data: { ...b, entitled: next, entitled_days: next, remaining: Math.round((next - b.used) * 100) / 100 } });
+  }),
+  R('GET', '/leave/balances/:id/history', (x) => {
+    const id = Number(x.p[0]);
+    const u = find(x.c.users, String(Math.floor(id / 1000)));
+    if (u.id !== x.actor.id && !manages(x.c, x.actor, u) && !x.can('leave.manage')) fail(403, 'FORBIDDEN', 'Not allowed.');
+    const b = balances(x.c, u).find((r) => r.balance_id === id) ?? fail(404, 'not_found', 'Not found.');
+    const type = x.c.leaveTypes.find((t) => t.id === b.leave_type_id)!;
+    const person = (pid: number | null) => { const p = pid ? x.c.users.find((v) => v.id === pid) : undefined; return p ? { id: p.id, name: p.name } : null; };
+    type Row = { at: string; kind: string; days: number; reason: string | null; actor: { id: number; name: string } | null; request: { id: number; start_date: string; end_date: string; part: string } | null };
+    const rows: Row[] = [{ at: `${b.period_start}T00:05:00+07:00`, kind: 'grant', days: type.days_per_year, reason: null, actor: null, request: null }];
+    (x.c.changes ?? []).filter((e) => e.action === 'leave_balance.adjusted' && e.subject?.id === String(id)).forEach((e) => rows.push({
+      at: e.at, kind: 'adjustment', days: Number(e.after?.entitled_days) - Number(e.before?.entitled_days), reason: str(e.after?.reason) || null, actor: e.actor, request: null,
+    }));
+    x.c.leaves.filter((l) => l.user_id === u.id && l.leave_type_id === b.leave_type_id && l.status === 'approved' && l.start_date >= b.period_start && l.start_date <= b.period_end).forEach((l) => rows.push({
+      at: l.decided_at ?? l.created_at, kind: 'use', days: -l.days, reason: null, actor: person(l.decided_by), request: { id: l.id, start_date: l.start_date, end_date: l.end_date, part: l.part },
+    }));
+    rows.sort((a, c) => a.at.localeCompare(c.at));
+    let left = 0;
+    const transactions = rows.map((r, i) => ({ id: i + 1, ...r, remaining_after: (left = Math.round((left + r.days) * 100) / 100) }));
+    return ok({ data: { id, leave_type: { id: type.id, name: type.name, color: type.color }, period_start: b.period_start, period_end: b.period_end, entitled: b.entitled, used: b.used, transactions } });
   }),
   R('GET', '/leave/approver', (x) => { const a = approverFor(x.c, x.actor); return ok({ data: a ? { id: a.id, name: a.name, position: a.position } : null }); }),
   R('GET', '/leave/requests', (x) => page(x, scoped(x, x.c.leaves), (r) => leaveRes(x.c, r))),
@@ -349,7 +383,7 @@ const tenantRoutes: Route[] = [
     const rows = reportPeople(x).map((u) => ({ u, d: classify(x.c, u, date) }));
     const count = (s: string[]) => rows.filter((r) => s.includes(r.d.status)).length;
     const item = (r: (typeof rows)[number]) => ({ user: personRef(x.c, r.u), status: r.d.status, punches: r.d.punches, holiday: r.d.holiday, leave: r.d.leave, worked_minutes: r.d.worked_minutes });
-    return ok({ data: { date, totals: { active_employees: rows.length, attended: count(['present', 'late', 'early', 'incomplete', 'in_progress']), late: rows.filter((r) => r.d.late_count > 0).length, on_leave: count(['leave']), absent: count(['absent']), not_yet: count(['not_yet']), holiday: count(['holiday']), day_off: count(['day_off', 'weekend']) }, attendance: rows.filter((r) => ['present', 'late', 'early', 'incomplete', 'in_progress'].includes(r.d.status)).map(item), away: rows.filter((r) => ['absent', 'not_yet', 'holiday', 'day_off', 'weekend', 'leave'].includes(r.d.status)).map(item) } });
+    return ok({ data: { date, totals: { active_employees: rows.length, attended: count(['present', 'late', 'early', 'incomplete', 'in_progress']), late: rows.filter((r) => r.d.late_count > 0).length, on_leave: count(['leave']), absent: count(['absent']), not_yet: count(['not_yet']), holiday: count(['holiday']), day_off: count(['day_off', 'weekend', 'not_started']) }, attendance: rows.filter((r) => ['present', 'late', 'early', 'incomplete', 'in_progress'].includes(r.d.status)).map(item), away: rows.filter((r) => ['absent', 'not_yet', 'holiday', 'day_off', 'weekend', 'leave', 'not_started'].includes(r.d.status)).map(item) } });
   }),
   R('GET', '/reports/monthly', (x) => ok({ data: reportPeople(x).map((u) => monthly(x.c, u, x.q.get('month') ?? today().slice(0, 7))) })),
   R('GET', '/reports/grid', (x) => {
@@ -377,6 +411,12 @@ const tenantRoutes: Route[] = [
     users = users.filter((u) => u.status === (x.q.get('status') || 'active')).sort((a, b) => a.name.localeCompare(b.name));
     return ok({ data: users.slice(0, Number(x.q.get('per_page') ?? 50)).map((u) => userResource(x.c, u)), meta: { total: users.length } });
   }),
+  R('GET', '/employees/:id/history', (x) => {
+    const u = find(x.c.users, x.p[0]);
+    if (u.id !== x.actor.id && !manages(x.c, x.actor, u)) fail(403, 'FORBIDDEN', 'Not allowed.');
+    const rows = jobsOf(x.c).filter((j) => j.user_id === u.id).sort((a, b) => b.effective_from.localeCompare(a.effective_from) || b.id - a.id);
+    return ok({ data: rows.map((j) => ({ id: j.id, effective_from: j.effective_from, effective_to: j.effective_to, department: j.department_name ? { id: j.department_id, name: j.department_name } : null, position: j.position, role: j.role, shift: j.shift_name ? { id: j.shift_id, name: j.shift_name } : null, status: j.status, reason: j.reason, changed_by: j.changed_by, recorded_at: j.recorded_at })) });
+  }),
   R('GET', '/employees/:id', (x) => ok({ data: userResource(x.c, find(x.c.users, x.p[0]), true) })),
   R('GET', '/employees/:id/invite', (x) => { const u = find(x.c.users, x.p[0]); if (!manages(x.c, x.actor, u)) fail(403, 'FORBIDDEN', 'Not allowed.'); return ok({ payload: `khatt-invite:${x.tenant.code}:${u.employee_code}`, company: x.tenant.code, employee_code: u.employee_code }); }),
   R('POST', '/employees', (x) => {
@@ -392,6 +432,7 @@ const tenantRoutes: Route[] = [
     const generated = b.password ? null : Math.random().toString(36).slice(2, 12);
     const u: User = { id: nextId(x.c), employee_code: str(b.employee_code), name: str(b.name), email: str(b.email) || null, phone: str(b.phone) || null, password: str(b.password) || generated!, role, department_id: num(b.department_id), position: str(b.position) || null, shift_id: num(b.shift_id), hire_date: str(b.hire_date) || today(), status: 'active', language: (str(b.language) || 'en') as 'en', attendance_rules: (b.attendance_rules as Record<string, unknown>) ?? {}, location_ids: (b.location_ids as number[]) ?? [], must_change_password: !!generated, last_login_at: null };
     x.c.users.push(u);
+    jobsOf(x.c).push({ id: jobsOf(x.c).length + 1, user_id: u.id, department_id: u.department_id, department_name: x.c.departments.find((d) => d.id === u.department_id)?.name ?? null, position: u.position, role: u.role, shift_id: u.shift_id, shift_name: x.c.shifts.find((s) => s.id === u.shift_id)?.name ?? null, status: u.status, effective_from: u.hire_date ?? today(), effective_to: null, reason: null, changed_by: { id: x.actor.id, name: x.actor.name }, recorded_at: isoNow() });
     return ok({ data: userResource(x.c, u), password: generated }, 201);
   }),
   R('PATCH', '/employees/:id', (x) => {
@@ -399,7 +440,13 @@ const tenantRoutes: Route[] = [
     const u = find(x.c.users, x.p[0]);
     if (!x.can('staff.manage') && !manages(x.c, x.actor, u)) fail(403, 'FORBIDDEN', 'You cannot edit this person.');
     const allowed = x.can('staff.manage') ? Object.keys(x.body) : ['phone', 'position', 'shift_id', 'attendance_rules', 'location_ids'];
-    for (const k of allowed) if (k !== 'password' && k in x.body) (u as Record<string, unknown>)[k] = x.body[k];
+    const from = str(x.body.effective_from) || null;
+    if (from && from > today()) fail(422, 'EFFECTIVE_DATE_IN_FUTURE', 'A change can take effect today at the latest.');
+    const start = jobStart(x.c, u);
+    if (from && start && from < start) fail(422, 'EFFECTIVE_DATE_TOO_EARLY', `A change cannot take effect before ${start}, when the current job period began.`);
+    const recordJob = trackJob(x.c, u, from, str(x.body.change_reason) || null, x.actor);
+    for (const k of allowed) if (!['password', 'effective_from', 'change_reason'].includes(k) && k in x.body) (u as Record<string, unknown>)[k] = x.body[k];
+    recordJob();
     if (x.body.password) Object.assign(u, { password: str(x.body.password), must_change_password: true });
     return ok({ data: userResource(x.c, u, true) });
   }),
@@ -436,6 +483,27 @@ const tenantRoutes: Route[] = [
   R('POST', '/locations', (x) => (need(x, 'settings.manage'), required(x.body, 'name'), x.c.sites.push({ id: nextId(x.c), name: str(x.body.name), code: str(x.body.code) || null, address: str(x.body.address) || null, kind: 'circle', latitude: num(x.body.latitude), longitude: num(x.body.longitude), radius_meters: Number(x.body.radius_meters ?? 150), polygon: null, ip_ranges: (x.body.ip_ranges as string[]) ?? [], active: x.body.active !== false, qr: `khatt:${x.c.seq}:${Math.random().toString(16).slice(2, 26)}` }), ok({ data: siteRes(x.c).at(-1) }, 201))),
   R('PATCH', '/locations/:id', (x) => (need(x, 'settings.manage'), ok({ data: Object.assign(find(x.c.sites, x.p[0]), x.body) }))),
   R('DELETE', '/locations/:id', (x) => (need(x, 'settings.manage'), (x.c.sites = x.c.sites.filter((s) => s.id !== Number(x.p[0]))), { status: 204 })),
+  R('GET', '/audit-log', (x) => (need(x, 'settings.manage'), ok(listChanges(x.c.changes ?? [], x.q)))),
+  R('POST', '/locations/map-link', (x) => {
+    need(x, 'settings.manage');
+    const url = str(x.body.url).trim();
+    let u: URL | null = null;
+    try { u = new URL(url); } catch { u = null; }
+    const host = u?.hostname.toLowerCase() ?? '';
+    const short = u?.protocol === 'https:' && (host === 'maps.app.goo.gl' || (host === 'goo.gl' && u.pathname.startsWith('/maps')));
+    const google = short || (u?.protocol === 'https:' && (/^maps\.google\.[a-z.]{2,8}$/.test(host) || (/^(www\.)?google\.[a-z.]{2,8}$/.test(host) && u.pathname.startsWith('/maps'))));
+    if (!google) fail(422, 'NOT_A_MAP_LINK', 'Paste a Google Maps link, e.g. from Share → Copy link.');
+    if (short) fail(422, 'SHORT_LINK_IN_DEMO', 'This browser demo cannot open short links. Open the link, then copy the full address from the browser bar and paste it here.');
+    const text = decodeURIComponent(url);
+    for (const re of [/!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/, /@(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/, /[?&](?:q|query|ll|destination)=(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/]) {
+      const m = re.exec(text);
+      if (m) {
+        const place = /\/maps\/place\/([^/@?]+)/.exec(url);
+        return ok({ data: { latitude: Number(Number(m[1]).toFixed(7)), longitude: Number(Number(m[2]).toFixed(7)), name: place ? decodeURIComponent(place[1].replace(/\+/g, ' ')) : null } });
+      }
+    }
+    return fail(422, 'NO_COORDINATES', 'That link has no map position. Open the place in Google Maps, tap Share and copy the link again.');
+  }),
   R('GET', '/locations/:id/qr', (x) => { const s = find(x.c.sites, x.p[0]); if (x.q.get('rotate')) s.qr = `khatt:${s.id}:${Math.random().toString(16).slice(2, 26)}`; return ok({ payload: s.qr, location: { id: s.id, name: s.name } }); }),
 
   R('GET', '/roster', (x) => {
@@ -528,6 +596,7 @@ const centralRoutes: CRoute[] = [
     x.state.companies[code] = blankCompany(admins);
     return ok({ data: tenantResource(t), admins: x.state.companies[code].users.map((u, i) => ({ id: u.id, employee_code: u.employee_code, name: u.name, email: u.email, password: input[i]?.password ? null : u.password })) }, 201);
   }),
+  C('GET', '/central/audit-log', (x) => ok(listChanges(x.state.platformLog ?? [], x.q))),
   C('GET', '/central/tenants/:id', (x) => {
     const t = tenantById(x.state, x.p[0]);
     const c = x.state.companies[t.code];
@@ -592,7 +661,11 @@ export function handle(state: State, method: string, path: string, q: URLSearchP
       if (path === '/me/password') return (state.owner.password = str(body.password)), ok({ message: 'Password changed.' });
       for (const [m, re, h] of centralRoutes) {
         const match = method === m && re.exec(path);
-        if (match) return h({ state, q, body, p: match.slice(1) });
+        if (!match) continue;
+        const done = trackPlatform(method, path, state);
+        const res = h({ state, q, body, p: match.slice(1) });
+        done?.(res);
+        return res;
       }
       return fail(403, 'FORBIDDEN', 'Platform owners manage companies only.');
     }
@@ -614,7 +687,11 @@ export function handle(state: State, method: string, path: string, q: URLSearchP
     const can = (...p: string[]) => p.some((x) => perms.includes(x));
     for (const [m, re, h] of tenantRoutes) {
       const match = method === m && re.exec(path);
-      if (match) return h({ state, q, body, p: match.slice(1), actor, c, tenant, can });
+      if (!match) continue;
+      const done = trackCompany(method, path, body, c, actor);
+      const res = h({ state, q, body, p: match.slice(1), actor, c, tenant, can });
+      done?.(res);
+      return res;
     }
     return { status: 404, json: { message: `No demo route for ${method} ${path}` } };
   } catch (e) {

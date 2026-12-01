@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Crosshair, MapPin, Pencil, Plus, Printer, QrCode, RefreshCw, Trash2, Wifi } from 'lucide-react';
+import { Crosshair, Link2, MapPin, Pencil, Plus, Printer, QrCode, RefreshCw, Trash2, Wifi } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import { Button, Card, Chip, Empty, Field, Input, Modal, PageHeader, Textarea, Toggle, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
-import { fieldError, useAction, useSites } from '@/lib/hooks';
+import { errorText, fieldError, useAction, useSites } from '@/lib/hooks';
 import type { Location as Site } from '@/lib/types';
 import { tr } from '@/lib/i18n';
 
@@ -79,6 +79,14 @@ function SiteModal({ site, onClose }: { site: Partial<Site>; onClose: () => void
   });
   const save = useAction(() => api(site.id ? `/locations/${site.id}` : '/locations', { method: site.id ? 'PATCH' : 'POST', body: body() }), { success: tr('Site saved.'), invalidate: [['locations']], onSuccess: onClose });
   const remove = useAction(() => api(`/locations/${site.id}`, { method: 'DELETE' }), { success: tr('Site removed.'), invalidate: [['locations']], onSuccess: onClose });
+  const [mapLink, setMapLink] = useState('');
+  const fromMap = useAction(
+    () => api<{ data: { latitude: number; longitude: number; name: string | null } }>('/locations/map-link', { method: 'POST', body: { url: mapLink } }).then((r) => r.data),
+    {
+      success: tr('Position taken from the map link.'),
+      onSuccess: (p) => setForm((f) => ({ ...f, latitude: p.latitude.toFixed(7), longitude: p.longitude.toFixed(7), name: f.name || p.name || '' })),
+    },
+  );
   const locate = () =>
     navigator.geolocation?.getCurrentPosition(
       (p) => setForm((f) => ({ ...f, latitude: p.coords.latitude.toFixed(6), longitude: p.coords.longitude.toFixed(6) })),
@@ -106,6 +114,12 @@ function SiteModal({ site, onClose }: { site: Partial<Site>; onClose: () => void
           <Field label={tr('Address')}><Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
           <Field label={tr('Latitude')} error={fieldError(save.error, 'latitude')}><Input value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} placeholder="11.5564" /></Field>
           <Field label={tr('Longitude')} error={fieldError(save.error, 'longitude')}><Input value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} placeholder="104.9282" /></Field>
+          <Field label={tr('Google Maps link')} className="sm:col-span-2" hint={tr('In Google Maps, open the place, tap Share and copy the link. Short links work too.')} error={errorText(fromMap.error)}>
+            <div className="flex gap-2">
+              <Input value={mapLink} onChange={(e) => setMapLink(e.target.value)} placeholder="https://maps.app.goo.gl/…" icon={<Link2 className="size-4" />} className="flex-1" />
+              <Button loading={fromMap.isPending} disabled={!mapLink.trim()} onClick={() => fromMap.mutate(undefined)}>{tr('Use link')}</Button>
+            </div>
+          </Field>
           <div className="sm:col-span-2"><Button size="sm" icon={<Crosshair className="size-4" />} onClick={locate}>{tr('Use my current location')}</Button></div>
           <Field label={`Check-in radius · ${form.radius_meters} m`} className="sm:col-span-2" hint={tr('People must be inside this circle (allowing for GPS accuracy).')}>
             <input type="range" min={20} max={1000} step={10} value={form.radius_meters} onChange={(e) => setForm({ ...form, radius_meters: Number(e.target.value) })} className="accent-brand-500" />

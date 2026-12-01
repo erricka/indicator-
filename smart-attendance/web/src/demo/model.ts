@@ -1,3 +1,5 @@
+import type { JobRow } from './jobs';
+import type { ChangeEntry } from './changes';
 export type Role = 'admin' | 'supervisor' | 'staff';
 
 export const PERMISSIONS: Record<Role, string[]> = {
@@ -43,6 +45,10 @@ export type Company = {
   users: User[]; departments: Department[]; timetables: Timetable[]; shifts: Shift[]; holidays: Holiday[]; sites: Site[];
   punches: Punch[]; leaves: Leave[]; corrections: Correction[]; overtime: Overtime[]; leaveTypes: LeaveType[]; correctionTypes: CorrectionType[];
   roster: Override[]; notices: Notice[]; audits: Audit[]; settings: Settings; entitlements: Record<string, number>; seq: number;
+  /** Audit log of admin changes (see changes.ts); missing in demo data saved before it existed. */
+  changes?: ChangeEntry[];
+  /** Job history (see jobs.ts); built on first read. */
+  jobs?: JobRow[];
 };
 
 export type Tenant = {
@@ -50,4 +56,4 @@ export type Tenant = {
   contact_email: string | null; plan: string | null; max_employees: number | null; max_admins: number; expires_at: string | null; created_at: string;
 };
 
-export type State = { version: number; generatedFor: string; owner: { id: number; name: string; email: string; password: string }; tenants: Tenant[]; companies: Record<string, Company> };
+export type State = { version: number; generatedFor: string; owner: { id: number; name: string; email: string; password: string }; tenants: Tenant[]; companies: Record<string, Company>; platformLog?: ChangeEntry[] };

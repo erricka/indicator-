@@ -62,6 +62,8 @@ export const timetablesOf = (c: Company, s: Shift | null) =>
   (s?.timetable_ids ?? []).map((id) => c.timetables.find((t) => t.id === id)!).filter(Boolean).sort((a, b) => a.start_time.localeCompare(b.start_time));
 
 export function dayInfo(c: Company, u: User, date: string): DayInfo {
+  // Before someone's first day nothing is expected of them.
+  if (u.hire_date && date < u.hire_date) return { date, working: false, reason: 'not_started', holiday: null, shift: null, timetables: [] };
   const depts = u.department_id ? ancestors(c, u.department_id) : [];
   const ov = c.roster.find((o) => o.start_date <= date && o.end_date >= date && (o.user_id === u.id || (o.department_id !== null && depts.includes(o.department_id))));
   const holiday = c.holidays.find((h) => h.date === date);
@@ -179,7 +181,7 @@ export function classify(c: Company, u: User, date: string) {
     early_minutes: Math.abs(punches.filter((p) => p.type === 'out' && p.status === 'early').reduce((a, p) => a + p.offset_minutes, 0)),
     missing_punches: 0,
   };
-  if (!day.working) return { status: punches.length ? 'rest_day_work' : day.reason === 'holiday' ? 'holiday' : day.reason === 'day_off' ? 'day_off' : 'weekend', ...base };
+  if (!day.working) return { status: punches.length ? 'rest_day_work' : day.reason === 'holiday' ? 'holiday' : day.reason === 'day_off' ? 'day_off' : day.reason === 'not_started' ? 'not_started' : 'weekend', ...base };
   if (leave && leave.part === 'full') return { status: 'leave', ...base };
   if (date > now) return { status: 'upcoming', ...base };
   const isToday = date === now;

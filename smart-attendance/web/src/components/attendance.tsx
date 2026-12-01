@@ -19,9 +19,10 @@ export const STATUS_META: Record<DayStatus, { label: string; tone: Tone }> = {
   day_off: { label: tr('Day off'), tone: 'gray' },
   rest_day_work: { label: tr('Rest-day work'), tone: 'blue' },
   upcoming: { label: '', tone: 'gray' },
+  not_started: { label: tr('Not started yet'), tone: 'gray' },
 };
 
-export const isRestDay = (d: Day) => d.status === 'weekend' || d.status === 'holiday' || d.status === 'day_off';
+export const isRestDay = (d: Day) => d.status === 'weekend' || d.status === 'holiday' || d.status === 'day_off' || d.status === 'not_started';
 
 /** The coloured chip shown in each grid cell, worded like the design (“8 Hours”, “4h 36m”, “Leave”). */
 export function DayChip({ day }: { day: Day }) {
@@ -47,6 +48,8 @@ export function DayChip({ day }: { day: Day }) {
       return <span className="line-clamp-2 text-[12px] font-medium text-blue-700 dark:text-blue-300">{day.holiday}</span>;
     case 'day_off':
       return <span className="text-[12px] font-medium text-muted">{tr('Day off')}</span>;
+    case 'not_started':
+      return <span className="text-[12px] text-muted">{tr('Not started yet')}</span>;
     default:
       return null;
   }

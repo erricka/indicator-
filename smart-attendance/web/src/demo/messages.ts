@@ -14,5 +14,9 @@ export const KM_MESSAGES: Record<string, string> = {
   "Only pending requests can be cancelled.": "អាចបោះបង់បានតែសំណើដែលកំពុងរង់ចាំប៉ុណ្ណោះ។",
   "You do not have permission to do that.": "អ្នកមិនមានសិទ្ធិធ្វើសកម្មភាពនោះទេ។",
   "Attachments are not stored in the demo.": "ឯកសារភ្ជាប់មិនត្រូវបានរក្សាទុកក្នុងកម្មវិធីសាកល្បងទេ។",
-  "Your current password is incorrect.": "ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ។"
+  "Your current password is incorrect.": "ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ។",
+  "Paste a Google Maps link, e.g. from Share → Copy link.": "សូមបិទភ្ជាប់តំណ Google Maps ឧ. ពី ចែករំលែក → ចម្លងតំណ។",
+  "That link has no map position. Open the place in Google Maps, tap Share and copy the link again.": "តំណនោះគ្មានទីតាំងលើផែនទីទេ។ សូមបើកទីកន្លែងក្នុង Google Maps ចុច ចែករំលែក ហើយចម្លងតំណម្តងទៀត។",
+  "This browser demo cannot open short links. Open the link, then copy the full address from the browser bar and paste it here.": "ការសាកល្បងក្នុងកម្មវិធីរុករកនេះមិនអាចបើកតំណខ្លីបានទេ។ សូមបើកតំណ រួចចម្លងអាសយដ្ឋានពេញពីរបារកម្មវិធីរុករក ហើយបិទភ្ជាប់នៅទីនេះ។",
+  "A change can take effect today at the latest.": "ការផ្លាស់ប្តូរអាចមានប្រសិទ្ធភាពយ៉ាងយូរត្រឹមថ្ងៃនេះ។",
 };

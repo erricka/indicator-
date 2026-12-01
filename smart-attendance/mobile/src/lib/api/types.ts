@@ -48,7 +48,7 @@ export type Today = {
 };
 
 export type DayStatus =
-  | 'present' | 'late' | 'early' | 'incomplete' | 'in_progress' | 'absent' | 'not_yet' | 'leave' | 'holiday' | 'weekend' | 'day_off' | 'rest_day_work' | 'upcoming';
+  | 'present' | 'late' | 'early' | 'incomplete' | 'in_progress' | 'absent' | 'not_yet' | 'leave' | 'holiday' | 'weekend' | 'day_off' | 'rest_day_work' | 'upcoming' | 'not_started';
 
 export type DayPunch = { type: 'in' | 'out'; time: string; status: string; timetable_id: number | null; site: string | null; source: string };
 export type Day = {
@@ -105,3 +105,20 @@ export type Employee = Omit<Me, 'department'> & {
   status: 'active' | 'inactive'; last_login_at: string | null;
 };
 export type GridRow = { user: PersonRef; days: Day[] };
+
+/** One change to a leave balance (`GET /leave/balances/{id}/history`). */
+export type LeaveLedgerRow = {
+  id: number; at: string; kind: 'grant' | 'adjustment' | 'policy' | 'use' | 'return' | 'opening' | 'opening_use'; days: number; remaining_after: number;
+  reason: string | null; actor: { id: number; name: string } | null; request: { id: number; start_date: string; end_date: string; part: string } | null;
+};
+export type LeaveHistory = {
+  id: number; leave_type: { id: number; name: string; color: string | null } | null; period_start: string; period_end: string;
+  entitled: number; used: number; transactions: LeaveLedgerRow[];
+};
+
+/** One period of a person's job (`GET /employees/{id}/history`), newest first. */
+export type JobPeriod = {
+  id: number; effective_from: string; effective_to: string | null; department: { id: number | null; name: string } | null; position: string | null;
+  role: 'admin' | 'supervisor' | 'staff'; shift: { id: number | null; name: string } | null; status: 'active' | 'inactive'; reason: string | null;
+  changed_by: { id: number; name: string } | null; recorded_at: string;
+};
