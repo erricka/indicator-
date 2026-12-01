@@ -5,9 +5,12 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Tenancy\TenantDatabase;
 use App\Tenancy\TenantManager;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\DB;
+use Mockery\MockInterface;
+use RuntimeException;
 use Tests\TestCase;
 
 class TenancyAndAuthTest extends TestCase
@@ -42,6 +45,22 @@ class TenancyAndAuthTest extends TestCase
         $this->postJson('/api/v1/auth/token', [
             'grant_type' => 'password', 'company' => 'KHCOLO', 'username' => 'admin2', 'password' => $password,
         ])->assertOk()->assertJsonPath('user.must_change_password', true);
+    }
+
+    public function test_a_failed_database_setup_leaves_no_half_made_company_and_can_be_retried(): void
+    {
+        $this->partialMock(TenantDatabase::class, function (MockInterface $mock) {
+            $mock->shouldReceive('migrate')->once()->andThrow(new RuntimeException('disk full'));
+        });
+
+        $this->actingAsSuperAdmin()->postJson('/api/v1/central/tenants', ['name' => 'Broken Co', 'code' => 'broken'])->assertServerError();
+
+        $this->assertFalse(Tenant::query()->where('code', 'broken')->exists());
+        $this->assertFalse(DB::connection('central')->table('pg_database')->where('datname', 'test_tenant_broken')->exists());
+
+        // Once the cause is fixed, the same company code can be created again.
+        $this->app->forgetInstance(TenantDatabase::class);
+        $this->postJson('/api/v1/central/tenants', ['name' => 'Broken Co', 'code' => 'broken'])->assertCreated();
     }
 
     public function test_company_codes_must_be_unique_and_safe(): void
@@ -175,5 +194,23 @@ class TenancyAndAuthTest extends TestCase
             ->assertJsonPath('keys.0.alg', 'RS256')
             ->assertJsonPath('keys.0.kid', $header['kid']);
         unset($tenant, $admin);
+    }
+
+    public function test_the_platform_owner_is_created_from_the_command_line_and_can_sign_in(): void
+    {
+        $this->artisan('platform:owner', ['email' => 'Owner@Example.com', '--password' => 'long-enough-pass'])
+            ->expectsOutputToContain('Platform owner owner@example.com created.')
+            ->assertSuccessful();
+
+        $this->postJson('/api/v1/auth/token', ['grant_type' => 'password', 'username' => 'owner@example.com', 'password' => 'long-enough-pass'])
+            ->assertOk()->assertJsonPath('user.role', 'super_admin');
+
+        $this->artisan('platform:owner', ['email' => 'owner@example.com'])
+            ->expectsOutputToContain('Password reset for owner@example.com.')
+            ->assertSuccessful();
+        $this->postJson('/api/v1/auth/token', ['grant_type' => 'password', 'username' => 'owner@example.com', 'password' => 'long-enough-pass'])
+            ->assertUnauthorized();
+
+        $this->artisan('platform:owner', ['email' => 'not-an-email', '--password' => 'short'])->assertFailed();
     }
 }

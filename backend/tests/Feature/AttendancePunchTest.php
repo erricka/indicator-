@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\AttendancePunch;
 use App\Models\Holiday;
 use App\Models\Setting;
+use App\Models\Timetable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
@@ -70,6 +72,30 @@ class AttendancePunchTest extends TestCase
         $this->actingAsTenantUser($staff)->withServerVariables(['REMOTE_ADDR' => '203.0.113.42'])
             ->postJson('/api/v1/attendance/punch', ['mode' => 'office'])
             ->assertCreated()->assertJsonPath('punch.verified_by', 'ip');
+    }
+
+    public function test_the_same_punch_cannot_be_recorded_twice_and_the_server_seen_ip_is_stored(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $this->at('2026-12-02 07:55');
+        $api = $this->actingAsTenantUser($staff)->withServerVariables(['REMOTE_ADDR' => '198.51.100.7']);
+
+        $tap = fn () => $api->postJson('/api/v1/attendance/punch', $this->gps(5, 5, ['ip' => '10.9.9.9', 'expected_type' => 'in', 'expected_timetable_id' => Timetable::query()->where('name', 'Morning')->value('id')]));
+
+        $tap()->assertCreated();
+        $punch = AttendancePunch::query()->sole();
+        // The address the server saw, never one the phone claims.
+        $this->assertSame('198.51.100.7', $punch->ip);
+        $this->assertNotNull($punch->latitude);
+        $this->assertNotNull($punch->accuracy);
+
+        // A second tap (double tap, or a second phone) is refused instead of recording another punch.
+        $tap()->assertStatus(409)->assertJsonPath('error', 'STATE_CHANGED');
+        $this->assertSame(1, AttendancePunch::query()->count());
+
+        // The database refuses a second clock-in for the same session even if a request slipped through.
+        $this->expectException(UniqueConstraintViolationException::class);
+        AttendancePunch::query()->create(['user_id' => $staff->id, 'work_date' => $punch->work_date, 'timetable_id' => $punch->timetable_id, 'type' => 'in', 'punched_at' => now()]);
     }
 
     public function test_qr_mode_needs_the_entrance_qr_code(): void
