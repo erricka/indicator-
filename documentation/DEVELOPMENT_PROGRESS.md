@@ -15,26 +15,25 @@ site QR code; leave, missed-punch and overtime requests go to the department hea
 with push notifications; HR sees live attendance and monthly reports on the web and on the
 phone. All three apps use one API, in English and Khmer.
 
+Since the first audit, roadmap steps 1–3 are done: an **audit log** of admin actions
+(company and platform), a **leave ledger** (every balance change kept), and **job history**
+(unit, position, role, shift and status per period). See the [change log](#change-log).
+
 What the plan asks for that is **not built yet**, most important first:
 
 1. **NFC attendance** (§8.4). QR entrance codes exist as an alternative. Needs decision 8.
 2. **Overnight shifts** (§5.3, §9.2): sessions that cross midnight are not supported.
-3. **Effective-dated schedules and history** (§5.2–5.4): changing a shift or timetable
-   applies to the past as well; there are date-ranged roster overrides, but no versioned
-   assignments, weekly patterns per weekday, or explicit break periods.
-4. **Leave balance ledger** (§6.3, §11.2): balances are stored per leave year (history is
-   kept), but individual grants, uses and adjustments are not recorded as transactions.
-5. **General audit log** (§7.4, §13, rule 12): attendance changes are audited; other
-   admin actions (employees, settings, structure, leave types, companies) are not.
-6. **Employment history** (§4, §11.2): department, position and shift changes are not kept.
-7. **Excel and PDF exports**, and report filters by status, leave type and shift (§9.3–9.4).
+3. **Effective-dated schedules** (§5.2–5.4): changing a shift or timetable applies to the past
+   as well; there are date-ranged roster overrides, but no versioned assignments, weekly
+   patterns per weekday, or explicit break periods.
+4. **Excel and PDF exports**, and report filters by status, leave type and shift (§9.3–9.4).
    CSV export exists.
-8. **Leave eligibility rules** and a company-defined leave year (§6.1, §6.3).
-9. **Self-service password reset** (§2.2): admins and the platform owner can reset passwords;
+5. **Leave eligibility rules** and a company-defined leave year (§6.1, §6.3).
+6. **Self-service password reset** (§2.2): admins and the platform owner can reset passwords;
    people cannot reset their own.
-10. **Staff web portal requests** (§12.1): staff apply for leave and see balances in the phone
-    app only.
-11. **Frontend and performance tests** (§14 phase 9).
+7. **Staff web portal requests** (§12.1): staff apply for leave in the phone app; on the web
+   they see balances and their history but cannot apply.
+8. **Frontend and performance tests** (§14 phase 9).
 
 The [roadmap](#roadmap) orders these, and [open decisions](#open-decisions-17) lists the
 twelve questions from §17 with what the system does today.
@@ -58,7 +57,7 @@ twelve questions from §17 with what the system does today.
 | Tenant data isolated | ✅ | Separate databases; tokens carry the company id and only open that database. Test: `test_companies_are_isolated_from_each_other`. |
 | Each company has its own policies | ✅ | `settings` table in each company database. |
 | Failure recovery during provisioning | ✅ | A failure drops the half-made database and removes the company record; the code can be reused. Test: `test_a_failed_database_setup_leaves_no_half_made_company_and_can_be_retried`. |
-| Provisioning log | ❌ | No `tenant_provisioning_logs`; the error is returned to the platform owner and logged. |
+| Provisioning log | 🟡 | Successful creations are in the platform audit log (`company.created`); a failed attempt is returned to the platform owner and logged, not stored. |
 | Separate database credentials per company | ❌ | One database user creates and uses all company databases. See decision 1. |
 
 ### 2.2 Authentication and SSO
@@ -81,7 +80,7 @@ by department scope (`User::manages()`).
 
 | Role | Status | Gaps |
 |---|---|---|
-| Super admin | ✅ create, view, edit, suspend / activate companies, reset admin passwords, plan limits (admin and employee seats), expiry date. | 🟡 *Platform monitoring*: the company list shows status and the detail shows employee counts; there is no system health or usage dashboard. |
+| Super admin | ✅ create, view, edit, suspend / activate companies, reset admin passwords, plan limits (admin and employee seats), expiry date; every action in the platform audit log (`platform_audit_logs`). | 🟡 *Platform monitoring*: the company list shows status and the detail shows employee counts; there is no system health or usage dashboard. |
 | Tenant admin | ✅ all listed permissions except the gap. | 🟡 *Company information*: name, code and timezone are set by the platform owner; admins manage settings, not the company name. |
 | Supervisor | ✅ department reports (read-only), live check-in monitoring, edit punches of their own people (audited), add staff to their own departments, approve / reject with a reply. Test: `test_supervisors_add_staff_to_their_own_department_only`, `test_reports_are_scoped_by_role`. | — |
 | Staff | ✅ own attendance, reports, check-in / out, schedule, balances, requests and status, notifications. | 🟡 *Profile*: staff can change language and password; name, phone and photo are edited by HR. |
@@ -97,7 +96,7 @@ by department scope (`User::manages()`).
 | Assign and transfer employees | ✅ | Editing an employee's unit. |
 | Reporting relationships | ✅ | Through the unit tree and heads. |
 | Deactivate departments | ❌ | Delete only. |
-| History intact after changes | 🟡 | Attendance stays with the person, so it is unaffected. Past assignments themselves are not recorded (no employment history). |
+| History intact after changes | ✅ | Attendance stays with the person. **Job history** (`employment_history`) keeps every period of unit, position, role, shift and status, with when it took effect, why and who recorded it; unit and shift names are copied so they survive renames and deletions. Test file: `EmploymentHistoryTest`. |
 
 ## §5 Attendance configuration
 
@@ -118,7 +117,7 @@ by department scope (`User::manages()`).
 | Different shifts on different weekdays | 🟡 | Only through roster overrides; no weekly pattern. |
 | Shifts that cross midnight | ❌ | Not supported. |
 | Historical timetable configurations | ❌ | Edits overwrite. |
-| Work locations | ✅ ➕ | Circle or polygon geofences, Wi-Fi IP ranges, rotating entrance QR codes; assigned to units or people. |
+| Work locations | ✅ ➕ | Circle or polygon geofences, Wi-Fi IP ranges, rotating entrance QR codes; assigned to units or people. Position can be set by pasting a Google Maps link, short links included (`POST /locations/map-link`; only Google Maps addresses are fetched). Test file: `WorkSiteMapLinkTest`. |
 
 ## §6 Leave
 
@@ -132,7 +131,7 @@ by department scope (`User::manages()`).
 | Balances checked | ✅ | Test: `test_leave_beyond_the_balance_is_refused`; cancelling or revoking restores it (`test_cancelling_pending_leave_…`). |
 | Automatic yearly renewal, history kept | ✅ | `leave:rollover` daily; one balance row per person, type and leave year. Tests: `test_balances_renew_every_year_and_old_years_are_kept`, `test_leave_can_renew_on_the_hire_anniversary_instead`. |
 | Reset basis configurable | 🟡 | Calendar year or hire anniversary; no company-defined leave year. See decision 3. |
-| Transaction-based balance history, audit trail of adjustments | ❌ | Balances store entitled and used days per year; grants and adjustments are not recorded one by one. |
+| Transaction-based balance history, audit trail of adjustments | ✅ | `leave_balance_transactions`: yearly grant, leave taken, leave given back, HR adjustment (reason required), leave-type change; the balance always equals the sum of its rows. Shown on the web (HR and staff) and in the phone app. Balances from before the ledger got opening rows. Test file: `LeaveLedgerTest`. |
 
 ## §7 Missed attendance
 
@@ -166,7 +165,7 @@ by department scope (`User::manages()`).
 | Late, early, absence, leave, missed | 🟡 | Counted per person in the monthly report and dashboard; leave and missed requests have their own lists. No separate late-arrival or absence report listing each event. |
 | Check-in / check-out history | ✅ | Web *Check-ins* by date range; phone history. |
 | Supervisor and staff scopes | ✅ | Test: `test_reports_are_scoped_by_role`. |
-| Calculation rules | ✅ except overnight | Holidays, weekends, schedules, late, early, missing punches, approved leave vs absence, part-day leave, several sessions, rest days. Tests: `test_monthly_summary_counts_only_working_days` and others. Overnight shifts ❌. |
+| Calculation rules | ✅ except overnight | Holidays, weekends, schedules, late, early, missing punches, approved leave vs absence, part-day leave, several sessions, rest days, and days before someone started (hire date, or account creation) are never absences. Tests: `test_monthly_summary_counts_only_working_days`, `test_nobody_is_absent_before_their_first_day` and others. Overnight shifts ❌. |
 | Filters: date range, department, employee, location | 🟡 | API supports them all (`from`, `to`, `month`, `department_id`, `user_id`, `location_id`, `search`); the web report screen offers month and department. |
 | Filters: status, leave type, shift | ❌ | |
 | Export CSV | ✅ | Monthly summary and daily timesheet; opens correctly in Excel; formula injection blocked. Test: `test_csv_export_is_excel_friendly_and_safe`. |
@@ -188,13 +187,15 @@ by department scope (`User::manages()`).
 ## §11 Database
 
 Current schema and how it maps to the suggested entities: [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
-Missing tables for the plan: `leave_balance_transactions`, `audit_logs`, `platform_audit_logs`,
-`tenant_provisioning_logs`, `employee_employment_history`, `nfc_tags`, shift assignments with
-effective dates, break periods, notification delivery log.
+Built since the first audit: `audit_logs`, `platform_audit_logs`, `leave_balance_transactions`,
+`employment_history`. Still missing: `nfc_tags`, shift assignments with effective dates, break
+periods, a provisioning log for failed attempts, a notification delivery log.
 
-Retention: people are deactivated, never deleted (there is no delete endpoint); requests are
-cancelled, never deleted; punches deleted by an admin keep their previous state in the audit
-trail. Departments and holidays can be deleted outright (🟡).
+Retention: people are deactivated, never deleted (there is no delete endpoint, and the new
+history tables refuse a hard delete of a person who has history); requests are cancelled, never
+deleted; punches deleted by an admin keep their previous state in the attendance audit; ledger,
+job history and audit rows are only ever added. Departments and holidays can be deleted outright,
+but the audit log keeps what they were (🟡).
 
 ## §12 Applications
 
@@ -212,12 +213,12 @@ See [SECURITY.md](SECURITY.md). Built: JWT with rotation, RBAC and department sc
 database-per-company isolation, permission middleware, bcrypt hashing, validation on every
 input, upload type and size limits, rate limits on sign-in and the API, attendance audit,
 parameterised queries, cross-company tests, push tokens kept per company, server-side checks
-of GPS, IP and punch state. Gaps: general audit log, per-company database credentials,
-database TLS between servers (configuration), automated security scanning.
+of GPS, IP and punch state, audit log of admin and platform actions. Gaps: per-company
+database credentials, database TLS between servers (configuration), automated security scanning.
 
 ## §15 Acceptance tests
 
-49 backend feature tests (295 assertions) run against real PostgreSQL databases
+70 backend feature tests (455 assertions) run against real PostgreSQL databases
 (`php artisan test`). Phone app: 18 unit tests (`npm test`). Web: type checks only.
 
 | Area | Criterion | Test / status |
@@ -232,11 +233,11 @@ database TLS between servers (configuration), automated security scanning.
 | | NFC tags validated | ❌ not built |
 | | Overnight shifts | ❌ not built |
 | Leave | Balances, approval uses balance, rejection does not | ✅ `test_head_approves_balance_is_used_…`, `test_rejected_requests_tell_the_staff_member_why`, `test_leave_beyond_the_balance_is_refused` |
-| | Yearly reset keeps history | ✅ `test_balances_renew_every_year_and_old_years_are_kept` |
+| | Yearly reset keeps history | ✅ `test_balances_renew_every_year_and_old_years_are_kept`, `test_a_new_leave_year_opens_with_its_own_grant_and_old_rows_stay`, `test_every_change_is_a_ledger_row_and_the_balance_always_matches_it` |
 | | Ineligible employees refused | 🟡 balance and active-type checks only; no eligibility rules |
 | Missed attendance | Submit, approve / reject, notify, corrects attendance, audited | ✅ `test_missed_attendance_with_a_photo_is_approved_into_a_punch`, `test_rejected_requests_tell_the_staff_member_why`, `test_only_the_requesters_managers_can_decide` |
 | Reporting | Holidays, weekends, leave vs absence | ✅ `test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent`, `test_monthly_summary_counts_only_working_days` |
-| | Totals match records | 🟡 covered indirectly by the monthly tests; no dedicated reconciliation test |
+| | Totals match records | 🟡 covered indirectly by the monthly tests; leave totals are checked against their ledger (`LeaveLedger::consistent`) |
 | Permissions | Super admin manages companies; admin limited to own company; supervisor to own units; staff to own records | ✅ `test_super_admin_resets_the_company_admin_password`, `test_company_users_cannot_use_platform_routes`, `test_supervisors_add_staff_to_their_own_department_only`, `test_staff_cannot_manage_people_and_invite_codes_link_the_app`, `test_reports_are_scoped_by_role` |
 
 ## §16 Development rules
@@ -247,10 +248,10 @@ database TLS between servers (configuration), automated security scanning.
 | 2–5 Clean architecture, logic in the backend, reusable components | ✅ Services in `backend/app/Services`; shared UI kits in `web/src/components` and `mobile/src/components/ui`. |
 | 6 Migrations and seeders | ✅ Central and company migrations; company defaults seeded at creation; `demo:seed`, `platform:owner`. |
 | 7–8 Nothing hardcoded, all rules in the admin portal | ✅ for hours, holidays, leave types, shifts, units, rules. 🟡 role permission sets are fixed in code. |
-| 9 Preserve history | 🟡 see §11 retention. |
+| 9 Preserve history | ✅ ledger, job history and audit log are append-only; 🟡 departments and holidays can still be deleted (see §11). |
 | 10 Transactions for critical operations | ✅ provisioning seed, leave decisions, approvals. |
 | 11 Validation and error handling | ✅ consistent JSON errors with codes, translated. |
-| 12 Audit logging of admin actions | 🟡 attendance only. |
+| 12 Audit logging of admin actions | ✅ company audit log and platform audit log (`AuditLogTest`); attendance keeps its own audit. |
 | 13 API documentation | ✅ [API_DESIGN.md](API_DESIGN.md). No OpenAPI file yet. |
 | 14 Tests per module | 🟡 backend yes; web and phone UI tests missing. |
 | 15–17 README, progress document, environment and deployment docs | ✅ README files, this document, [infrastructure/deployment](../infrastructure/deployment/README.md). |
@@ -288,9 +289,9 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 
 | Step | Work | Plan | Size | Depends on |
 |---|---|---|---|---|
-| 1 | **Audit log**: tenant `audit_logs` and central `platform_audit_logs` for admin actions (people, structure, schedules, leave types, settings, holidays, companies), with viewers on the web. | §7.4, §13, rule 12 | M | — |
-| 2 | **Leave ledger**: `leave_balance_transactions` (grant, use, return, adjustment with reason and actor); balances derived from it; existing balances migrated as opening entries. | §6.3, §11.2 | M | 1 |
-| 3 | **Employment history**: unit, position, shift and role changes with dates. | §4, §11.2 | S | 1 |
+| 1 | ✅ **Audit log** (done 1 Dec 2026): `audit_logs` and `platform_audit_logs`, web viewers. | §7.4, §13, rule 12 | M | — |
+| 2 | ✅ **Leave ledger** (done 1 Dec 2026): `leave_balance_transactions`, history on web and phone, opening entries for old balances. | §6.3, §11.2 | M | 1 |
+| 3 | ✅ **Employment history** (done 1 Dec 2026): `employment_history` with effective dates and reasons, web and phone. | §4, §11.2 | S | 1 |
 | 4 | **Effective-dated schedules**: shift assignments with start / end dates for people and units, weekly patterns per weekday, timetable versions so past reports keep the rules then in force, explicit break periods. | §5.2–5.4 | L | 3 |
 | 5 | **Overnight shifts**: work date anchored to the session start, punch windows across midnight, reports. | §5.3, §9.2 | M | 4 |
 | 6 | **NFC attendance**: `nfc_tags` per site, admin registration, phone reading (react-native-nfc-manager), signed rotating payloads, replay protection, tests. | §8.4 | M | decision 8 |
@@ -298,7 +299,7 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 | 8 | **Leave rules**: eligibility (minimum service, probation), company-defined leave year, per-request limits (decisions 3–5). | §6.1, §6.3 | M | 2 |
 | 9 | **Holidays**: deactivate flag, yearly automatic import, curated source (decision 6). | §5.1 | S | decision 6 |
 | 10 | **Accounts**: self-service password reset (email or SMS code, or request to HR), staff profile edits (phone, photo), staff leave requests and balances on the web portal. | §2.2, §3.4, §12.1 | M | — |
-| 11 | **Platform monitoring and provisioning log**: company sizes, database sizes, failed jobs and push failures in the platform owner's dashboard. | §3.1, §11.1 | M | 1 |
+| 11 | **Platform monitoring**: company sizes, database sizes, push failures and failed company setups in the platform owner's dashboard. | §3.1, §11.1 | M | — |
 | 12 | **Tests**: web component tests (Vitest), phone screen tests, committed browser end-to-end tests, load test of the 08:00 check-in peak. | §14 phase 9 | M | — |
 | 13 | **Hardening**: per-company database credentials (decision 1), database TLS, OpenAPI file, dependency and container scanning in CI. | §13, rule 13 | M | decision 1 |
 
@@ -307,3 +308,4 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 | Date | Change |
 |---|---|
 | 2026-12-01 | Audit against the master plan; documentation folder; Docker and deployment files (tested end to end); backup and restore scripts; `platform:owner` command; tests for duplicate punches, server-side IP and provisioning recovery; HR mode in the phone app. |
+| 2026-12-01 | Roadmap 1–3: audit log (company and platform), leave ledger, job history, each with API, web, phone and demo, and tests. Work sites from a Google Maps link; the demo company's head office is the KHCOLO office. Fix: nobody is counted absent before their first day. README walkthrough with screenshots. |

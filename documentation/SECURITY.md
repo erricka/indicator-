@@ -28,13 +28,14 @@ to the maintainers rather than in a public issue.
 | Input validation | ✅ | Laravel validation on every write; enums for statuses and modes; company codes restricted to `^[a-z][a-z0-9-]*$` because they become database names. |
 | File upload validation | ✅ | Leave and missed-punch attachments: jpg, png, heic, webp or pdf, 8 MB; selfies: images, 4 MB. Stored on a private disk, served only through the API after a permission check. |
 | Rate limiting | ✅ | Sign-in 10 / min per address and ID and 60 / min per address; API 240 / min per account. |
-| Audit logging | 🟡 | Every manual punch change and approved correction: who, when, before, after, reason. Other admin actions are not logged yet (roadmap 1). |
+| Audit logging | ✅ | Company audit log of every admin and supervisor change (people, structure, schedules, holidays, sites, settings, leave types, roster, announcements, balance adjustments, password resets) with actor, address, and the changed fields before and after; passwords never and secrets masked (`AuditLogTest`). Platform owners' actions go to a separate platform log. Punch changes keep their own audit. Background jobs and company setup add nothing. |
 | Secure database connections | 🟡 | In Docker the database is on a private network with no published port. When the database is on another host, set `DB_SSLMODE=require` (or `verify-full`) in the API's environment. |
 | SQL injection | ✅ | Eloquent and the query builder with bound parameters throughout; the only raw statements (`CREATE/DROP DATABASE`) use names built from the validated company code. Test: `test_company_codes_must_be_unique_and_safe`. |
 | Cross-tenant access | ✅ | Separate databases, company id in the signed token, suspended or expired companies refused on every request. Tests: isolation, `test_suspended_companies_cannot_sign_in_and_existing_tokens_stop_working`, `test_company_users_cannot_use_platform_routes`. |
 | Device tokens | ✅ | Push tokens stored in the company's own database, tied to the person, removed when the push service reports them gone or the person signs out. On the phone, the session lives in the iOS Keychain / Android Keystore (`expo-secure-store`), optionally behind Face ID or fingerprint. |
 | Attendance transaction validation | ✅ | Server-side session windows, geofence distance, GPS accuracy and freshness limits, mock-location refusal, office IP ranges, rotating entrance QR codes, optional selfie, expected-state check against double submission, unique index per session. |
 | HTTPS in production | ✅ | Required by the deployment guide (TLS proxy in front of nginx); the phone app is configured with an `https://` API address. |
+| Server-side requests | ✅ | The only outbound request an admin can trigger (resolving a Google Maps link) follows https redirects to Google Maps addresses only, at most three, with a short timeout; anything else is refused before it is fetched (`WorkSiteMapLinkTest`). |
 | Other | ✅ | Security headers from nginx (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`); CSV exports escape formula-like cells (test); sign-in errors do not reveal which part was wrong (test); `APP_DEBUG=false` in production. |
 
 ## Known gaps and decisions
@@ -42,7 +43,6 @@ to the maintainers rather than in a public issue.
 | Gap | Risk | Plan |
 |---|---|---|
 | One database user for all companies | A bug that bypasses the connection switch could reach another company's database. | Per-company PostgreSQL roles (decision 1, roadmap 13). |
-| No general audit log | Changes to people, settings or structure cannot be traced. | Roadmap 1. |
 | Uploads of all companies share one folder | Access is still checked against the company's own database, but a company's files cannot be exported or removed by folder. | Store under `companies/<code>/…` with the audit-log work. |
 | Telegram bot token stored as plain text in company settings | Readable by anyone with database access (the API masks it in responses). | Encrypt with Laravel's encrypter. |
 | CORS allows any origin | Tokens are sent as headers, not cookies, so other sites cannot use a visitor's session; still broader than needed. | Restrict `allowed_origins` to the web app's domain in production. |

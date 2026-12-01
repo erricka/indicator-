@@ -37,7 +37,7 @@ Business errors carry a stable `error` code for the app to act on and a translat
 | 403 | Signed in but not allowed (permission or department scope). |
 | 404 | Not found, or not visible to this person. |
 | 409 | State conflict: `NOT_OPEN_YET`, `STATE_CHANGED` (attendance changed on another device), `ALREADY_PUNCHED`, `NOT_PENDING`. |
-| 422 | Validation or a business rule. Check-in: `OUTSIDE_AREA`, `LOW_ACCURACY`, `MOCK_LOCATION`, `STALE_LOCATION`, `LOCATION_REQUIRED`, `NO_ALLOWED_AREA`, `IP_NOT_ALLOWED`, `QR_REQUIRED`, `QR_INVALID`, `SELFIE_REQUIRED`, `MODE_NOT_ALLOWED`, `NOTHING_TO_PUNCH`. Requests: `INSUFFICIENT_LEAVE`, `OVERLAPPING_LEAVE`, `NO_WORKING_DAYS`, `ATTACHMENT_REQUIRED`, `DUPLICATE_REQUEST`, `TOO_OLD`, `INVALID_SESSION`. Setup: `EMPLOYEE_LIMIT`, `ADMIN_LIMIT`, `INVALID_PARENT`, `NOT_EMPTY`, `IMPORT_FAILED`. The full list: `grep -rho "ApiException('[A-Z_]*'" backend/app`. |
+| 422 | Validation or a business rule. Check-in: `OUTSIDE_AREA`, `LOW_ACCURACY`, `MOCK_LOCATION`, `STALE_LOCATION`, `LOCATION_REQUIRED`, `NO_ALLOWED_AREA`, `IP_NOT_ALLOWED`, `QR_REQUIRED`, `QR_INVALID`, `SELFIE_REQUIRED`, `MODE_NOT_ALLOWED`, `NOTHING_TO_PUNCH`. Requests: `INSUFFICIENT_LEAVE`, `OVERLAPPING_LEAVE`, `NO_WORKING_DAYS`, `ATTACHMENT_REQUIRED`, `DUPLICATE_REQUEST`, `TOO_OLD`, `INVALID_SESSION`. Setup: `EMPLOYEE_LIMIT`, `ADMIN_LIMIT`, `INVALID_PARENT`, `NOT_EMPTY`, `IMPORT_FAILED`, `EFFECTIVE_DATE_IN_FUTURE`, `EFFECTIVE_DATE_TOO_EARLY`, `NOT_A_MAP_LINK`, `NO_COORDINATES`. The full list: `grep -rho "ApiException('[A-Z_]*'" backend/app`. |
 | 429 | Too many requests. |
 
 ## Authentication
@@ -96,6 +96,7 @@ Access token claims: `sub` (account id), `typ` (`tenant` or `central`), `tid` an
 | PATCH | `/central/tenants/{id}` | Edit name, contact, plan, limits, expiry, time zone. |
 | POST | `/central/tenants/{id}/suspend` · `/activate` | Stop or restore all sign-ins and tokens of the company. |
 | POST | `/central/tenants/{id}/reset-admin-password` | New one-time password for a company admin. |
+| GET | `/central/audit-log?tenant_id=&action=&from=&to=` | What platform owners did, newest first (paged). |
 
 ## Inside a company
 
@@ -119,7 +120,8 @@ records, or to their departments for supervisors.
 | GET | `/leave/types` | any | Leave types. |
 | POST · PATCH | `/leave/types`, `/leave/types/{id}` | `leave.manage` | Create or edit a type (entitlement, paid, attachment, active). |
 | GET | `/leave/balances` | any | Own balances for the current leave year (`?user_id=` for HR). |
-| PATCH | `/leave/balances/{id}` | `leave.manage` | Adjust a person's entitlement. |
+| PATCH | `/leave/balances/{id}` | `leave.manage` | Adjust a person's entitlement: `entitled_days` and a `reason` (required; kept in the ledger and the audit log). |
+| GET | `/leave/balances/{id}/history` | owner, their managers, `leave.manage` | Every change to the balance, oldest first: `kind`, `days` (+/−), `remaining_after`, `reason`, `actor`, `request`. |
 | GET | `/leave/approver` | any | Who will approve my requests. |
 | GET | `/leave/requests?scope=mine\|approvals\|team&status=` | any | Own requests, requests waiting for me, or my team's. |
 | POST | `/leave/requests` | any | Apply: `leave_type_id`, `start_date`, `end_date`, `part` (`full`, `am`, `pm`, `time`), `start_time`, `end_time`, `reason`, optional `attachment`. |
@@ -148,8 +150,9 @@ records, or to their departments for supervisors.
 | GET | `/employees?search=&department_id=&role=&status=` | same as dashboard | People I may see. |
 | GET | `/employees/{id}` | same | One person, with assigned sites. |
 | GET | `/employees/{id}/invite` | same | QR payload that fills in the phone app's sign-in. |
+| GET | `/employees/{id}/history` | same | Job history, newest first: unit, position, role, shift, status, `effective_from` / `effective_to`, `reason`, `changed_by`. |
 | POST | `/employees` | `staff.create`, `staff.manage` | Add a person (supervisors: into their own units). Returns a one-time password. |
-| PATCH | `/employees/{id}` | `staff.manage`, `checkin.control` | Edit, move to another unit, deactivate. |
+| PATCH | `/employees/{id}` | `staff.manage`, `checkin.control` | Edit, move to another unit, deactivate. A change of unit, position, role, shift or status may say `effective_from` (today or earlier, not before the current period) and `change_reason`; it starts a new job-history period. |
 | POST | `/employees/{id}/reset-password` | `staff.create`, `staff.manage` | New temporary password; signs the person out everywhere. |
 | GET · POST | `/punches?from=&to=` | `checkin.control`, `corrections.edit` | Punch list; add a punch for someone (reason required). |
 | PATCH · DELETE | `/punches/{id}` | same | Edit or remove a punch (reason required, audited). |
@@ -176,6 +179,8 @@ All three accept `department_id`, `location_id`, `user_id` and `search`.
 | POST | `/holidays/import` | `settings.manage` | Import a year's public holidays (`year`). |
 | GET · POST · PUT/PATCH · DELETE | `/locations` (`/{id}`) | `settings.manage` | Sites: geofence, Wi-Fi IP ranges, active. |
 | GET | `/locations/{id}/qr?rotate=1` | `settings.manage` | Entrance QR payload (rotate to invalidate printed ones). |
+| POST | `/locations/map-link` | `settings.manage` | `url`: a Google Maps link (short links followed, Google Maps addresses only). Returns `latitude`, `longitude`, `name`. |
+| GET | `/audit-log?action=&type=&subject_id=&search=&from=&to=` | `settings.manage` | The company audit log, newest first (paged): `actor`, `action`, `subject`, `before`, `after`, `ip`. |
 | GET · PUT | `/settings` | `settings.manage` | Company rules: weekend days, check-in verification, GPS accuracy, leave year basis, selfie, work modes, Telegram. |
 
 ### Notifications
@@ -195,6 +200,6 @@ All three accept `department_id`, `location_id`, `user_id` and `search`.
 
 Endpoints the master plan implies, to be added with the roadmap in
 [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md#roadmap): NFC tag registration and
-NFC punches, audit log listing, leave ledger, employment history, effective-dated shift
-assignments, Excel / PDF exports and report filters by status, leave type and shift,
-self-service password reset, and an OpenAPI description generated from the routes.
+NFC punches, effective-dated shift assignments, Excel / PDF exports and report filters by
+status, leave type and shift, self-service password reset, and an OpenAPI description
+generated from the routes.
