@@ -9,6 +9,7 @@ import { useAuth, useTenantUser } from '@/lib/auth';
 import { fmt } from '@/lib/format';
 import { errorText, fieldError, useAction, useDebounced, useDepartments, useShifts, useSites } from '@/lib/hooks';
 import type { Employee, Role } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
 const ROLE_TONE = { admin: 'blue', supervisor: 'teal', staff: 'gray' } as const;
 
@@ -42,23 +43,23 @@ export function EmployeesPage() {
   return (
     <div className="pb-10">
       <PageHeader
-        title="Employees"
-        subtitle="Create accounts, set where and how people may check in, and connect their app."
-        actions={can('staff.create', 'staff.manage') && <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setEditing('new')}>Add employee</Button>}
+        title={tr('Employees')}
+        subtitle={tr('Create accounts, set where and how people may check in, and connect their app.')}
+        actions={can('staff.create', 'staff.manage') && <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setEditing('new')}>{tr('Add employee')}</Button>}
       />
       <div className="flex flex-wrap items-center gap-3 px-4 pb-4 sm:px-6">
-        <Tabs value={status} onChange={setStatus} items={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />
+        <Tabs value={status} onChange={setStatus} items={[{ value: 'active', label: tr('Active') }, { value: 'inactive', label: tr('Inactive') }]} />
         <div className="ml-auto flex flex-wrap gap-2">
-          <Input icon={<Search className="size-4" />} placeholder="Name, ID or email" value={search} onChange={(e) => setSearch(e.target.value)} className="w-60" />
+          <Input icon={<Search className="size-4" />} placeholder={tr('Name, ID or email')} value={search} onChange={(e) => setSearch(e.target.value)} className="w-60" />
           <Select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-48">
-            <option value="">All departments</option>
+            <option value="">{tr('All departments')}</option>
             {departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </Select>
           <Select value={role} onChange={(e) => setRole(e.target.value)} className="w-36">
-            <option value="">All roles</option>
-            <option value="admin">Admin</option>
-            <option value="supervisor">Supervisor</option>
-            <option value="staff">Staff</option>
+            <option value="">{tr('All roles')}</option>
+            <option value="admin">{tr('Admin')}</option>
+            <option value="supervisor">{tr('Supervisor')}</option>
+            <option value="staff">{tr('Staff')}</option>
           </Select>
         </div>
       </div>
@@ -67,7 +68,7 @@ export function EmployeesPage() {
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="bg-subtle text-[13px] text-ink-2">
               <tr>
-                {['Employee', 'ID', 'Department', 'Role', 'Joined', 'Last sign-in', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+                {[tr('Employee'), 'ID', tr('Department'), tr('Role'), tr('Joined'), tr('Last sign-in'), ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -87,20 +88,20 @@ export function EmployeesPage() {
                   <td className="px-4 py-3 text-ink-2">{e.department?.name ?? '—'}</td>
                   <td className="px-4 py-3"><Chip tone={ROLE_TONE[e.role]} className="capitalize">{e.role}</Chip></td>
                   <td className="px-4 py-3 text-muted">{e.hire_date ? `${fmt.day(e.hire_date)} ${e.hire_date.slice(0, 4)}` : '—'}</td>
-                  <td className="px-4 py-3 text-muted">{e.last_login_at ? fmt.ago(e.last_login_at) : <span className="text-amber-600">Never — send invite</span>}</td>
+                  <td className="px-4 py-3 text-muted">{e.last_login_at ? fmt.ago(e.last_login_at) : <span className="text-amber-600">{tr('Never — send invite')}</span>}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
-                      <button className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink" title="Connect app (invite QR)" onClick={() => setInvite(e)}><QrCode className="size-4" /></button>
-                      <button className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink" title="Edit" onClick={() => setEditing(e)}><Pencil className="size-4" /></button>
+                      <button className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink" title={tr('Connect app (invite QR)')} onClick={() => setInvite(e)}><QrCode className="size-4" /></button>
+                      <button className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink" title={tr('Edit')} onClick={() => setEditing(e)}><Pencil className="size-4" /></button>
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {list.data?.data.length === 0 && <Empty icon={<Users className="size-5" />} title="No employees found" body="Change the filters, or add someone new." />}
+          {list.data?.data.length === 0 && <Empty icon={<Users className="size-5" />} title={tr('No employees found')} body={tr('Change the filters, or add someone new.')} />}
         </div>
-        <div className="border-t border-line px-4 py-3 text-[13px] text-muted">{list.data?.meta.total ?? 0} {status} employees</div>
+        <div className="border-t border-line px-4 py-3 text-[13px] text-muted">{tr(status === 'active' ? '{n} active employees' : '{n} inactive employees', { n: list.data?.meta.total ?? 0 })}</div>
       </Card>
 
       {editing && (
@@ -116,9 +117,9 @@ export function EmployeesPage() {
 }
 
 const MODES = [
-  { value: 'office', label: 'Office (inside a work site)' },
-  { value: 'remote', label: 'Remote / work from home' },
-  { value: 'field', label: 'Field work (anywhere, GPS recorded)' },
+  { value: 'office', label: tr('Office (inside a work site)') },
+  { value: 'remote', label: tr('Remote / work from home') },
+  { value: 'field', label: tr('Field work (anywhere, GPS recorded)') },
 ];
 
 function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee | null; onClose: () => void; onCreated: (e: Employee, password: string | null) => void }) {
@@ -154,13 +155,13 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
   });
   const save = useAction(
     () => (employee ? api<{ data: Employee }>(`/employees/${employee.id}`, { method: 'PATCH', body: payload() }).then((r) => ({ data: r.data, password: null })) : api<{ data: Employee; password: string | null }>('/employees', { method: 'POST', body: payload() })),
-    { invalidate: [['employees'], ['employee'], ['departments']], success: employee ? 'Changes saved.' : undefined, onSuccess: (r) => (employee ? onClose() : onCreated(r.data, r.password)) },
+    { invalidate: [['employees'], ['employee'], ['departments']], success: employee ? tr('Changes saved.') : undefined, onSuccess: (r) => (employee ? onClose() : onCreated(r.data, r.password)) },
   );
   const reset = useAction(() => api<{ password: string | null }>(`/employees/${employee!.id}/reset-password`, { method: 'POST' }), {
     onSuccess: (r) => {
       if (r.password) {
         navigator.clipboard?.writeText(r.password).catch(() => undefined);
-        toast('success', <>New temporary password: <b className="font-mono">{r.password}</b> (copied)</>);
+        toast('success', <>New temporary password: <b className="font-mono">{r.password}</b> {tr('(copied)')}</>);
       }
     },
   });
@@ -172,76 +173,76 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
       open
       onClose={onClose}
       width={560}
-      title={employee ? employee.name : 'Add employee'}
-      description={employee ? `${employee.employee_code} · ${employee.position ?? employee.role}` : 'They can sign in to the mobile app straight away.'}
+      title={employee ? employee.name : tr('Add employee')}
+      description={employee ? `${employee.employee_code} · ${employee.position ?? employee.role}` : tr('They can sign in to the mobile app straight away.')}
       footer={
         <>
-          {employee && (isManager || can('staff.create')) && <Button className="mr-auto" icon={<KeyRound className="size-4" />} loading={reset.isPending} onClick={() => confirm(`Reset ${employee.name}'s password? They will be signed out everywhere.`) && reset.mutate(undefined)}>Reset password</Button>}
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{employee ? 'Save changes' : 'Create account'}</Button>
+          {employee && (isManager || can('staff.create')) && <Button className="mr-auto" icon={<KeyRound className="size-4" />} loading={reset.isPending} onClick={() => confirm(`Reset ${employee.name}'s password? They will be signed out everywhere.`) && reset.mutate(undefined)}>{tr('Reset password')}</Button>}
+          <Button onClick={onClose}>{tr('Cancel')}</Button>
+          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{employee ? tr('Save changes') : tr('Create account')}</Button>
         </>
       }
     >
       <div className="space-y-6">
         {save.error && !Object.keys((save.error as { errors?: object }).errors ?? {}).length ? <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{errorText(save.error)}</div> : null}
         <section className="grid gap-4 sm:grid-cols-2">
-          <Field label="Full name" error={err('name')}><Input value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!!employee && !isManager} /></Field>
-          <Field label="Employee ID" error={err('employee_code')} hint="Used to sign in."><Input value={form.employee_code} onChange={(e) => set('employee_code', e.target.value)} disabled={!!employee && !isManager} placeholder="KH-0300" /></Field>
-          <Field label="Email" error={err('email')}><Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} disabled={!!employee && !isManager} /></Field>
-          <Field label="Phone"><Input value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+855 12 345 678" /></Field>
-          <Field label="Department" error={err('department_id')}>
+          <Field label={tr('Full name')} error={err('name')}><Input value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!!employee && !isManager} /></Field>
+          <Field label={tr('Employee ID')} error={err('employee_code')} hint={tr('Used to sign in.')}><Input value={form.employee_code} onChange={(e) => set('employee_code', e.target.value)} disabled={!!employee && !isManager} placeholder="KH-0300" /></Field>
+          <Field label={tr('Email')} error={err('email')}><Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} disabled={!!employee && !isManager} /></Field>
+          <Field label={tr('Phone')}><Input value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+855 12 345 678" /></Field>
+          <Field label={tr('Department')} error={err('department_id')}>
             <Select value={form.department_id} onChange={(e) => set('department_id', e.target.value)} disabled={!!employee && !isManager}>
               <option value="">—</option>
               {managedDepartments?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </Select>
           </Field>
-          <Field label="Position"><Input value={form.position} onChange={(e) => set('position', e.target.value)} placeholder="Sales Executive" /></Field>
-          <Field label="Role" hint={form.role === 'supervisor' ? 'Heads approve requests for the departments they lead.' : undefined}>
+          <Field label={tr('Position')}><Input value={form.position} onChange={(e) => set('position', e.target.value)} placeholder={tr('Sales Executive')} /></Field>
+          <Field label={tr('Role')} hint={form.role === 'supervisor' ? tr('Heads approve requests for the departments they lead.') : undefined}>
             <Select value={form.role} onChange={(e) => set('role', e.target.value as Role)} disabled={!isManager}>
-              <option value="staff">Staff</option>
-              <option value="supervisor">Supervisor</option>
-              <option value="admin">Admin</option>
+              <option value="staff">{tr('Staff')}</option>
+              <option value="supervisor">{tr('Supervisor')}</option>
+              <option value="admin">{tr('Admin')}</option>
             </Select>
           </Field>
-          <Field label="Working hours (shift)" hint="Empty = the department or company default.">
+          <Field label={tr('Working hours (shift)')} hint={tr('Empty = the department or company default.')}>
             <Select value={form.shift_id} onChange={(e) => set('shift_id', e.target.value)}>
-              <option value="">Default</option>
+              <option value="">{tr('Default')}</option>
               {shifts.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           </Field>
-          <Field label="Hire date" hint="Leave can renew on this anniversary."><Input type="date" value={form.hire_date} onChange={(e) => set('hire_date', e.target.value)} disabled={!!employee && !isManager} /></Field>
-          <Field label="App language">
+          <Field label={tr('Hire date')} hint={tr('Leave can renew on this anniversary.')}><Input type="date" value={form.hire_date} onChange={(e) => set('hire_date', e.target.value)} disabled={!!employee && !isManager} /></Field>
+          <Field label={tr('App language')}>
             <Select value={form.language} onChange={(e) => set('language', e.target.value)} disabled={!!employee && !isManager}>
-              <option value="en">English</option>
-              <option value="km">ខ្មែរ (Khmer)</option>
+              <option value="en">{tr('English')}</option>
+              <option value="km">{tr('ខ្មែរ (Khmer)')}</option>
             </Select>
           </Field>
-          {!employee && <Field label="Password" hint="Leave empty to generate a temporary one." error={err('password')} className="sm:col-span-2"><Input type="text" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="Auto-generate" /></Field>}
+          {!employee && <Field label={tr('Password')} hint={tr('Leave empty to generate a temporary one.')} error={err('password')} className="sm:col-span-2"><Input type="text" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder={tr('Auto-generate')} /></Field>}
         </section>
 
         <section className="space-y-4 rounded-2xl border border-line p-4">
-          <div className="text-[15px] font-semibold text-ink">Check-in rules</div>
-          <Toggle checked={form.custom_modes} onChange={(v) => set('custom_modes', v)} label="Custom work modes" description="Otherwise the company setting applies." />
+          <div className="text-[15px] font-semibold text-ink">{tr('Check-in rules')}</div>
+          <Toggle checked={form.custom_modes} onChange={(v) => set('custom_modes', v)} label={tr('Custom work modes')} description={tr('Otherwise the company setting applies.')} />
           {form.custom_modes && (
             <div className="space-y-2 pl-1">
               {MODES.map((m) => <Checkbox key={m.value} label={m.label} checked={form.allowed_modes.includes(m.value)} onChange={(v) => set('allowed_modes', v ? [...form.allowed_modes, m.value] : form.allowed_modes.filter((x) => x !== m.value))} />)}
             </div>
           )}
-          <Toggle checked={form.location_exempt} onChange={(v) => set('location_exempt', v)} label="Can check in from anywhere" description="Skip the geofence and IP check (GPS is still recorded)." />
+          <Toggle checked={form.location_exempt} onChange={(v) => set('location_exempt', v)} label={tr('Can check in from anywhere')} description={tr('Skip the geofence and IP check (GPS is still recorded).')} />
           <div className="flex items-center justify-between gap-4">
             <div>
-              <div className="text-sm font-semibold text-ink">Selfie on check-in</div>
-              <div className="mt-0.5 text-[13px] text-muted">Overrides the company setting.</div>
+              <div className="text-sm font-semibold text-ink">{tr('Selfie on check-in')}</div>
+              <div className="mt-0.5 text-[13px] text-muted">{tr('Overrides the company setting.')}</div>
             </div>
             <Select value={form.require_selfie === null ? '' : form.require_selfie ? '1' : '0'} onChange={(e) => set('require_selfie', e.target.value === '' ? null : e.target.value === '1')} className="w-40">
-              <option value="">Company default</option>
-              <option value="1">Required</option>
-              <option value="0">Not required</option>
+              <option value="">{tr('Company default')}</option>
+              <option value="1">{tr('Required')}</option>
+              <option value="0">{tr('Not required')}</option>
             </Select>
           </div>
           {sites.data && sites.data.length > 0 && (
             <div>
-              <div className="mb-2 text-sm font-semibold text-ink">Work sites</div>
+              <div className="mb-2 text-sm font-semibold text-ink">{tr('Work sites')}</div>
               <div className="flex flex-wrap gap-2">
                 {sites.data.map((s) => {
                   const on = form.location_ids.includes(s.id);
@@ -259,7 +260,7 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
 
         {employee && isManager && (
           <section className="rounded-2xl border border-line p-4">
-            <Toggle checked={form.status === 'active'} onChange={(v) => set('status', v ? 'active' : 'inactive')} label="Account active" description="Inactive accounts can't sign in and don't count towards your plan. History is kept." />
+            <Toggle checked={form.status === 'active'} onChange={(v) => set('status', v ? 'active' : 'inactive')} label={tr('Account active')} description={tr("Inactive accounts can't sign in and don't count towards your plan. History is kept.")} />
           </section>
         )}
       </div>
@@ -272,22 +273,22 @@ function InviteModal({ employee, password, onClose }: { employee: Employee | nul
   const me = useTenantUser();
   const invite = useQuery({ queryKey: ['invite', employee?.id], enabled: !!employee, queryFn: () => api<{ payload: string; company: string; employee_code: string }>(`/employees/${employee!.id}/invite`) });
   if (!employee) return null;
-  const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast('success', 'Copied.'));
+  const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast('success', tr('Copied.')));
   const message = `Hi ${employee.name.split(' ')[0]}, install KHCOLO Atten and sign in with\nCompany: ${me.tenant.code}\nEmployee ID: ${employee.employee_code}${password ? `\nTemporary password: ${password}` : ''}`;
   return (
-    <Modal open onClose={onClose} title={password !== null ? 'Account created 🎉' : 'Connect the mobile app'} description={`${employee.name} · ${employee.employee_code}`} width={460}
-      footer={<><Button icon={<Copy className="size-4" />} onClick={() => copy(message)}>Copy sign-in message</Button><Button variant="primary" onClick={onClose}>Done</Button></>}>
+    <Modal open onClose={onClose} title={password !== null ? tr('Account created 🎉') : tr('Connect the mobile app')} description={`${employee.name} · ${employee.employee_code}`} width={460}
+      footer={<><Button icon={<Copy className="size-4" />} onClick={() => copy(message)}>{tr('Copy sign-in message')}</Button><Button variant="primary" onClick={onClose}>{tr('Done')}</Button></>}>
       <div className="flex flex-col items-center">
         <div className="rounded-2xl border border-line bg-white p-4 shadow-card">
           {invite.data ? <QRCodeSVG value={invite.data.payload} size={196} level="M" /> : <div className="size-[196px] animate-pulse rounded-lg bg-subtle" />}
         </div>
-        <p className="mt-4 max-w-xs text-center text-sm text-muted">In the app, tap <b className="text-ink">Scan invite</b> on the sign-in screen. Company and ID fill in automatically.</p>
+        <p className="mt-4 max-w-xs text-center text-sm text-muted">{tr('In the app, tap')} <b className="text-ink">{tr('Scan invite')}</b> {tr('on the sign-in screen. Company and ID fill in automatically.')}</p>
         <div className="mt-5 w-full space-y-2 rounded-2xl border border-line bg-subtle p-4 text-sm">
-          <Row label="Company code" value={me.tenant.code} />
-          <Row label="Employee ID" value={employee.employee_code} />
-          {password && <Row label="Temporary password" value={password} mono onCopy={() => copy(password)} />}
+          <Row label={tr('Company code')} value={me.tenant.code} />
+          <Row label={tr('Employee ID')} value={employee.employee_code} />
+          {password && <Row label={tr('Temporary password')} value={password} mono onCopy={() => copy(password)} />}
         </div>
-        {password && <p className="mt-3 text-center text-xs text-muted">This password is shown once. They'll be asked to change it on first sign-in.</p>}
+        {password && <p className="mt-3 text-center text-xs text-muted">{tr("This password is shown once. They'll be asked to change it on first sign-in.")}</p>}
       </div>
     </Modal>
   );
@@ -299,7 +300,7 @@ function Row({ label, value, mono, onCopy }: { label: string; value: string; mon
       <span className="text-muted">{label}</span>
       <span className={cx('flex items-center gap-2 font-semibold text-ink', mono && 'font-mono')}>
         {value}
-        {onCopy && <button onClick={onCopy} className="text-muted hover:text-ink" aria-label="Copy"><Copy className="size-3.5" /></button>}
+        {onCopy && <button onClick={onCopy} className="text-muted hover:text-ink" aria-label={tr('Copy')}><Copy className="size-3.5" /></button>}
       </span>
     </div>
   );

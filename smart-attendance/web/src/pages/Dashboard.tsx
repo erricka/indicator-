@@ -9,10 +9,11 @@ import { addDays, fmt, iso } from '@/lib/format';
 import { usePendingCounts } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
 import type { Dashboard, GridRow, LeaveRequest, Paged } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return h < 12 ? tr('Good morning') : h < 17 ? tr('Good afternoon') : tr('Good evening');
 }
 
 export function DashboardPage() {
@@ -45,29 +46,29 @@ export function DashboardPage() {
         subtitle={`${fmt.dayLong(today)} · ${me.tenant.name}`}
         actions={
           <>
-            {can('staff.create') && <Button icon={<UserPlus className="size-4" />} onClick={() => navigate('/company/employees?new=1')}>Add employee</Button>}
-            <Button variant="primary" onClick={() => navigate('/activities/attendance')} iconRight={<ArrowRight className="size-4" />}>Open attendance</Button>
+            {can('staff.create') && <Button icon={<UserPlus className="size-4" />} onClick={() => navigate('/company/employees?new=1')}>{tr('Add employee')}</Button>}
+            <Button variant="primary" onClick={() => navigate('/activities/attendance')} iconRight={<ArrowRight className="size-4" />}>{tr('Open attendance')}</Button>
           </>
         }
       />
       <div className="grid grid-cols-2 gap-3 px-4 sm:px-6 md:grid-cols-3 xl:grid-cols-6 xl:gap-4">
-        <StatCard icon={<Users className="size-[18px]" />} label="Employees" value={t ? t.active_employees : '—'} caption="Active accounts" />
-        <StatCard icon={<CircleCheck className="size-[18px]" />} label="Present" value={t ? t.attended : '—'} caption={t && t.active_employees ? `${Math.round((t.attended / Math.max(1, t.active_employees - t.holiday - t.day_off)) * 100)}% of scheduled` : undefined} tone="#10b981" />
-        <StatCard icon={<TimerOff className="size-[18px]" />} label="Late" value={t ? t.late : '—'} caption="Checked in after grace" tone="#f59e0b" />
-        <StatCard icon={<Plane className="size-[18px]" />} label="On leave" value={t ? t.on_leave : '—'} caption="Approved leave" tone="#8b5cf6" />
-        <StatCard icon={<UserX className="size-[18px]" />} label="Absent" value={t ? t.absent : '—'} caption="Without informing" tone="#ef4444" />
-        <StatCard icon={<Hourglass className="size-[18px]" />} label="Not yet in" value={t ? t.not_yet : '—'} caption="Shift not started / late" />
+        <StatCard icon={<Users className="size-[18px]" />} label={tr('Employees')} value={t ? t.active_employees : '—'} caption={tr('Active accounts')} />
+        <StatCard icon={<CircleCheck className="size-[18px]" />} label={tr('Present')} value={t ? t.attended : '—'} caption={t && t.active_employees ? `${Math.round((t.attended / Math.max(1, t.active_employees - t.holiday - t.day_off)) * 100)}% of scheduled` : undefined} tone="#10b981" />
+        <StatCard icon={<TimerOff className="size-[18px]" />} label={tr('Late')} value={t ? t.late : '—'} caption={tr('Checked in after grace')} tone="#f59e0b" />
+        <StatCard icon={<Plane className="size-[18px]" />} label={tr('On leave')} value={t ? t.on_leave : '—'} caption={tr('Approved leave')} tone="#8b5cf6" />
+        <StatCard icon={<UserX className="size-[18px]" />} label={tr('Absent')} value={t ? t.absent : '—'} caption={tr('Without informing')} tone="#ef4444" />
+        <StatCard icon={<Hourglass className="size-[18px]" />} label={tr('Not yet in')} value={t ? t.not_yet : '—'} caption={tr('Shift not started / late')} />
       </div>
 
       <div className="mt-6 grid gap-4 px-4 sm:px-6 xl:grid-cols-[1.6fr_1fr]">
         <Card className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-[17px] font-semibold text-ink">Attendance overview</h2>
-              <p className="text-[13px] text-muted">Last {days.length} working days · weekends and holidays skipped</p>
+              <h2 className="text-[17px] font-semibold text-ink">{tr('Attendance overview')}</h2>
+              <p className="text-[13px] text-muted">{tr('Last {n} working days · weekends and holidays skipped', { n: days.length })}</p>
             </div>
             <div className="flex flex-wrap gap-3 text-[13px] text-muted">
-              {[['bg-emerald-500', 'On time'], ['bg-amber-400', 'Late / early'], ['bg-violet-500', 'Leave'], ['bg-red-400', 'Absent']].map(([c, l]) => (
+              {[['bg-emerald-500', tr('On time')], ['bg-amber-400', tr('Late / early')], ['bg-violet-500', tr('Leave')], ['bg-red-400', tr('Absent')]].map(([c, l]) => (
                 <span key={l} className="flex items-center gap-1.5"><span className={cx('size-2.5 rounded-sm', c)} />{l}</span>
               ))}
             </div>
@@ -75,13 +76,13 @@ export function DashboardPage() {
           {trend.isLoading ? (
             <Skeleton className="mt-6 h-56" />
           ) : (
-            <div className="mt-6 flex h-56 items-end gap-2 sm:gap-3" role="img" aria-label="Daily attendance for recent working days">
+            <div className="mt-6 flex h-56 items-end gap-2 sm:gap-3" role="img" aria-label={tr('Daily attendance for recent working days')}>
               {days.map((d) => (
                 <div key={d.date} className="group relative flex h-full flex-1 flex-col items-center justify-end gap-2">
                   <div className="pointer-events-none absolute bottom-full z-10 mb-1 hidden w-40 rounded-xl border border-line bg-surface p-2.5 text-xs shadow-pop group-hover:block">
                     <div className="mb-1 font-semibold text-ink">{fmt.dayShort(d.date)}</div>
-                    <div className="text-muted">On time <b className="text-ink">{d.present}</b> · Late <b className="text-ink">{d.late}</b></div>
-                    <div className="text-muted">Leave <b className="text-ink">{d.leave}</b> · Absent <b className="text-ink">{d.absent}</b></div>
+                    <div className="text-muted">{tr('On time')} <b className="text-ink">{d.present}</b> {tr('· Late')} <b className="text-ink">{d.late}</b></div>
+                    <div className="text-muted">{tr('Leave')} <b className="text-ink">{d.leave}</b> {tr('· Absent')} <b className="text-ink">{d.absent}</b></div>
                   </div>
                   <div className="flex w-full max-w-[38px] flex-col-reverse overflow-hidden rounded-lg" style={{ height: `${((d.present + d.late + d.leave + d.absent) / max) * 100}%` }}>
                     <div className="bg-emerald-500" style={{ flex: d.present }} />
@@ -98,14 +99,14 @@ export function DashboardPage() {
 
         <Card className="p-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-[17px] font-semibold text-ink">Waiting for you</h2>
-            <Chip tone="amber">{(pending.data?.leave ?? 0) + (pending.data?.corrections ?? 0) + (pending.data?.overtime ?? 0)} pending</Chip>
+            <h2 className="text-[17px] font-semibold text-ink">{tr('Waiting for you')}</h2>
+            <Chip tone="amber">{tr('{n} pending', { n: (pending.data?.leave ?? 0) + (pending.data?.corrections ?? 0) + (pending.data?.overtime ?? 0) })}</Chip>
           </div>
           <div className="mt-4 grid grid-cols-3 gap-2">
             {[
-              ['Leave', pending.data?.leave, '/activities/leave', <Plane key="l" className="size-4" />],
-              ['Missed punch', pending.data?.corrections, '/activities/missed', <FileClock key="m" className="size-4" />],
-              ['Overtime', pending.data?.overtime, '/activities/overtime', <Clock3 key="o" className="size-4" />],
+              [tr('Leave'), pending.data?.leave, '/activities/leave', <Plane key="l" className="size-4" />],
+              [tr('Missed punch'), pending.data?.corrections, '/activities/missed', <FileClock key="m" className="size-4" />],
+              [tr('Overtime'), pending.data?.overtime, '/activities/overtime', <Clock3 key="o" className="size-4" />],
             ].map(([label, n, to, icon]) => (
               <Link key={to as string} to={to as string} className="rounded-xl border border-line p-3 transition hover:border-brand-200 hover:bg-brand-50/50 dark:hover:bg-brand-500/5">
                 <div className="text-muted">{icon}</div>
@@ -120,12 +121,12 @@ export function DashboardPage() {
                 <Avatar name={r.user?.name ?? '?'} size={34} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-ink">{r.user?.name}</div>
-                  <div className="truncate text-xs text-muted">{r.type.name} · {fmt.range(r.start_date, r.end_date)} · {fmt.days(r.days)}</div>
+                  <div className="truncate text-xs text-muted">{tr(r.type.name)} · {fmt.range(r.start_date, r.end_date)} · {fmt.days(r.days)}</div>
                 </div>
                 <ArrowRight className="size-4 text-muted" />
               </Link>
             ))}
-            {leave.data && leave.data.data.length === 0 && <div className="py-6 text-center text-sm text-muted">No leave waiting for approval.</div>}
+            {leave.data && leave.data.data.length === 0 && <div className="py-6 text-center text-sm text-muted">{tr('No leave waiting for approval.')}</div>}
           </div>
         </Card>
       </div>
@@ -133,11 +134,11 @@ export function DashboardPage() {
       <div className="mt-4 grid gap-4 px-4 sm:px-6 xl:grid-cols-[1.6fr_1fr]">
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
-            <h2 className="text-[17px] font-semibold text-ink">Checked in today</h2>
-            <span className="text-[13px] text-muted">{dash.data?.attendance.length ?? 0} people</span>
+            <h2 className="text-[17px] font-semibold text-ink">{tr('Checked in today')}</h2>
+            <span className="text-[13px] text-muted">{tr('{n} people', { n: dash.data?.attendance.length ?? 0 })}</span>
           </div>
           <div className="max-h-[420px] overflow-y-auto scrollbar-thin">
-            {dash.data?.attendance.length === 0 && <Empty icon={<CalendarClock className="size-5" />} title="Nobody has checked in yet" body="Check-ins appear here live as staff clock in from the app." />}
+            {dash.data?.attendance.length === 0 && <Empty icon={<CalendarClock className="size-5" />} title={tr('Nobody has checked in yet')} body={tr('Check-ins appear here live as staff clock in from the app.')} />}
             <table className="w-full text-left text-sm">
               <tbody>
                 {dash.data?.attendance.map((p) => {
@@ -155,8 +156,8 @@ export function DashboardPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-3 text-muted">In <b className="font-semibold text-ink tabular-nums">{first?.time ?? '—'}</b></td>
-                      <td className="hidden px-3 py-3 text-muted sm:table-cell">Out <b className="font-semibold text-ink tabular-nums">{last?.time ?? '—'}</b></td>
+                      <td className="px-3 py-3 text-muted">{tr('In')} <b className="font-semibold text-ink tabular-nums">{first?.time ?? '—'}</b></td>
+                      <td className="hidden px-3 py-3 text-muted sm:table-cell">{tr('Out')} <b className="font-semibold text-ink tabular-nums">{last?.time ?? '—'}</b></td>
                       <td className="hidden px-3 py-3 text-muted md:table-cell">{first?.site ?? '—'}</td>
                       <td className="px-5 py-3 text-right"><Chip tone={meta.tone}>{meta.label}</Chip></td>
                     </tr>
@@ -168,8 +169,8 @@ export function DashboardPage() {
         </Card>
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
-            <h2 className="text-[17px] font-semibold text-ink">Away today</h2>
-            <span className="text-[13px] text-muted">{dash.data?.away.length ?? 0} people</span>
+            <h2 className="text-[17px] font-semibold text-ink">{tr('Away today')}</h2>
+            <span className="text-[13px] text-muted">{tr('{n} people', { n: dash.data?.away.length ?? 0 })}</span>
           </div>
           <div className="max-h-[420px] divide-y divide-line overflow-y-auto scrollbar-thin">
             {dash.data?.away.map((p) => {
@@ -185,7 +186,7 @@ export function DashboardPage() {
                 </div>
               );
             })}
-            {dash.data?.away.length === 0 && <div className="px-5 py-10 text-center text-sm text-muted">Everyone scheduled is in. 🎉</div>}
+            {dash.data?.away.length === 0 && <div className="px-5 py-10 text-center text-sm text-muted">{tr('Everyone scheduled is in. 🎉')}</div>}
           </div>
         </Card>
       </div>

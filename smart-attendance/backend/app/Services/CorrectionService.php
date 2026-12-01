@@ -56,7 +56,7 @@ class CorrectionService
 
         $type = isset($data['correction_type_id']) ? CorrectionType::query()->where('active', true)->findOrFail($data['correction_type_id']) : null;
         if ($type?->requires_attachment && $attachment === null) {
-            throw new ApiException('ATTACHMENT_REQUIRED', "{$type->name} needs a photo or document.");
+            throw new ApiException('ATTACHMENT_REQUIRED', ':type needs a photo or document.', 422, ['type' => __($type->name)]);
         }
 
         $exists = AttendancePunch::query()->where('user_id', $user->id)->whereDate('work_date', $date->toDateString())
@@ -82,14 +82,14 @@ class CorrectionService
             'status' => RequestStatus::Pending,
             'approver_id' => $this->approvals->approverFor($user)?->id,
         ]);
-        $this->approvals->submitted($correction, $user, 'correction', $this->describe($correction));
+        $this->approvals->submitted($correction, $user, 'correction', fn () => $this->describe($correction));
 
         return $correction;
     }
 
     public function decide(AttendanceCorrection $correction, User $actor, bool $approve, ?string $note): AttendanceCorrection
     {
-        return $this->approvals->decide($correction, $actor, $approve, $note, 'correction', $this->describe($correction), function (AttendanceCorrection $c) use ($actor) {
+        return $this->approvals->decide($correction, $actor, $approve, $note, 'correction', fn () => $this->describe($correction), function (AttendanceCorrection $c) use ($actor) {
             $date = $c->work_date->toDateString();
             $at = CarbonImmutable::parse($date.' '.$c->requested_time, $this->settings->timezone());
             $timetable = $c->timetable_id ? Timetable::query()->find($c->timetable_id) : null;
@@ -119,8 +119,9 @@ class CorrectionService
 
     public function describe(AttendanceCorrection $c): string
     {
-        $what = $c->punch_type === PunchType::In ? 'clock-in' : 'clock-out';
-
-        return "missed {$what} on ".$c->work_date->format('D j M').' at '.substr((string) $c->requested_time, 0, 5);
+        return __($c->punch_type === PunchType::In ? 'missed clock-in on :date at :time' : 'missed clock-out on :date at :time', [
+            'date' => $c->work_date->locale(app()->getLocale())->translatedFormat('D j M'),
+            'time' => substr((string) $c->requested_time, 0, 5),
+        ]);
     }
 }

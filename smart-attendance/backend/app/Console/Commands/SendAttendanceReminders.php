@@ -43,7 +43,7 @@ class SendAttendanceReminders extends Command
                 foreach ($day['shift']->timetables as $t) {
                     $start = CarbonImmutable::parse("{$date} {$t->start_time}", $now->getTimezone());
                     $end = CarbonImmutable::parse("{$date} {$t->end_time}", $now->getTimezone());
-                    $checks = [[PunchType::In, $start, "Time to clock in for {$t->name}"], [PunchType::Out, $end, "Don't forget to clock out ({$t->name})"]];
+                    $checks = [[PunchType::In, $start, 'Time to clock in for :session'], [PunchType::Out, $end, "Don't forget to clock out (:session)"]];
                     foreach ($checks as [$type, $at, $title]) {
                         if ($type === PunchType::Out && ! $t->require_checkout) {
                             continue;
@@ -58,7 +58,7 @@ class SendAttendanceReminders extends Command
                         if ($done || ! Cache::add($key, true, now()->addHours(12))) {
                             continue;
                         }
-                        $user->notify(new AppNotification('reminder', $title, 'Open the app and tap the button.', ['screen' => 'home'], push: true));
+                        $user->notify(new AppNotification('reminder', $title, 'Open the app and tap the button.', ['screen' => 'home'], push: true, replace: ['session' => fn () => __($t->name)]));
                     }
                 }
             });

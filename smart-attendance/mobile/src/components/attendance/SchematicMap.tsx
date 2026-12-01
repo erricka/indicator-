@@ -10,6 +10,7 @@ import { areaOutline, regionFor } from '@/lib/geo/geofence';
 import { colors } from '@/theme';
 
 import type { AttendanceMapProps } from './map-types';
+import { tr } from '@/lib/i18n';
 
 const M_PER_DEG = 111_320;
 
@@ -91,7 +92,7 @@ export function SchematicMap({
     <View
       style={[styles.root, style]}
       onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-      accessibilityLabel="Map of your position and the allowed work area">
+      accessibilityLabel={tr('Map of your position and the allowed work area')}>
       <MapPattern seed={11} street />
       {content}
       {notice ? (

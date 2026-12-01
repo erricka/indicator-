@@ -34,7 +34,7 @@ class LocationVerifier
         $rules = $user->attendance_rules ?? [];
         $allowedModes = $rules['allowed_modes'] ?? $this->settings->get('allowed_modes');
         if (! in_array($mode->value, (array) $allowedModes, true)) {
-            throw new ApiException('MODE_NOT_ALLOWED', "You are not set up for {$mode->value} check-in. Contact HR.", 403);
+            throw new ApiException('MODE_NOT_ALLOWED', 'You are not set up for :mode check-in. Contact HR.', 403, ['mode' => __($mode->value)]);
         }
 
         if (! empty($rules['location_exempt'])) {
@@ -102,7 +102,7 @@ class LocationVerifier
         }
         if (! $best['inside']) {
             $away = (int) round($best['distance_to_edge']);
-            throw new ApiException('OUTSIDE_AREA', "You are {$away} m outside {$best['site']->name}. Move closer to clock in.");
+            throw new ApiException('OUTSIDE_AREA', 'You are :distance m outside :site. Move closer to clock in.', 422, ['distance' => $away, 'site' => $best['site']->name]);
         }
 
         return ['location' => $best['site'], 'distance' => (int) round($best['distance_to_center']), 'verified_by' => 'gps'];

@@ -2,6 +2,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { addDays, fmt, iso, parse } from '@/lib/format';
 import { cx } from './ui';
+import { tr, formatDate } from '@/lib/i18n';
 
 /** Date button like the design (“08, August 2025”) with a small month calendar. */
 export function DatePicker({ value, onChange, label }: { value: string; onChange: (v: string) => void; label?: string }) {
@@ -22,11 +23,11 @@ export function DatePicker({ value, onChange, label }: { value: string; onChange
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="animate-pop absolute right-0 z-40 mt-2 w-[296px] rounded-2xl border border-line bg-surface p-3 shadow-pop">
             <div className="mb-2 flex items-center justify-between">
-              <button className="rounded-lg p-1.5 hover:bg-subtle" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} aria-label="Previous month">
+              <button className="rounded-lg p-1.5 hover:bg-subtle" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} aria-label={tr('Previous month')}>
                 <ChevronLeft className="size-4" />
               </button>
-              <div className="text-sm font-semibold text-ink">{cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div>
-              <button className="rounded-lg p-1.5 hover:bg-subtle" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} aria-label="Next month">
+              <div className="text-sm font-semibold text-ink">{formatDate(cursor, { month: 'long', year: 'numeric' })}</div>
+              <button className="rounded-lg p-1.5 hover:bg-subtle" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} aria-label={tr('Next month')}>
                 <ChevronRight className="size-4" />
               </button>
             </div>
@@ -50,7 +51,7 @@ export function DatePicker({ value, onChange, label }: { value: string; onChange
                 );
               })}
             </div>
-            <button onClick={() => (onChange(today), setOpen(false))} className="mt-2 h-8 w-full rounded-lg text-sm font-semibold text-brand-500 hover:bg-brand-50 dark:hover:bg-brand-500/10">Today</button>
+            <button onClick={() => (onChange(today), setOpen(false))} className="mt-2 h-8 w-full rounded-lg text-sm font-semibold text-brand-500 hover:bg-brand-50 dark:hover:bg-brand-500/10">{tr('Today')}</button>
           </div>
         </>
       )}

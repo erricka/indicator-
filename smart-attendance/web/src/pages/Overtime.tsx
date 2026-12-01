@@ -2,11 +2,12 @@ import { RequestsBoard } from '@/components/Requests';
 import { PageHeader } from '@/components/ui';
 import { fmt } from '@/lib/format';
 import type { Overtime } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
 export function OvertimePage() {
   return (
     <div className="pb-10">
-      <PageHeader title="Overtime" subtitle="Approved overtime is added to the monthly report and the timesheet export." />
+      <PageHeader title={tr('Overtime')} subtitle={tr('Approved overtime is added to the monthly report and the timesheet export.')} />
       <RequestsBoard<Overtime>
         endpoint="/overtime"
         queryKey="overtime"
@@ -17,9 +18,9 @@ export function OvertimePage() {
           </span>
         )}
         detail={(r) => [
-          ['Day', fmt.dayLong(r.work_date)],
-          ['Time', `${r.start_time} – ${r.end_time}`],
-          ['Duration', fmt.hours(r.minutes)],
+          [tr('Day'), fmt.dayLong(r.work_date)],
+          [tr('Time'), `${r.start_time} – ${r.end_time}`],
+          [tr('Duration'), fmt.hours(r.minutes)],
         ]}
       />
     </div>

@@ -48,7 +48,7 @@ class WorkCalendar
         }
         $forcedWork = $override?->kind === 'work_day';
         if ($holiday !== null && ! $forcedWork) {
-            return ['date' => $key, 'working' => false, 'reason' => 'holiday', 'holiday' => $holiday->name, 'shift' => null];
+            return ['date' => $key, 'working' => false, 'reason' => 'holiday', 'holiday' => app()->getLocale() === 'km' && $holiday->local_name ? $holiday->local_name : $holiday->name, 'shift' => null];
         }
         if ($weekend && ! $forcedWork) {
             return ['date' => $key, 'working' => false, 'reason' => 'weekend', 'holiday' => null, 'shift' => null];

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, auth, signIn, signOut } from './api';
 import type { Me, Permission } from './types';
+import { tr } from '@/lib/i18n';
 
 type AuthState = {
   me: Me | undefined;
@@ -55,6 +56,6 @@ export function useAuth() {
 /** The signed-in company user (only inside the tenant area). */
 export function useTenantUser() {
   const { me } = useAuth();
-  if (me?.type !== 'tenant') throw new Error('Not a company user');
+  if (me?.type !== 'tenant') throw new Error(tr('Not a company user'));
   return me;
 }

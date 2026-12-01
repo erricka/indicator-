@@ -9,6 +9,7 @@ use App\Exceptions\ApiException;
 use App\Models\User;
 use App\Notifications\AppNotification;
 use App\Notifications\TelegramReporter;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -44,16 +45,17 @@ class ApprovalWorkflow
     /**
      * @param  array<string, mixed>  $data
      */
-    public function submitted(Model $request, User $requester, string $kind, string $summary, array $data = []): void
+    public function submitted(Model $request, User $requester, string $kind, Closure|string $summary, array $data = []): void
     {
         $approver = $request->approver_id ? User::query()->find($request->approver_id) : null;
         $approver?->notify(new AppNotification(
             "{$kind}.submitted",
-            "{$requester->name} · {$summary}",
+            ':name · :summary',
             'Waiting for your approval',
             ['screen' => 'approvals', 'request_type' => $kind, 'request_id' => $request->getKey()] + $data,
+            replace: ['name' => $requester->name, 'summary' => $summary],
         ));
-        $this->telegram->message('request', "📝 {$requester->name} requested {$summary}");
+        $this->telegram->message('request', "📝 {$requester->name} requested ".value($summary));
     }
 
     /**
@@ -61,7 +63,7 @@ class ApprovalWorkflow
      *
      * @param  callable(Model): void|null  $onApprove
      */
-    public function decide(Model $request, User $actor, bool $approve, ?string $note, string $kind, string $summary, ?callable $onApprove = null): Model
+    public function decide(Model $request, User $actor, bool $approve, ?string $note, string $kind, Closure|string $summary, ?callable $onApprove = null): Model
     {
         $requester = User::query()->findOrFail($request->user_id);
         if (! $this->canDecide($actor, $requester)) {
@@ -87,11 +89,12 @@ class ApprovalWorkflow
         $verb = $approve ? 'approved' : 'rejected';
         $requester->notify(new AppNotification(
             "{$kind}.{$verb}",
-            ucfirst($summary).' '.$verb,
-            $note ? "{$actor->name}: {$note}" : "By {$actor->name}",
+            $approve ? ':summary approved' : ':summary rejected',
+            $note ? ':name: :note' : 'By :name',
             ['screen' => 'requests', 'request_type' => $kind, 'request_id' => $request->getKey(), 'status' => $verb],
+            replace: ['summary' => fn () => ucfirst(value($summary)), 'name' => $actor->name, 'note' => (string) $note],
         ));
-        $this->telegram->message('request', ($approve ? '✅ ' : '❌ ')."{$actor->name} {$verb} {$requester->name}'s {$summary}");
+        $this->telegram->message('request', ($approve ? '✅ ' : '❌ ')."{$actor->name} {$verb} {$requester->name}'s ".value($summary));
 
         return $request->refresh();
     }

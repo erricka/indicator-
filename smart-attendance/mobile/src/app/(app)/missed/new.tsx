@@ -10,6 +10,7 @@ import { api } from '@/lib/api/client';
 import { errorMessage, useCorrectionTypes, useTimetables } from '@/lib/api/queries';
 import { fmt, isoDate } from '@/lib/format';
 import { colors } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 export default function NewMissedScreen() {
   const qc = useQueryClient();
@@ -50,41 +51,41 @@ export default function NewMissedScreen() {
   };
 
   return (
-    <Screen title="Missed Punch" back footer={<Button title="Send to approver" onPress={submit} loading={busy} disabled={!reason.trim() || (type?.requires_attachment && !photo)} />}>
+    <Screen title={tr('Missed Punch')} back footer={<Button title={tr('Send to approver')} onPress={submit} loading={busy} disabled={!reason.trim() || (type?.requires_attachment && !photo)} />}>
       <View style={{ gap: 18, marginTop: 4 }}>
-        <Field label="Day"><SelectBox icon="calendar-outline" value={fmt.dayLabel(date)} placeholder="Day" onPress={() => setPicker('date')} /></Field>
-        <Field label="Session">
+        <Field label={tr('Day')}><SelectBox icon="calendar-outline" value={fmt.dayLabel(date)} placeholder={tr('Day')} onPress={() => setPicker('date')} /></Field>
+        <Field label={tr('Session')}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {sessions.data?.map((s) => {
               const on = s.id === session?.id;
               return (
                 <Pressable key={s.id} onPress={() => (setSessionId(s.id), setTime((punchType === 'in' ? s.start_time : s.end_time).slice(0, 5)))} style={{ flex: 1, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primarySoft : colors.card }}>
-                  <AppText weight="semibold" color={on ? colors.primary : colors.text}>{s.name}</AppText>
+                  <AppText weight="semibold" color={on ? colors.primary : colors.text}>{tr(s.name)}</AppText>
                   <AppText variant="caption" muted>{s.start_time.slice(0, 5)} – {s.end_time.slice(0, 5)}</AppText>
                 </Pressable>
               );
             })}
           </View>
         </Field>
-        <Field label="I forgot to">
-          <Segmented value={punchType} onChange={(v) => (setPunchType(v), session && setTime((v === 'in' ? session.start_time : session.end_time).slice(0, 5)))} items={[{ value: 'in', label: 'Clock in' }, { value: 'out', label: 'Clock out' }]} />
+        <Field label={tr('I forgot to')}>
+          <Segmented value={punchType} onChange={(v) => (setPunchType(v), session && setTime((v === 'in' ? session.start_time : session.end_time).slice(0, 5)))} items={[{ value: 'in', label: tr('Clock in') }, { value: 'out', label: tr('Clock out') }]} />
         </Field>
-        <Field label="Actual time"><SelectBox icon="time-outline" value={time} placeholder="08:00" onPress={() => setPicker('time')} /></Field>
-        <Field label="Type">
+        <Field label={tr('Actual time')}><SelectBox icon="time-outline" value={time} placeholder="08:00" onPress={() => setPicker('time')} /></Field>
+        <Field label={tr('Type')}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {types.data?.map((t) => {
               const on = t.id === type?.id;
               return (
                 <Pressable key={t.id} onPress={() => setTypeId(t.id)} style={{ paddingHorizontal: 12, height: 38, justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primarySoft : colors.card }}>
-                  <AppText variant="label" color={on ? colors.primary : colors.text}>{t.name}</AppText>
+                  <AppText variant="label" color={on ? colors.primary : colors.text}>{tr(t.name)}</AppText>
                 </Pressable>
               );
             })}
           </View>
         </Field>
-        <Field label="Reason"><Input value={reason} onChangeText={setReason} placeholder="My phone battery died at the gate" multiline /></Field>
-        <Field label={type?.requires_attachment ? 'Photo (required)' : 'Photo (optional)'} hint="A photo helps your approver, e.g. of you at the site.">
-          <PhotoField value={photo} onChange={setPhoto} label="Choose" />
+        <Field label={tr('Reason')}><Input value={reason} onChangeText={setReason} placeholder={tr('My phone battery died at the gate')} multiline /></Field>
+        <Field label={type?.requires_attachment ? tr('Photo (required)') : tr('Photo (optional)')} hint={tr('A photo helps your approver, e.g. of you at the site.')}>
+          <PhotoField value={photo} onChange={setPhoto} label={tr('Choose')} />
         </Field>
         {error && <Banner text={error} />}
       </View>

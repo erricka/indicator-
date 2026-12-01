@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnsureTenantUser;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'super.admin' => EnsureSuperAdmin::class,
             'permission' => EnsurePermission::class,
         ]);
+        $middleware->api(prepend: [SetLocale::class]);
         // Office-IP check-in relies on the client IP, so only trust X-Forwarded-For
         // from the load balancer named in TRUSTED_PROXIES (a real environment variable).
         $trustedProxies = env('TRUSTED_PROXIES');

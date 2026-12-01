@@ -9,13 +9,14 @@ import { addDays, fmt, iso, parse } from '@/lib/format';
 import { useDebounced, useDepartments, useSites } from '@/lib/hooks';
 import type { Dashboard, Day, DayStatus, GridRow, PersonRef } from '@/lib/types';
 import { useAuth } from '@/lib/auth';
+import { tr } from '@/lib/i18n';
 
 const FILTERS: { key: string; label: string; statuses: DayStatus[] }[] = [
-  { key: 'present', label: 'Present', statuses: ['present', 'in_progress'] },
-  { key: 'late', label: 'Late', statuses: ['late', 'early', 'incomplete'] },
-  { key: 'leave', label: 'Leave', statuses: ['leave'] },
-  { key: 'absent', label: 'Absent', statuses: ['absent'] },
-  { key: 'active', label: 'Active', statuses: ['in_progress'] },
+  { key: 'present', label: tr('Present'), statuses: ['present', 'in_progress'] },
+  { key: 'late', label: tr('Late'), statuses: ['late', 'early', 'incomplete'] },
+  { key: 'leave', label: tr('Leave'), statuses: ['leave'] },
+  { key: 'absent', label: tr('Absent'), statuses: ['absent'] },
+  { key: 'active', label: tr('Active'), statuses: ['in_progress'] },
 ];
 
 export function AttendancePage() {
@@ -60,7 +61,7 @@ export function AttendancePage() {
     try {
       await download('/reports/export', { type: 'daily', month: date.slice(0, 7), department_id: department, location_id: site }, 'attendance.csv');
     } catch {
-      toast('error', 'Could not download the report.');
+      toast('error', tr('Could not download the report.'));
     } finally {
       setExporting(false);
     }
@@ -69,47 +70,47 @@ export function AttendancePage() {
   return (
     <div className="pb-10">
       <PageHeader
-        title="Employee Attendance"
-        subtitle="Analyse attendance records of employee"
-        actions={<Button variant="primary" onClick={exportCsv} loading={exporting} iconRight={<CloudDownload className="size-[18px]" />}>Download</Button>}
+        title={tr('Employee Attendance')}
+        subtitle={tr('Analyse attendance records of employee')}
+        actions={<Button variant="primary" onClick={exportCsv} loading={exporting} iconRight={<CloudDownload className="size-[18px]" />}>{tr('Download')}</Button>}
       />
       <div className="grid grid-cols-2 gap-3 px-4 sm:px-6 xl:grid-cols-4 xl:gap-4">
-        <StatCard icon={<CircleCheck className="size-[18px]" />} label="Present Today" value={t ? fmt.two(t.attended) : '—'} caption={t && `${Math.max(0, t.active_employees - t.attended - t.holiday - t.day_off)} People Remaining`} />
-        <StatCard icon={<TimerOff className="size-[18px]" />} label="Late Entry" value={t ? fmt.two(t.late) : '—'} caption={t && `${Math.max(0, t.attended - t.late)} People are on Time`} />
-        <StatCard icon={<Plane className="size-[18px]" />} label="On Leave" value={t ? fmt.two(t.on_leave) : '—'} caption="Approved Leave" />
-        <StatCard icon={<UserX className="size-[18px]" />} label="Absent" value={t ? fmt.two(t.absent) : '—'} caption={t && t.not_yet > 0 ? `${t.not_yet} not checked in yet` : 'Without Informing'} />
+        <StatCard icon={<CircleCheck className="size-[18px]" />} label={tr('Present Today')} value={t ? fmt.two(t.attended) : '—'} caption={t && tr('{n} People Remaining', { n: Math.max(0, t.active_employees - t.attended - t.holiday - t.day_off) })} />
+        <StatCard icon={<TimerOff className="size-[18px]" />} label={tr('Late Entry')} value={t ? fmt.two(t.late) : '—'} caption={t && tr('{n} People are on Time', { n: Math.max(0, t.attended - t.late) })} />
+        <StatCard icon={<Plane className="size-[18px]" />} label={tr('On Leave')} value={t ? fmt.two(t.on_leave) : '—'} caption={tr('Approved Leave')} />
+        <StatCard icon={<UserX className="size-[18px]" />} label={tr('Absent')} value={t ? fmt.two(t.absent) : '—'} caption={t && t.not_yet > 0 ? tr('{n} not checked in yet', { n: t.not_yet }) : tr('Without Informing')} />
       </div>
 
       <Card className="mx-4 mt-6 overflow-hidden sm:mx-6">
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
           <div className="flex min-w-[200px] flex-1 items-center gap-2.5">
             <Search className="size-[18px] text-muted" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search anything ..." className="h-9 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('Search anything ...')} className="h-9 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted" />
           </div>
           <div className="relative">
             <Button icon={<Filter className="size-4" />} onClick={() => setFilterOpen((o) => !o)}>
-              Filter {filterCount > 0 && fmt.two(filterCount)}
+              {tr('Filter')} {filterCount > 0 && fmt.two(filterCount)}
             </Button>
             {filterOpen && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setFilterOpen(false)} />
                 <div className="animate-pop absolute right-0 z-40 mt-2 w-72 space-y-4 rounded-2xl border border-line bg-surface p-4 shadow-pop">
-                  <Field label="Department">
+                  <Field label={tr('Department')}>
                     <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
-                      <option value="">All departments</option>
+                      <option value="">{tr('All departments')}</option>
                       {departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                     </Select>
                   </Field>
                   {sites.data && (
-                    <Field label="Work site">
+                    <Field label={tr('Work site')}>
                       <Select value={site} onChange={(e) => setSite(e.target.value)}>
-                        <option value="">All sites</option>
+                        <option value="">{tr('All sites')}</option>
                         {sites.data.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </Select>
                     </Field>
                   )}
                   <div>
-                    <div className="mb-2 text-[13px] font-semibold text-ink-2">Show people who were</div>
+                    <div className="mb-2 text-[13px] font-semibold text-ink-2">{tr('Show people who were')}</div>
                     <div className="space-y-2">
                       {FILTERS.map((f) => (
                         <Checkbox key={f.key} label={f.label} checked={statusFilters.includes(f.key)} onChange={(v) => setStatusFilters((s) => (v ? [...s, f.key] : s.filter((x) => x !== f.key)))} />
@@ -121,15 +122,15 @@ export function AttendancePage() {
             )}
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={() => setDate(iso(addDays(parse(date), -7)))} className="grid size-10 place-items-center rounded-[10px] text-muted hover:bg-subtle" aria-label="Previous week"><ChevronLeft className="size-4" /></button>
+            <button onClick={() => setDate(iso(addDays(parse(date), -7)))} className="grid size-10 place-items-center rounded-[10px] text-muted hover:bg-subtle" aria-label={tr('Previous week')}><ChevronLeft className="size-4" /></button>
             <DatePicker value={date} onChange={setDate} />
-            <button onClick={() => setDate(iso(addDays(parse(date), 7)))} className="grid size-10 place-items-center rounded-[10px] text-muted hover:bg-subtle" aria-label="Next week"><ChevronRight className="size-4" /></button>
+            <button onClick={() => setDate(iso(addDays(parse(date), 7)))} className="grid size-10 place-items-center rounded-[10px] text-muted hover:bg-subtle" aria-label={tr('Next week')}><ChevronRight className="size-4" /></button>
           </div>
         </div>
         {filterCount > 0 && (
           <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
-            {department && <FilterTag label={departments.data?.find((d) => String(d.id) === department)?.name ?? 'Department'} onRemove={() => setDepartment('')} />}
-            {site && <FilterTag label={sites.data?.find((s) => String(s.id) === site)?.name ?? 'Site'} onRemove={() => setSite('')} />}
+            {department && <FilterTag label={departments.data?.find((d) => String(d.id) === department)?.name ?? tr('Department')} onRemove={() => setDepartment('')} />}
+            {site && <FilterTag label={sites.data?.find((s) => String(s.id) === site)?.name ?? tr('Site')} onRemove={() => setSite('')} />}
             {statusFilters.map((k) => <FilterTag key={k} label={FILTERS.find((f) => f.key === k)!.label} onRemove={() => setStatusFilters((s) => s.filter((x) => x !== k))} />)}
           </div>
         )}
@@ -138,7 +139,7 @@ export function AttendancePage() {
           <table className="w-full min-w-[1080px] border-collapse text-left">
             <thead>
               <tr className="bg-subtle text-[14px] font-medium text-ink-2">
-                <th className="sticky left-0 z-10 w-[230px] bg-subtle px-4 py-3 font-medium">Employee</th>
+                <th className="sticky left-0 z-10 w-[230px] bg-subtle px-4 py-3 font-medium">{tr('Employee')}</th>
                 {weekDays.map((d) => (
                   <th key={d} className={cx('border-l border-line px-4 py-3 font-medium', d === iso(new Date()) && 'text-brand-600 dark:text-brand-200')}>
                     {fmt.weekday(d)}
@@ -177,10 +178,10 @@ export function AttendancePage() {
               ))}
             </tbody>
           </table>
-          {!grid.isLoading && rows.length === 0 && <Empty icon={<Search className="size-5" />} title="No one matches" body="Try another name, department or filter." />}
+          {!grid.isLoading && rows.length === 0 && <Empty icon={<Search className="size-5" />} title={tr('No one matches')} body={tr('Try another name, department or filter.')} />}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-4 py-3 text-[13px] text-muted">
-          <span>{rows.length} people · {fmt.day(from)} – {fmt.day(to)}</span>
+          <span>{tr('{n} people', { n: rows.length })} · {fmt.day(from)} – {fmt.day(to)}</span>
           <span className="ml-auto flex flex-wrap gap-4">
             {(['present', 'late', 'leave', 'absent', 'in_progress'] as DayStatus[]).map((s) => (
               <span key={s} className="flex items-center gap-1.5">
@@ -188,7 +189,7 @@ export function AttendancePage() {
                 {STATUS_META[s].label}
               </span>
             ))}
-            <span className="flex items-center gap-1.5"><span className="hatch size-2.5 rounded-sm border border-line" /> Weekend / holiday</span>
+            <span className="flex items-center gap-1.5"><span className="hatch size-2.5 rounded-sm border border-line" /> {tr('Weekend / holiday')}</span>
           </span>
         </div>
       </Card>

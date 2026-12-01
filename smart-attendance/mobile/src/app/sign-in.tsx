@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/AppText';
+import { LanguageToggle } from '@/components/LanguageToggle';
 import { Banner, Button, Field, Input } from '@/components/ui/kit';
 import { config } from '@/config';
 import { errorMessage } from '@/lib/api/queries';
@@ -12,6 +13,7 @@ import { useAuth } from '@/lib/auth/AuthProvider';
 import { parseInvite, scanBus } from '@/lib/scan';
 import { secureStorage } from '@/lib/storage/secureStorage';
 import { colors, radius } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 const LAST_COMPANY = 'khatt.lastCompany';
 
@@ -51,43 +53,46 @@ export default function SignInScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
-      <View style={styles.logo}>
-        <Ionicons name="finger-print" size={34} color="#fff" />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={styles.logo}>
+          <Ionicons name="finger-print" size={34} color="#fff" />
+        </View>
+        <LanguageToggle />
       </View>
-      <AppText variant="display" style={{ marginTop: 24 }}>Welcome back 👋</AppText>
-      <AppText muted style={{ marginTop: 6 }}>Sign in to clock in, request leave and see your hours.</AppText>
+      <AppText variant="display" style={{ marginTop: 24 }}>{tr('Welcome back 👋')}</AppText>
+      <AppText muted style={{ marginTop: 6 }}>{tr('Sign in to clock in, request leave and see your hours.')}</AppText>
 
       <Pressable onPress={() => router.push({ pathname: '/scan', params: { purpose: 'invite' } })} style={styles.scan}>
         <View style={styles.scanIcon}><Ionicons name="qr-code-outline" size={22} color={colors.primary} /></View>
         <View style={{ flex: 1 }}>
-          <AppText weight="semibold">Scan invite QR</AppText>
-          <AppText variant="caption" muted>Fills in your company and employee ID</AppText>
+          <AppText weight="semibold">{tr('Scan invite QR')}</AppText>
+          <AppText variant="caption" muted>{tr('Fills in your company and employee ID')}</AppText>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
       </Pressable>
 
       <View style={{ gap: 16, marginTop: 24 }}>
-        <Field label="Company code">
-          <Input icon="business-outline" value={company} onChangeText={setCompany} placeholder="e.g. angkor" autoCapitalize="none" autoCorrect={false} />
+        <Field label={tr('Company code')}>
+          <Input icon="business-outline" value={company} onChangeText={setCompany} placeholder={tr('e.g. angkor')} autoCapitalize="none" autoCorrect={false} />
         </Field>
-        <Field label="Employee ID or email">
+        <Field label={tr('Employee ID or email')}>
           <Input icon="person-outline" value={username} onChangeText={setUsername} placeholder="KH-0241" autoCapitalize="characters" autoCorrect={false} textContentType="username" />
         </Field>
-        <Field label="Password">
+        <Field label={tr('Password')}>
           <View>
             <Input icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="••••••••" secureTextEntry={!show} textContentType="password" onSubmitEditing={submit} returnKeyType="go" />
-            <Pressable onPress={() => setShow((s) => !s)} style={styles.eye} hitSlop={10} accessibilityLabel={show ? 'Hide password' : 'Show password'}>
+            <Pressable onPress={() => setShow((s) => !s)} style={styles.eye} hitSlop={10} accessibilityLabel={show ? tr('Hide password') : tr('Show password')}>
               <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textSubtle} />
             </Pressable>
           </View>
         </Field>
         {error && <Banner text={error} />}
-        <Button title="Sign In" onPress={submit} loading={busy} disabled={!company || !username || !password} style={{ marginTop: 4 }} />
+        <Button title={tr('Sign In')} onPress={submit} loading={busy} disabled={!company || !username || !password} style={{ marginTop: 4 }} />
         <Pressable onPress={() => (setCompany(config.demoCompany), setUsername('KH-0241'), setPassword('demo1234'))} style={{ alignSelf: 'center', padding: 8 }}>
-          <AppText variant="label" color={colors.primary} weight="semibold">Try the demo company</AppText>
+          <AppText variant="label" color={colors.primary} weight="semibold">{tr('Try the demo company')}</AppText>
         </Pressable>
       </View>
-      <AppText variant="caption" muted style={{ textAlign: 'center', marginTop: 24 }}>Forgot your password? Ask HR to reset it.</AppText>
+      <AppText variant="caption" muted style={{ textAlign: 'center', marginTop: 24 }}>{tr('Forgot your password? Ask HR to reset it.')}</AppText>
     </ScrollView>
   );
 }

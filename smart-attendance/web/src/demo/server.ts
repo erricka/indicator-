@@ -600,6 +600,10 @@ export function handle(state: State, method: string, path: string, q: URLSearchP
     const c = tenant ? state.companies[tenant.code] : undefined;
     const actor = c?.users.find((u) => u.id === t.uid);
     if (!tenant || !c || !actor || actor.status !== 'active' || tenant.status !== 'active') return { status: 401, json: { message: 'Unauthenticated.' } };
+    if (path === '/me' && method === 'PATCH') {
+      if (!['en', 'km'].includes(str(body.language))) return { status: 422, json: { message: 'The selected language is invalid.' } };
+      actor.language = str(body.language) as 'en' | 'km';
+    }
     if (path === '/me') return ok({ type: 'tenant', user: userResource(c, actor), tenant: tenantResource(tenant) });
     if (path === '/me/password') {
       if (str(body.current_password) !== actor.password) return { status: 422, json: { message: 'Your current password is incorrect.', errors: { current_password: ['Your current password is incorrect.'] } } };

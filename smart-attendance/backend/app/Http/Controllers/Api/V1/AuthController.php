@@ -15,6 +15,7 @@ use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
@@ -39,7 +40,7 @@ class AuthController extends Controller
             $this->tokens->revokeFamily($scope === 'central' ? 'central' : 'tenant', $secret);
         }
 
-        return response()->json(['message' => 'Signed out.']);
+        return response()->json(['message' => __('Signed out.')]);
     }
 
     public function me(Request $request): JsonResponse
@@ -56,6 +57,20 @@ class AuthController extends Controller
         ]);
     }
 
+    /**
+     * Personal preferences; for now the app language, which also sets the
+     * language of the notifications this person receives.
+     */
+    public function updateMe(Request $request): JsonResponse
+    {
+        $data = $request->validate(['language' => ['required', Rule::in(['en', 'km'])]]);
+        $user = $request->user();
+        abort_if($user instanceof SuperAdmin, 422, 'Platform owners have no app language.');
+        $user->forceFill(['language' => $data['language']])->save();
+
+        return $this->me($request);
+    }
+
     public function changePassword(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -68,7 +83,7 @@ class AuthController extends Controller
         $user->forceFill(['password' => $validated['password'], 'must_change_password' => false])->save();
         $this->tokens->revokeAllFor($user instanceof SuperAdmin ? 'central' : 'tenant', $user->id);
 
-        return response()->json(['message' => 'Password changed. Please sign in again on your other devices.']);
+        return response()->json(['message' => __('Password changed. Please sign in again on your other devices.')]);
     }
 
     /**
@@ -89,7 +104,7 @@ class AuthController extends Controller
         if ($company === '') {
             $admin = SuperAdmin::query()->whereRaw('lower(email) = ?', [mb_strtolower($username)])->first();
             if ($admin === null || ! Hash::check($password, $admin->password)) {
-                return $this->invalidGrant('Email or password is incorrect.');
+                return $this->invalidGrant(__('Email or password is incorrect.'));
             }
             $admin->forceFill(['last_login_at' => now()])->save();
 
@@ -99,13 +114,13 @@ class AuthController extends Controller
 
         $tenant = Tenant::query()->where('code', mb_strtolower($company))->first();
         if ($tenant === null) {
-            return $this->invalidGrant('Company, employee ID or password is incorrect.');
+            return $this->invalidGrant(__('Company, employee ID or password is incorrect.'));
         }
         if ($tenant->isExpired()) {
-            return response()->json(['error' => 'subscription_expired', 'message' => 'This company\'s subscription has expired. Contact your provider.'], 403);
+            return response()->json(['error' => 'subscription_expired', 'message' => __("This company's subscription has expired. Contact your provider.")], 403);
         }
         if (! $tenant->isActive()) {
-            return response()->json(['error' => 'account_suspended', 'message' => 'This company account is suspended. Contact your provider.'], 403);
+            return response()->json(['error' => 'account_suspended', 'message' => __('This company account is suspended. Contact your provider.')], 403);
         }
 
         $this->tenancy->initialize($tenant);
@@ -114,10 +129,10 @@ class AuthController extends Controller
                 ->orWhereRaw('lower(email) = ?', [mb_strtolower($username)]))
             ->first();
         if ($user === null || ! Hash::check($password, $user->password)) {
-            return $this->invalidGrant('Company, employee ID or password is incorrect.');
+            return $this->invalidGrant(__('Company, employee ID or password is incorrect.'));
         }
         if ($user->status !== 'active') {
-            return response()->json(['error' => 'account_disabled', 'message' => 'Your account is disabled. Contact HR.'], 403);
+            return response()->json(['error' => 'account_disabled', 'message' => __('Your account is disabled. Contact HR.')], 403);
         }
         $user->forceFill(['last_login_at' => now()])->save();
 
@@ -141,13 +156,13 @@ class AuthController extends Controller
 
         $tenant = Tenant::query()->find($scope);
         if ($tenant === null || ! $tenant->isActive()) {
-            return $this->invalidGrant('The refresh token is invalid.');
+            return $this->invalidGrant(__('The refresh token is invalid.'));
         }
         $this->tenancy->initialize($tenant);
         $record = $this->tokens->consume('tenant', $secret);
         $user = User::query()->active()->find($record->user_id);
         if ($user === null) {
-            return $this->invalidGrant('The refresh token is invalid.');
+            return $this->invalidGrant(__('The refresh token is invalid.'));
         }
 
         return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), $record->family_id));

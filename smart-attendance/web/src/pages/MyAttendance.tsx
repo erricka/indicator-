@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { useTenantUser } from '@/lib/auth';
 import { fmt, iso, monthKey, parse } from '@/lib/format';
 import type { Balance, Day, GridRow, MonthlyRow } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
 export function MyAttendancePage() {
   const me = useTenantUser();
@@ -24,15 +25,15 @@ export function MyAttendancePage() {
 
   return (
     <div className="pb-10">
-      <PageHeader title="My Attendance" subtitle="Your days, hours and leave. Check in with the mobile app." actions={
+      <PageHeader title={tr('My Attendance')} subtitle={tr('Your days, hours and leave. Check in with the mobile app.')} actions={
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={() => shift(-1)} aria-label="Previous month"><ChevronLeft className="size-4" /></Button>
+          <Button variant="ghost" size="sm" onClick={() => shift(-1)} aria-label={tr('Previous month')}><ChevronLeft className="size-4" /></Button>
           <div className="min-w-40 text-center text-[15px] font-semibold text-ink">{fmt.month(month)}</div>
-          <Button variant="ghost" size="sm" onClick={() => shift(1)} aria-label="Next month"><ChevronRight className="size-4" /></Button>
+          <Button variant="ghost" size="sm" onClick={() => shift(1)} aria-label={tr('Next month')}><ChevronRight className="size-4" /></Button>
         </div>
       } />
       <div className="grid grid-cols-2 gap-3 px-4 pb-4 sm:px-6 lg:grid-cols-5">
-        {[['Present', s ? `${s.present_days}/${s.working_days_to_date}` : '—'], ['Late', s?.late_count ?? '—'], ['Absent', s?.absent_days ?? '—'], ['Leave', s?.leave_days ?? '—'], ['Worked', s ? fmt.hm(s.worked_minutes) : '—']].map(([l, v]) => (
+        {[[tr('Present'), s ? `${s.present_days}/${s.working_days_to_date}` : '—'], [tr('Late'), s?.late_count ?? '—'], [tr('Absent'), s?.absent_days ?? '—'], [tr('Leave'), s?.leave_days ?? '—'], [tr('Worked'), s ? fmt.hm(s.worked_minutes) : '—']].map(([l, v]) => (
           <Card key={l as string} className="p-4"><div className="text-[13px] text-muted">{l}</div><div className="mt-1 text-2xl font-semibold text-ink tabular-nums">{v}</div></Card>
         ))}
       </div>
@@ -42,17 +43,17 @@ export function MyAttendancePage() {
         </div></div>
         <div className="space-y-4">
           <Card className="p-5">
-            <div className="text-[15px] font-semibold text-ink">Leave balance</div>
+            <div className="text-[15px] font-semibold text-ink">{tr('Leave balance')}</div>
             <div className="mt-4 space-y-4">
               {balances.data?.map((b) => (
                 <div key={b.leave_type_id}>
-                  <div className="flex justify-between text-sm"><span className="font-medium text-ink">{b.name}</span><span className="text-muted"><b className="text-ink">{b.remaining}</b> / {b.entitled}</span></div>
+                  <div className="flex justify-between text-sm"><span className="font-medium text-ink">{tr(b.name)}</span><span className="text-muted"><b className="text-ink">{b.remaining}</b> / {b.entitled}</span></div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full" style={{ width: `${b.entitled ? (b.remaining / b.entitled) * 100 : 0}%`, background: b.color ?? '#8b5cf6' }} /></div>
                 </div>
               ))}
             </div>
           </Card>
-          <Card className="flex items-center gap-3 p-5"><Smartphone className="size-8 text-brand-500" /><div className="text-sm text-muted">Request leave, overtime or fix a missed punch from the <b className="text-ink">KHCOLO Atten</b> app.</div></Card>
+          <Card className="flex items-center gap-3 p-5"><Smartphone className="size-8 text-brand-500" /><div className="text-sm text-muted">{tr('Request leave, overtime or fix a missed punch from the')} <b className="text-ink">{tr('KHCOLO Atten')}</b> {tr('app.')}</div></Card>
         </div>
       </div>
       <Drawer open={!!open} onClose={() => setOpen(null)} title={open ? fmt.dayLong(open.date) : ''}>{open && <DayDetail day={open} />}</Drawer>

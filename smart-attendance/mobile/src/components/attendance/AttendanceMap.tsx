@@ -9,6 +9,7 @@ import { colors } from '@/theme';
 
 import type { AttendanceMapProps } from './map-types';
 import { SchematicMap } from './SchematicMap';
+import { tr } from '@/lib/i18n';
 
 /** Muted Google Maps style matching the light grey map in the design. */
 const MAP_STYLE: MapStyleElement[] = [
@@ -44,7 +45,7 @@ function useSettledMarker() {
  */
 export function AttendanceMap(props: AttendanceMapProps) {
   if (Platform.OS === 'android' && !config.googleMaps.android) {
-    return <SchematicMap {...props} notice="Set GOOGLE_MAPS_ANDROID_API_KEY to show Google Maps." />;
+    return <SchematicMap {...props} notice={tr("Set GOOGLE_MAPS_ANDROID_API_KEY to show Google Maps.")} />;
   }
   return <NativeMap {...props} />;
 }
@@ -154,7 +155,7 @@ function NativeMap({
             anchor={{ x: 0.5, y: 0.5 }}
             tracksViewChanges={tracksViewChanges}
             zIndex={10}
-            title="You are here">
+            title={tr('You are here')}>
             <View style={styles.userHalo}>
               <View style={styles.userDot}>
                 <Ionicons name="person" size={20} color={colors.primary} />

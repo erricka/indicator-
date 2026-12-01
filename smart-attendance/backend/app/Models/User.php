@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\Concerns\StoresTimesInUtc;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -34,7 +35,7 @@ use Illuminate\Notifications\Notifiable;
     'shift_id', 'hire_date', 'status', 'language', 'attendance_rules', 'avatar_path', 'must_change_password',
 ])]
 #[Hidden(['password'])]
-class User extends Authenticatable
+class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, SoftDeletes;
@@ -130,6 +131,14 @@ class User extends Authenticatable
      *
      * @param  Builder<User>  $query
      */
+    /**
+     * Notifications are written in the person's chosen app language.
+     */
+    public function preferredLocale(): string
+    {
+        return $this->language === 'km' ? 'km' : 'en';
+    }
+
     public function scopeVisibleTo(Builder $query, User $viewer): void
     {
         if ($viewer->isAdmin()) {

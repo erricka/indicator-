@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Avatar, Button } from '@/components/ui/kit';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { colors } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 export default function UnlockScreen() {
   const insets = useSafeAreaInsets();
@@ -40,7 +41,7 @@ export default function UnlockScreen() {
       <View style={styles.center}>
         <Avatar name={user?.name ?? '?'} size={96} />
         <AppText variant="body" weight="regular" color={colors.textMuted} style={{ marginTop: 24 }}>
-          Session locked
+          {tr('Session locked')}
         </AppText>
         <AppText variant="display">
           Hi, {firstName}
@@ -49,19 +50,19 @@ export default function UnlockScreen() {
           onPress={tryUnlock}
           disabled={busy}
           accessibilityRole="button"
-          accessibilityLabel={`Unlock with ${biometric.label}`}
+          accessibilityLabel={tr('Unlock with {method}', { method: biometric.label })}
           style={({ pressed }) => [styles.bioButton, pressed && { opacity: 0.8 }]}>
           <Ionicons name={icon} size={40} color="#fff" />
         </Pressable>
         <AppText variant="label" weight="medium" color={failed ? colors.red : colors.textMuted}>
-          {failed ? `${biometric.label} didn't match. Try again.` : `Unlock with ${biometric.label}`}
+          {failed ? tr("{method} didn't match. Try again.", { method: biometric.label }) : tr('Unlock with {method}', { method: biometric.label })}
         </AppText>
       </View>
       <View style={{ gap: 12, paddingHorizontal: 22 }}>
-        <Button title={`Use ${biometric.label}`} variant="primary" icon={icon} onPress={tryUnlock} loading={busy} />
+        <Button title={tr('Use {method}', { method: biometric.label })} variant="primary" icon={icon} onPress={tryUnlock} loading={busy} />
         <Pressable onPress={signOut} accessibilityRole="button" style={{ alignItems: 'center', padding: 12 }}>
           <AppText variant="label" weight="semibold" color={colors.primary}>
-            Sign in with password instead
+            {tr('Sign in with password instead')}
           </AppText>
         </Pressable>
       </View>

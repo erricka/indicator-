@@ -3,11 +3,13 @@ import { router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { LanguageToggle } from '@/components/LanguageToggle';
 import { AppText } from '@/components/ui/AppText';
 import { Avatar, Card, Chip, IconTile, Screen, SectionTitle, type IconName, type Tone } from '@/components/ui/kit';
 import { useBalances } from '@/lib/api/queries';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { colors } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 function Ring({ value, total, color }: { value: number; total: number; color: string }) {
   const size = 54;
@@ -29,15 +31,15 @@ export default function ProfileScreen() {
   const { signOut, can, biometric, biometricEnabled, setBiometricEnabled } = useAuth();
   const balances = useBalances();
   const items: { icon: IconName; tone: Tone; label: string; to: string; show?: boolean }[] = [
-    { icon: 'airplane-outline', tone: 'purple', label: 'My leave', to: '/leave' },
-    { icon: 'finger-print-outline', tone: 'amber', label: 'Missed punch requests', to: '/missed' },
-    { icon: 'timer-outline', tone: 'orange', label: 'Overtime requests', to: '/overtime' },
-    { icon: 'people-outline', tone: 'green', label: 'My team & approvals', to: '/team', show: can('requests.approve') },
-    { icon: 'key-outline', tone: 'blue', label: 'Change password', to: '/password' },
+    { icon: 'airplane-outline', tone: 'purple', label: tr('My leave'), to: '/leave' },
+    { icon: 'finger-print-outline', tone: 'amber', label: tr('Missed punch requests'), to: '/missed' },
+    { icon: 'timer-outline', tone: 'orange', label: tr('Overtime requests'), to: '/overtime' },
+    { icon: 'people-outline', tone: 'green', label: tr('My team & approvals'), to: '/team', show: can('requests.approve') },
+    { icon: 'key-outline', tone: 'blue', label: tr('Change password'), to: '/password' },
   ];
 
   return (
-    <Screen title="Profile" tabBar>
+    <Screen title={tr('Profile')} tabBar>
       <Card style={styles.hero}>
         <Avatar name={user.name} size={72} />
         <AppText variant="title" style={{ marginTop: 10 }}>{user.name}</AppText>
@@ -49,18 +51,18 @@ export default function ProfileScreen() {
         <AppText variant="caption" muted style={{ marginTop: 8 }}>{tenant.name}</AppText>
       </Card>
 
-      <SectionTitle title="Leave balance" action="Request" onAction={() => router.push('/leave/new')} />
+      <SectionTitle title={tr('Leave balance')} action={tr("Request")} onAction={() => router.push('/leave/new')} />
       <View style={styles.balances}>
         {balances.data?.slice(0, 4).map((b) => (
           <Card key={b.leave_type_id} style={styles.balance}>
             <Ring value={b.remaining} total={b.entitled} color={b.color ?? colors.purple} />
-            <AppText variant="caption" weight="medium" style={{ marginTop: 6 }} numberOfLines={1}>{b.name.replace(' leave', '')}</AppText>
-            <AppText variant="caption" muted>of {b.entitled} days</AppText>
+            <AppText variant="caption" weight="medium" style={{ marginTop: 6 }} numberOfLines={1}>{tr(b.name).replace(' leave', '')}</AppText>
+            <AppText variant="caption" muted>{tr('of {n} days', { n: b.entitled })}</AppText>
           </Card>
         ))}
       </View>
 
-      <SectionTitle title="Workplace" />
+      <SectionTitle title={tr('Workplace')} />
       <Card style={{ padding: 0 }}>
         {items.filter((i) => i.show !== false).map((i, idx) => (
           <Pressable key={i.label} onPress={() => router.push(i.to as never)} style={({ pressed }) => [styles.row, idx > 0 && styles.rowBorder, pressed && { backgroundColor: colors.canvas }]}>
@@ -69,20 +71,25 @@ export default function ProfileScreen() {
             <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
           </Pressable>
         ))}
+        <View style={[styles.row, styles.rowBorder]}>
+          <IconTile icon="language-outline" tone="blue" size={38} />
+          <AppText weight="medium" style={{ flex: 1 }}>{tr('Language')}</AppText>
+          <LanguageToggle signedIn />
+        </View>
         {biometric.available && (
           <View style={[styles.row, styles.rowBorder]}>
             <IconTile icon={biometric.kind === 'face' ? 'scan-outline' : 'finger-print'} tone="gray" size={38} />
-            <AppText weight="medium" style={{ flex: 1 }}>Unlock with {biometric.label}</AppText>
+            <AppText weight="medium" style={{ flex: 1 }}>{tr('Unlock with {method}', { method: biometric.label })}</AppText>
             <Switch value={biometricEnabled} onValueChange={(v) => void setBiometricEnabled(v)} trackColor={{ true: colors.primary, false: colors.borderStrong }} />
           </View>
         )}
       </Card>
 
       <Pressable
-        onPress={() => Alert.alert('Sign out?', 'You will need your password to sign in again.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: signOut }])}
+        onPress={() => Alert.alert(tr('Sign out?'), tr('You will need your password to sign in again.'), [{ text: tr('Cancel'), style: 'cancel' }, { text: tr('Sign out'), style: 'destructive', onPress: signOut }])}
         style={styles.signOut}>
         <Ionicons name="log-out-outline" size={20} color={colors.red} />
-        <AppText weight="medium" color={colors.red}>Sign out</AppText>
+        <AppText weight="medium" color={colors.red}>{tr('Sign out')}</AppText>
       </Pressable>
       <AppText variant="caption" muted style={{ textAlign: 'center', marginTop: 12 }}>KHCOLO Atten · company code {tenant.code}</AppText>
     </Screen>

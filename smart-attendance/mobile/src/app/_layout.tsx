@@ -1,3 +1,4 @@
+import { KantumruyPro_400Regular, KantumruyPro_500Medium, KantumruyPro_600SemiBold, KantumruyPro_700Bold } from '@expo-google-fonts/kantumruy-pro';
 import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, useFonts } from '@expo-google-fonts/poppins';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
@@ -9,6 +10,7 @@ import { Platform } from 'react-native';
 
 import { ApiError } from '@/lib/api/client';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthProvider';
+import { loadLang, useLang } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -16,7 +18,14 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 const SCREEN_FOR: Record<string, string> = { leave: '/leave', corrections: '/missed', overtime: '/overtime', notifications: '/notifications', team: '/team', attendance: '/' };
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
+  const [fontsLoaded, fontError] = useFonts({
+    Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold,
+    KantumruyPro_400Regular, KantumruyPro_500Medium, KantumruyPro_600SemiBold, KantumruyPro_700Bold,
+  });
+  const [langReady, setLangReady] = useState(false);
+  useEffect(() => {
+    loadLang().finally(() => setLangReady(true));
+  }, []);
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2 } } }),
   );
@@ -30,7 +39,7 @@ export default function RootLayout() {
     <QueryClientProvider client={client}>
       <AuthProvider>
         <StatusBar style="dark" />
-        <RootNavigator fontsReady={fontsLoaded || fontError != null} />
+        <RootNavigator fontsReady={(fontsLoaded || fontError != null) && langReady} />
       </AuthProvider>
     </QueryClientProvider>
   );
@@ -39,6 +48,8 @@ export default function RootLayout() {
 /** Signed out → sign-in, session locked → biometric unlock, signed in → the app. */
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { status } = useAuth();
+  // Changing the language re-mounts the screens so every label is re-rendered.
+  const lang = useLang();
   const ready = fontsReady && status !== 'loading';
 
   useEffect(() => {
@@ -59,7 +70,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   if (!ready) return null;
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas }, animation: 'fade' }}>
+    <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas }, animation: 'fade' }}>
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>

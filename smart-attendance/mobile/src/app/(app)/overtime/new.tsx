@@ -9,6 +9,7 @@ import { Banner, Button, Card, Field, Input, Screen, SelectBox } from '@/compone
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/queries';
 import { fmt, isoDate } from '@/lib/format';
+import { tr } from '@/lib/i18n';
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
@@ -38,15 +39,15 @@ export default function NewOvertimeScreen() {
   };
 
   return (
-    <Screen title="Request Overtime" back footer={<Button title="Send request" onPress={submit} loading={busy} disabled={!reason.trim() || minutes <= 0} />}>
+    <Screen title={tr('Request Overtime')} back footer={<Button title={tr('Send request')} onPress={submit} loading={busy} disabled={!reason.trim() || minutes <= 0} />}>
       <View style={{ gap: 18, marginTop: 4 }}>
-        <Field label="Day"><SelectBox icon="calendar-outline" value={fmt.dayLabel(date)} placeholder="Day" onPress={() => setPicker('date')} /></Field>
+        <Field label={tr('Day')}><SelectBox icon="calendar-outline" value={fmt.dayLabel(date)} placeholder={tr('Day')} onPress={() => setPicker('date')} /></Field>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}><Field label="From"><SelectBox icon="time-outline" value={start} placeholder="17:00" onPress={() => setPicker('start')} /></Field></View>
-          <View style={{ flex: 1 }}><Field label="To"><SelectBox icon="time-outline" value={end} placeholder="19:00" onPress={() => setPicker('end')} /></Field></View>
+          <View style={{ flex: 1 }}><Field label={tr('From')}><SelectBox icon="time-outline" value={start} placeholder="17:00" onPress={() => setPicker('start')} /></Field></View>
+          <View style={{ flex: 1 }}><Field label={tr('To')}><SelectBox icon="time-outline" value={end} placeholder="19:00" onPress={() => setPicker('end')} /></Field></View>
         </View>
-        <Card style={{ alignItems: 'center' }}><AppText variant="caption" muted>Total</AppText><AppText variant="title">{minutes > 0 ? fmt.long(minutes) : '—'}</AppText></Card>
-        <Field label="What did you work on?"><Input value={reason} onChangeText={setReason} placeholder="Month-end stock count" multiline /></Field>
+        <Card style={{ alignItems: 'center' }}><AppText variant="caption" muted>{tr('Total')}</AppText><AppText variant="title">{minutes > 0 ? fmt.long(minutes) : '—'}</AppText></Card>
+        <Field label={tr('What did you work on?')}><Input value={reason} onChangeText={setReason} placeholder={tr('Month-end stock count')} multiline /></Field>
         {error && <Banner text={error} />}
       </View>
       <DateSheet open={picker === 'date'} onClose={() => setPicker(null)} value={date} onChange={setDate} />

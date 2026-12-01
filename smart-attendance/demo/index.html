@@ -49,6 +49,9 @@
   .step strong { color: var(--ink); font-weight: 600; }
   code { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--accent-soft); color: var(--accent); padding: 1px 5px; border-radius: 5px; }
 
+  .lang { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--panel); border: 1px solid var(--line); }
+  .lang .tab { height: 30px; padding: 0 12px; }
+  .lang .tab[aria-pressed="true"] { background: var(--accent); color: #fff; }
   .tabs { display: none; gap: 4px; padding: 4px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); width: fit-content; }
   .tab { height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); }
   .tab[aria-selected="true"] { background: var(--accent); color: #fff; }
@@ -96,17 +99,18 @@
       </div>
       <div style="min-width:0">
         <h1>KHCOLO Atten</h1>
-        <div class="sub">Angkor Trading Co., Ltd. &middot; demo company in Phnom Penh time (UTC+7)</div>
+        <div class="sub" data-km="Angkor Trading Co., Ltd. &middot; ក្រុមហ៊ុនគំរូ ម៉ោងភ្នំពេញ (UTC+7)">Angkor Trading Co., Ltd. &middot; demo company in Phnom Penh time (UTC+7)</div>
       </div>
     </div>
-    <span class="pill"><i></i> Live demo &middot; runs in your browser</span>
-    <div id="reset-area"><button class="btn" id="reset" type="button">Reset demo data</button></div>
+    <span class="pill"><i></i> <span data-km="សាកល្បងផ្ទាល់ &middot; ដំណើរការក្នុងកម្មវិធីរុករករបស់អ្នក">Live demo &middot; runs in your browser</span></span>
+    <div class="lang" role="group" aria-label="Language / ភាសា"><button class="tab" type="button" data-lang="en">EN</button><button class="tab" type="button" data-lang="km">ខ្មែរ</button></div>
+    <div id="reset-area"><button class="btn" id="reset" type="button" data-km="កំណត់ទិន្នន័យឡើងវិញ">Reset demo data</button></div>
   </header>
 
   <section class="steps" aria-label="Things to try">
-    <div class="step"><b>1</b><p><strong>Clock in or out on the phone.</strong> Signed in as staff <code>KH-0241</code>. Tap the big round button, then confirm. The HR grid updates by itself.</p></div>
-    <div class="step"><b>2</b><p><strong>Request leave on the phone, approve it on the web.</strong> Leave &rarr; + on the phone, then Activities &rarr; Leave &rarr; Approve as HR admin. The phone gets the answer.</p></div>
-    <div class="step"><b>3</b><p><strong>Sign a company up.</strong> Sign out of the web app, choose <em>Platform owner</em>, then New company: a new database with 3 admin accounts.</p></div>
+    <div class="step"><b>1</b><p data-km="<strong>ចុះវត្តមានចូល ឬចេញនៅលើទូរស័ព្ទ។</strong> ចូលប្រើជាបុគ្គលិក <code>KH-0241</code>។ ចុចប៊ូតុងមូលធំ រួចបញ្ជាក់។ តារាងវត្តមានរបស់ធនធានមនុស្សធ្វើបច្ចុប្បន្នភាពដោយខ្លួនឯង។"><strong>Clock in or out on the phone.</strong> Signed in as staff <code>KH-0241</code>. Tap the big round button, then confirm. The HR grid updates by itself.</p></div>
+    <div class="step"><b>2</b><p data-km="<strong>ស្នើសុំច្បាប់នៅលើទូរស័ព្ទ ហើយអនុម័តនៅលើវេប។</strong> ច្បាប់ឈប់សម្រាក &rarr; + នៅលើទូរស័ព្ទ រួច សកម្មភាព &rarr; ច្បាប់ឈប់សម្រាក &rarr; អនុម័ត ជាអ្នកគ្រប់គ្រង។ ទូរស័ព្ទទទួលបានចម្លើយ។"><strong>Request leave on the phone, approve it on the web.</strong> Leave &rarr; + on the phone, then Activities &rarr; Leave &rarr; Approve as HR admin. The phone gets the answer.</p></div>
+    <div class="step"><b>3</b><p data-km="<strong>ចុះឈ្មោះក្រុមហ៊ុនថ្មី។</strong> ចាកចេញពីវេប ជ្រើស <em>ម្ចាស់វេទិកា</em> រួច ក្រុមហ៊ុនថ្មី៖ មូលដ្ឋានទិន្នន័យថ្មី ជាមួយគណនីអ្នកគ្រប់គ្រង ៣។"><strong>Sign a company up.</strong> Sign out of the web app, choose <em>Platform owner</em>, then New company: a new database with 3 admin accounts.</p></div>
   </section>
 
   <div class="tabs" role="tablist" aria-label="Choose an app">
@@ -206,16 +210,35 @@
     }, 12000);
   }
 
+  // One language switch for both apps (they share this browser's storage).
+  const LANG = 'khatt.lang';
+  const applyLang = (l) => {
+    document.documentElement.lang = l;
+    document.querySelectorAll('[data-km]').forEach((el) => {
+      if (!el.dataset.en) el.dataset.en = el.innerHTML;
+      el.innerHTML = l === 'km' ? el.dataset.km : el.dataset.en;
+    });
+    document.querySelectorAll('.lang .tab').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
+  };
+  applyLang(store.get(LANG) === 'km' ? 'km' : 'en');
+  document.querySelectorAll('.lang .tab').forEach((b) => b.addEventListener('click', () => {
+    if ((store.get(LANG) || 'en') === b.dataset.lang) return;
+    store.set(LANG, b.dataset.lang);
+    applyLang(b.dataset.lang);
+    phone.src = 'phone/index.html';
+    admin.src = 'admin/index.html';
+  }));
+
   // Reset with an inline confirmation.
   const area = document.getElementById('reset-area');
   area.addEventListener('click', (e) => {
     const id = e.target.id;
     if (id === 'reset') area.innerHTML = '<span class="confirm">Start over with fresh data? <button class="btn primary" id="reset-yes" type="button">Reset</button><button class="btn" id="reset-no" type="button">Cancel</button></span>';
-    if (id === 'reset-no') area.innerHTML = '<button class="btn" id="reset" type="button">Reset demo data</button>';
+    if (id === 'reset-no') area.innerHTML = '<button class="btn" id="reset" type="button" data-km="កំណត់ទិន្នន័យឡើងវិញ">Reset demo data</button>';
     if (id === 'reset-yes') {
       KEYS.forEach(store.del);
       preSignIn();
-      area.innerHTML = '<button class="btn" id="reset" type="button">Reset demo data</button>';
+      area.innerHTML = '<button class="btn" id="reset" type="button" data-km="កំណត់ទិន្នន័យឡើងវិញ">Reset demo data</button>';
       phone.src = 'phone/index.html';
       admin.src = 'admin/index.html';
     }

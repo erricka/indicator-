@@ -23,6 +23,7 @@ import { formatDistance, measureAll } from '@/lib/geo/geofence';
 import { useLiveLocation } from '@/lib/location/useLiveLocation';
 import { scanBus } from '@/lib/scan';
 import { colors, radius, shadow } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 const WALK_M_PER_MIN = 80;
 
@@ -74,8 +75,8 @@ export default function CheckInScreen() {
     setError(null);
     try {
       if (config.requireBiometricPunch && Platform.OS !== 'web') {
-        const ok = await verifyIdentity(isOut ? 'Confirm clock out' : 'Confirm clock in');
-        if (ok === null) throw new Error('Identity check was cancelled.');
+        const ok = await verifyIdentity(isOut ? tr('Confirm clock out') : tr('Confirm clock in'));
+        if (ok === null) throw new Error(tr('Identity check was cancelled.'));
       }
       const fix = await loc.getFreshFix().catch(() => loc.fix);
       const fields: Record<string, string | number | boolean | null | undefined> = {
@@ -107,37 +108,37 @@ export default function CheckInScreen() {
   };
 
   const headline = !t
-    ? 'Loading your shift…'
+    ? tr('Loading your shift…')
     : !next
-      ? 'You are done for today 🎉'
+      ? tr('You are done for today 🎉')
       : networkCheckIn
-        ? `Checking ${isOut ? 'out' : 'in'} on the office network`
+        ? tr(isOut ? 'Checking out on the office network' : 'Checking in on the office network')
         : loc.permission === 'denied' || loc.permission === 'blocked'
-        ? 'Location access is off'
+        ? tr('Location access is off')
         : !onSiteRequired
-          ? `${mode === 'remote' ? 'Remote' : 'Field'} check-in — your location is recorded`
+          ? tr(mode === 'remote' ? 'Remote check-in — your location is recorded' : 'Field check-in — your location is recorded')
           : inside
-            ? `You are in the clock-in area now${next.open ? '' : `, ${isOut ? 'clock-out' : 'clock-in'} available from ${next.opens_at ? fmt.clock(next.opens_at) : ''}`}`
+            ? next.open ? tr('You are in the clock-in area now') : tr('You are in the clock-in area now, clock-in available from {time}', { time: next.opens_at ? fmt.clock(next.opens_at) : '' })
             : inside === false
-              ? 'You are not in the clock-in area yet.'
-              : 'Finding your location…';
+              ? tr('You are not in the clock-in area yet.')
+              : tr('Finding your location…');
   const sub = !next
-    ? 'All sessions are complete. See you next shift!'
+    ? tr('All sessions are complete. See you next shift!')
     : networkCheckIn
-      ? "Location is off, so the office Wi-Fi confirms you're at work."
+      ? tr("Location is off, so the office Wi-Fi confirms you're at work.")
     : !onSiteRequired
-      ? 'GPS must be genuine and accurate.'
+      ? tr('GPS must be genuine and accurate.')
       : inside === false
-        ? verification === 'gps_or_ip' || verification === 'ip' ? "Move closer to the work area, or connect to the office Wi-Fi." : 'Move closer to the work area to clock in.'
-        : next.open ? `Remaining time until you can ${isOut ? 'clock out' : 'clock in'}: now` : `Remaining time until you can clock in is ${waitMin} min.`;
+        ? verification === 'gps_or_ip' || verification === 'ip' ? tr("Move closer to the work area, or connect to the office Wi-Fi.") : tr('Move closer to the work area to clock in.')
+        : next.open ? tr(isOut ? 'You can clock out now.' : 'You can clock in now.') : tr('Remaining time until you can clock in is {n} min.', { n: waitMin });
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.mapLand }}>
       <AttendanceMap areas={areas} fix={loc.fix} inside={inside} focusAreaId={nearest?.area.id} recenterSignal={recenter} insetTop={insets.top + 60} insetBottom={380} style={StyleSheet.absoluteFill} />
       <View style={[styles.topBar, { top: insets.top + 10 }]}>
-        <Pressable onPress={() => router.back()} style={styles.round} accessibilityLabel="Back"><Ionicons name="chevron-back" size={22} color={colors.text} /></Pressable>
-        <View style={styles.pill}><AppText variant="label" weight="semibold">{target ? `${target.name} · ${fmt.time12(target.start)}–${fmt.time12(target.end)}` : 'Check in'}</AppText></View>
-        <Pressable onPress={() => setRecenter((n) => n + 1)} style={styles.round} accessibilityLabel="Re-centre map"><Ionicons name="locate" size={20} color={colors.primary} /></Pressable>
+        <Pressable onPress={() => router.back()} style={styles.round} accessibilityLabel={tr('Back')}><Ionicons name="chevron-back" size={22} color={colors.text} /></Pressable>
+        <View style={styles.pill}><AppText variant="label" weight="semibold">{target ? `${tr(target.name)} · ${fmt.time12(target.start)}–${fmt.time12(target.end)}` : tr('Check in')}</AppText></View>
+        <Pressable onPress={() => setRecenter((n) => n + 1)} style={styles.round} accessibilityLabel={tr('Re-centre map')}><Ionicons name="locate" size={20} color={colors.primary} /></Pressable>
       </View>
 
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
@@ -145,14 +146,14 @@ export default function CheckInScreen() {
         <AppText variant="label" muted weight="regular" style={{ marginTop: 2 }}>{sub}</AppText>
 
         {(loc.permission === 'denied' || loc.permission === 'blocked' || loc.permission === 'undetermined') && (
-          <Button title="Allow location" variant="secondary" icon="navigate-outline" onPress={loc.permission === 'undetermined' ? loc.requestPermission : loc.openSettings} style={{ marginTop: 12 }} />
+          <Button title={tr('Allow location')} variant="secondary" icon="navigate-outline" onPress={loc.permission === 'undetermined' ? loc.requestPermission : loc.openSettings} style={{ marginTop: 12 }} />
         )}
 
-        <AppText variant="label" weight="medium" style={{ marginTop: 14, marginBottom: 8 }}>Estimated</AppText>
+        <AppText variant="label" weight="medium" style={{ marginTop: 14, marginBottom: 8 }}>{tr('Estimated')}</AppText>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={styles.tile}>
             <Ionicons name="time-outline" size={20} color={colors.orange} />
-            <AppText variant="caption" muted style={{ marginTop: 8 }}>Estimated Time</AppText>
+            <AppText variant="caption" muted style={{ marginTop: 8 }}>{tr('Estimated Time')}</AppText>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="walk-outline" size={14} color={colors.text} />
               <AppText weight="semibold">{Math.ceil(distance / WALK_M_PER_MIN)} Min</AppText>
@@ -160,21 +161,21 @@ export default function CheckInScreen() {
           </View>
           <View style={styles.tile}>
             <Ionicons name="location-outline" size={20} color={colors.primary} />
-            <AppText variant="caption" muted style={{ marginTop: 8 }}>Distance to Work</AppText>
-            <AppText weight="semibold">{nearest ? (distance ? formatDistance(distance) : 'Inside') : '—'}</AppText>
+            <AppText variant="caption" muted style={{ marginTop: 8 }}>{tr('Distance to Work')}</AppText>
+            <AppText weight="semibold">{nearest ? (distance ? formatDistance(distance) : tr('Inside')) : '—'}</AppText>
           </View>
         </View>
         <View style={styles.until}>
           <AppText variant="caption" muted>
-            {next && !next.open ? 'Time Until Clock-in ' : target ? 'Remaining time of recent shift ' : ''}
-            <AppText variant="caption" weight="semibold">{next && !next.open ? `${waitMin} minutes` : t && target ? fmt.long(remainingMinutes(t, target, now)) : ''}</AppText>
+            {next && !next.open ? tr('Time Until Clock-in ') : target ? tr('Remaining time of recent shift ') : ''}
+            <AppText variant="caption" weight="semibold">{next && !next.open ? tr('{n} minutes', { n: waitMin }) : t && target ? fmt.long(remainingMinutes(t, target, now)) : ''}</AppText>
             {nearest && <AppText variant="caption" muted>{`  ·  ${nearest.area.name}${loc.fix?.accuracy ? ` · ±${Math.round(loc.fix.accuracy)} m` : ''}`}</AppText>}
           </AppText>
         </View>
 
         {next && allowedModes.length > 1 && (
           <View style={{ marginTop: 12 }}>
-            <Segmented value={mode} onChange={setMode} items={allowedModes.map((m) => ({ value: m, label: m === 'office' ? 'Office' : m === 'remote' ? 'Remote' : 'Field' }))} />
+            <Segmented value={mode} onChange={setMode} items={allowedModes.map((m) => ({ value: m, label: m === 'office' ? tr('Office') : m === 'remote' ? tr('Remote') : tr('Field') }))} />
           </View>
         )}
         {next && (t?.rules.require_selfie || verification === 'qr') && (
@@ -182,13 +183,13 @@ export default function CheckInScreen() {
             {t?.rules.require_selfie && (
               <Pressable onPress={async () => setSelfie(await pickPhoto('camera'))} style={[styles.extra, selfie && { borderColor: colors.green, backgroundColor: colors.greenSoft }]}>
                 {selfie ? <Image source={{ uri: selfie.uri }} style={{ width: 24, height: 24, borderRadius: 12 }} /> : <Ionicons name="camera-outline" size={18} color={colors.primary} />}
-                <AppText variant="label" color={selfie ? colors.green : colors.primary}>{selfie ? 'Selfie ready' : 'Take selfie'}</AppText>
+                <AppText variant="label" color={selfie ? colors.green : colors.primary}>{selfie ? tr('Selfie ready') : tr('Take selfie')}</AppText>
               </Pressable>
             )}
             {verification === 'qr' && (
               <Pressable onPress={() => router.push({ pathname: '/scan', params: { purpose: 'site' } })} style={[styles.extra, qr && { borderColor: colors.green, backgroundColor: colors.greenSoft }]}>
                 <Ionicons name={qr ? 'checkmark-circle' : 'qr-code-outline'} size={18} color={qr ? colors.green : colors.primary} />
-                <AppText variant="label" color={qr ? colors.green : colors.primary}>{qr ? 'QR scanned' : 'Scan site QR'}</AppText>
+                <AppText variant="label" color={qr ? colors.green : colors.primary}>{qr ? tr('QR scanned') : tr('Scan site QR')}</AppText>
               </Pressable>
             )}
           </View>
@@ -196,7 +197,7 @@ export default function CheckInScreen() {
         {error && <View style={{ marginTop: 12 }}><Banner text={error} /></View>}
         {next ? (
           <Button
-            title={isOut ? 'Clock Out' : next.open ? 'Clock In Now' : `Clock In from ${next.opens_at ? fmt.clock(next.opens_at) : ''}`}
+            title={isOut ? tr('Clock Out') : next.open ? tr('Clock In Now') : `Clock In from ${next.opens_at ? fmt.clock(next.opens_at) : ''}`}
             icon={isOut ? 'exit-outline' : 'enter-outline'}
             variant={isOut ? 'primary' : 'primary'}
             disabled={!next.open || (t?.rules.require_selfie && !selfie) || (verification === 'qr' && !qr)}
@@ -205,25 +206,25 @@ export default function CheckInScreen() {
             style={{ marginTop: 14 }}
           />
         ) : (
-          <Button title="Back to home" variant="secondary" onPress={() => router.back()} style={{ marginTop: 14 }} />
+          <Button title={tr('Back to home')} variant="secondary" onPress={() => router.back()} style={{ marginTop: 14 }} />
         )}
       </View>
 
       <Sheet open={confirmOut} onClose={() => setConfirmOut(false)}>
         <View style={{ alignItems: 'center' }}>
           <Ionicons name="exit-outline" size={26} color={colors.primary} />
-          <AppText variant="heading" style={{ marginTop: 6 }}>Confirm Clock Out</AppText>
+          <AppText variant="heading" style={{ marginTop: 6 }}>{tr('Confirm Clock Out')}</AppText>
         </View>
         <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 16, marginHorizontal: -20 }} />
-        <AppText style={{ textAlign: 'center' }}>Are you sure you want to clock out?</AppText>
+        <AppText style={{ textAlign: 'center' }}>{tr('Are you sure you want to clock out?')}</AppText>
         <View style={styles.worked}>
           <AppText variant="label" muted weight="regular" style={{ textAlign: 'center' }}>
-            Worked Hours: You have worked for <AppText variant="label" weight="semibold">{fmt.long(t?.worked_minutes ?? 0)}</AppText> today.
+            {tr('Worked Hours: You have worked for')} <AppText variant="label" weight="semibold">{fmt.long(t?.worked_minutes ?? 0)}</AppText> {tr('today.')}
           </AppText>
         </View>
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
-          <Button title="Yes, Clock Out" onPress={punch} loading={busy} style={{ flex: 1 }} />
-          <Button title="Cancel" variant="secondary" onPress={() => setConfirmOut(false)} style={{ flex: 1 }} />
+          <Button title={tr('Yes, Clock Out')} onPress={punch} loading={busy} style={{ flex: 1 }} />
+          <Button title={tr('Cancel')} variant="secondary" onPress={() => setConfirmOut(false)} style={{ flex: 1 }} />
         </View>
       </Sheet>
 
@@ -233,12 +234,12 @@ export default function CheckInScreen() {
             <View style={[styles.success, { backgroundColor: done.status === 'late' || done.status === 'early' ? colors.amberSoft : colors.greenSoft }]}>
               <Ionicons name="checkmark" size={36} color={done.status === 'late' || done.status === 'early' ? colors.amber : colors.green} />
             </View>
-            <AppText variant="title">{done.type === 'in' ? 'Clocked in' : 'Clocked out'} at {fmt.clock(done.at)}</AppText>
+            <AppText variant="title">{done.type === 'in' ? tr('Clocked in') : tr('Clocked out')} at {fmt.clock(done.at)}</AppText>
             <AppText muted style={{ textAlign: 'center' }}>
-              {done.status === 'late' ? `Late by ${done.offset} min` : done.status === 'early' ? `${Math.abs(done.offset)} min before the end` : 'On time'}
+              {done.status === 'late' ? `Late by ${done.offset} min` : done.status === 'early' ? `${Math.abs(done.offset)} min before the end` : tr('On time')}
               {done.site ? ` · ${done.site}` : ''}
             </AppText>
-            <Button title="Done" onPress={() => router.back()} style={{ alignSelf: 'stretch', marginTop: 16 }} />
+            <Button title={tr('Done')} onPress={() => router.back()} style={{ alignSelf: 'stretch', marginTop: 16 }} />
           </View>
         )}
       </Sheet>

@@ -6,6 +6,7 @@ import { config } from '@/config';
 import { api, sessionStore, signIn as apiSignIn, signOut as apiSignOut } from '@/lib/api/client';
 import type { Me, Tenant } from '@/lib/api/types';
 import { setDisplayTimezone } from '@/lib/format';
+import { hasChosenLang, setLang } from '@/lib/i18n';
 import { registerForPush, unregisterPush } from '@/lib/push';
 import { secureStorage } from '@/lib/storage/secureStorage';
 
@@ -45,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadMe = useCallback(async () => {
     const me = await api<{ type: string; user: Me; tenant: Tenant }>('/me');
     setDisplayTimezone(me.tenant.timezone);
+    // A new device starts in the language the account uses.
+    if (!hasChosenLang() && me.user.language === 'km') setLang('km');
     setUser(me.user);
     setTenant(me.tenant);
     return me;

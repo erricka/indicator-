@@ -6,6 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { AppText } from '@/components/ui/AppText';
 import type { IconName } from '@/components/ui/kit';
 import { colors } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 export type ClockState = 'in' | 'out' | 'done' | 'waiting' | 'missed' | 'off';
 
@@ -52,7 +53,7 @@ export function ClockButton({ state, subtitle, progress, onPress, size = 172, di
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${look.title}, ${subtitle}`}
+        accessibilityLabel={`${tr(look.title)}, ${subtitle}`}
         style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, backgroundColor: look.bg, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.97 : 1 }] }, styles.shadow]}>
         {progress != null && (
           <Svg width={ring} height={ring} style={{ position: 'absolute' }}>
@@ -64,7 +65,7 @@ export function ClockButton({ state, subtitle, progress, onPress, size = 172, di
           </Svg>
         )}
         <Ionicons name={look.icon} size={24} color="#fff" />
-        <AppText weight="semibold" color="#fff" style={{ fontSize: size > 120 ? 22 : 15, lineHeight: size > 120 ? 30 : 20, marginTop: 4 }}>{look.title}</AppText>
+        <AppText weight="semibold" color="#fff" style={{ fontSize: size > 120 ? 22 : 15, lineHeight: size > 120 ? 30 : 20, marginTop: 4 }} numberOfLines={1} adjustsFontSizeToFit>{tr(look.title)}</AppText>
         <AppText variant="caption" color="rgba(255,255,255,0.85)" numberOfLines={1} style={{ maxWidth: size - 32 }}>{subtitle}</AppText>
       </Pressable>
     </View>

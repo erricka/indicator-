@@ -8,32 +8,33 @@ import { useAuth } from '@/lib/auth';
 import { fmt } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import type { Balance, Employee, LeaveRequest } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
-const PART: Record<LeaveRequest['part'], string> = { full: 'Full day', am: 'Morning', pm: 'Afternoon', time: 'Hours' };
+const PART: Record<LeaveRequest['part'], string> = { full: tr('Full day'), am: tr('Morning'), pm: tr('Afternoon'), time: tr('Hours') };
 
 export function LeavePage() {
   return (
     <div className="pb-10">
-      <PageHeader title="Leave" subtitle="Approve time off and keep an eye on every balance. Balances renew automatically each year." />
+      <PageHeader title={tr('Leave')} subtitle={tr('Approve time off and keep an eye on every balance. Balances renew automatically each year.')} />
       <RequestsBoard<LeaveRequest>
         endpoint="/leave/requests"
         queryKey="leave"
         noun="leave"
         summary={(r) => (
           <span className="inline-flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold"><span className="size-2 rounded-full" style={{ background: r.type.color ?? '#8b5cf6' }} />{r.type.name}</span>
+            <span className="inline-flex items-center gap-1.5 font-semibold"><span className="size-2 rounded-full" style={{ background: r.type.color ?? '#8b5cf6' }} />{tr(r.type.name)}</span>
             <span>· {fmt.range(r.start_date, r.end_date)}</span>
-            {r.part !== 'full' && <Chip tone="purple">{r.part === 'time' ? `${r.start_time}–${r.end_time}` : PART[r.part]}</Chip>}
+            {r.part !== 'full' && <Chip tone="purple">{r.part === 'time' ? `${r.start_time}–${r.end_time}` : tr(PART[r.part])}</Chip>}
             <span className="text-muted">· {fmt.days(r.days)}</span>
           </span>
         )}
         detail={(r) => [
-          ['Type', r.type.name],
-          ['Dates', fmt.range(r.start_date, r.end_date)],
-          ['Part of day', r.part === 'time' ? `${r.start_time} – ${r.end_time}` : PART[r.part]],
-          ['Working days', fmt.days(r.days)],
+          [tr('Type'), r.type.name],
+          [tr('Dates'), fmt.range(r.start_date, r.end_date)],
+          [tr('Part of day'), r.part === 'time' ? `${r.start_time} – ${r.end_time}` : PART[r.part]],
+          [tr('Working days'), fmt.days(r.days)],
         ]}
-        extraTabs={[{ value: 'balances', label: 'Balances', render: () => <Balances /> }]}
+        extraTabs={[{ value: 'balances', label: tr('Balances'), render: () => <Balances /> }]}
       />
     </div>
   );
@@ -47,13 +48,13 @@ function Balances() {
   const balances = useQuery({ queryKey: ['balances', id], enabled: !!id, queryFn: () => api<{ data: Balance[] }>('/leave/balances', { query: { user_id: id } }).then((r) => r.data) });
   const [edit, setEdit] = useState<Balance | null>(null);
   const [days, setDays] = useState('');
-  const save = useAction(() => api(`/leave/balances/${edit!.balance_id}`, { method: 'PATCH', body: { entitled_days: Number(days) } }), { success: 'Entitlement updated.', invalidate: [['balances']], onSuccess: () => setEdit(null) });
+  const save = useAction(() => api(`/leave/balances/${edit!.balance_id}`, { method: 'PATCH', body: { entitled_days: Number(days) } }), { success: tr('Entitlement updated.'), invalidate: [['balances']], onSuccess: () => setEdit(null) });
   const person = people.data?.find((p) => String(p.id) === id);
 
   return (
     <div className="grid gap-4 px-4 sm:px-6 lg:grid-cols-[320px_1fr]">
       <Card className="p-5">
-        <Field label="Employee">
+        <Field label={tr('Employee')}>
           <Select value={id} onChange={(e) => setUserId(e.target.value)}>
             {people.data?.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.employee_code}</option>)}
           </Select>
@@ -70,7 +71,7 @@ function Balances() {
         <p className="mt-5 text-[13px] leading-relaxed text-muted">Each year a new balance row is created for every leave type; past years stay on record for reporting.</p>
       </Card>
       <Card className="overflow-hidden">
-        {balances.data?.length === 0 && <Empty title="No leave types" body="Add leave types in Settings." />}
+        {balances.data?.length === 0 && <Empty title={tr('No leave types')} body={tr('Add leave types in Settings.')} />}
         <div className="grid gap-px bg-line sm:grid-cols-2">
           {balances.data?.map((b) => {
             const pct = b.entitled > 0 ? Math.min(100, ((b.used + b.pending) / b.entitled) * 100) : 0;
@@ -78,33 +79,33 @@ function Balances() {
               <div key={b.leave_type_id} className="bg-surface p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-[15px] font-semibold text-ink"><span className="size-2.5 rounded-full" style={{ background: b.color ?? '#8b5cf6' }} />{b.name}</div>
-                    <div className="mt-0.5 text-xs text-muted">{fmt.day(b.period_start)} {b.period_start.slice(0, 4)} – {fmt.day(b.period_end)} {b.period_end.slice(0, 4)} · {b.is_paid ? 'Paid' : 'Unpaid'}</div>
+                    <div className="flex items-center gap-2 text-[15px] font-semibold text-ink"><span className="size-2.5 rounded-full" style={{ background: b.color ?? '#8b5cf6' }} />{tr(b.name)}</div>
+                    <div className="mt-0.5 text-xs text-muted">{fmt.day(b.period_start)} {b.period_start.slice(0, 4)} – {fmt.day(b.period_end)} {b.period_end.slice(0, 4)} · {b.is_paid ? tr('Paid') : tr('Unpaid')}</div>
                   </div>
                   {can('leave.manage') && (
-                    <button className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink" aria-label={`Edit ${b.name} entitlement`} onClick={() => (setEdit(b), setDays(String(b.entitled)))}>
+                    <button className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink" aria-label={`Edit ${tr(b.name)} entitlement`} onClick={() => (setEdit(b), setDays(String(b.entitled)))}>
                       <Pencil className="size-4" />
                     </button>
                   )}
                 </div>
                 <div className="mt-4 flex items-end gap-2">
                   <span className="text-3xl font-semibold text-ink tabular-nums">{b.remaining}</span>
-                  <span className="pb-1 text-sm text-muted">of {b.entitled} days left</span>
+                  <span className="pb-1 text-sm text-muted">{tr('of {n} days left', { n: b.entitled })}</span>
                 </div>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-subtle">
                   <div className="h-full rounded-full" style={{ width: `${pct}%`, background: b.color ?? '#8b5cf6' }} />
                 </div>
                 <div className="mt-2 flex gap-4 text-xs text-muted">
-                  <span>Used <b className="text-ink">{b.used}</b></span>
-                  <span>Pending <b className="text-ink">{b.pending}</b></span>
+                  <span>{tr('Used')} <b className="text-ink">{b.used}</b></span>
+                  <span>{tr('Pending')} <b className="text-ink">{b.pending}</b></span>
                 </div>
               </div>
             );
           })}
         </div>
       </Card>
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={`Adjust ${edit?.name ?? ''}`} description={`${person?.name} · this period only`} footer={<><Button onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>Save</Button></>}>
-        <Field label="Entitled days" hint="Used days are kept; the remaining balance updates right away.">
+      <Modal open={!!edit} onClose={() => setEdit(null)} title={`Adjust ${edit?.name ?? ''}`} description={`${person?.name} · this period only`} footer={<><Button onClick={() => setEdit(null)}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
+        <Field label={tr('Entitled days')} hint={tr('Used days are kept; the remaining balance updates right away.')}>
           <Input type="number" step="0.5" min="0" value={days} onChange={(e) => setDays(e.target.value)} />
         </Field>
       </Modal>

@@ -9,6 +9,7 @@ import { useDebounced } from '@/lib/hooks';
 import type { Employee } from '@/lib/types';
 import { useNav } from './Layout';
 import { Avatar, cx } from './ui';
+import { tr } from '@/lib/i18n';
 
 type Result = { key: string; label: string; hint: string; to: string; person?: Employee };
 
@@ -26,7 +27,7 @@ export function QuickSearch({ open, onClose }: { open: boolean; onClose: () => v
   });
 
   const pages = useMemo(
-    () => nav.flatMap((g) => (g.to ? [{ label: g.label, to: g.to, hint: 'Page' }] : g.children!.map((c) => ({ label: c.label, to: c.to, hint: g.label })))),
+    () => nav.flatMap((g) => (g.to ? [{ label: g.label, to: g.to, hint: tr('Page') }] : g.children!.map((c) => ({ label: c.label, to: c.to, hint: g.label })))),
     [nav],
   );
   const results: Result[] = [
@@ -63,7 +64,7 @@ export function QuickSearch({ open, onClose }: { open: boolean; onClose: () => v
               if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(a - 1, 0)));
               if (e.key === 'Enter') go(results[active]);
             }}
-            placeholder="Search pages and people…"
+            placeholder={tr('Search pages and people…')}
             className="h-14 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted"
           />
           <kbd className="rounded-md border border-line-strong px-1.5 py-0.5 text-[11px] text-muted">ESC</kbd>

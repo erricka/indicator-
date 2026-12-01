@@ -1,6 +1,7 @@
 import { StyleSheet, Text, type TextProps } from 'react-native';
 
-import { colors, font, type FontWeight } from '@/theme';
+import { getLang } from '@/lib/i18n';
+import { colors, font, fontKm, type FontWeight } from '@/theme';
 
 type Variant = 'hero' | 'display' | 'title' | 'heading' | 'body' | 'label' | 'caption' | 'clock';
 
@@ -38,12 +39,16 @@ export type AppTextProps = TextProps & {
  * so each weight maps to its own Poppins family.
  */
 export function AppText({ variant = 'body', weight, color, muted, style, ...rest }: AppTextProps) {
+  const km = getLang() === 'km';
+  const w = weight ?? defaultWeight[variant];
   return (
     <Text
       {...rest}
       style={[
         variants[variant],
-        { fontFamily: font[weight ?? defaultWeight[variant]], color: color ?? (muted ? colors.textMuted : colors.text) },
+        // Khmer stacks vowels and subscripts above and below the line, so it needs more height.
+        km && { lineHeight: Math.round((variants[variant].lineHeight ?? 20) * 1.3) },
+        { fontFamily: (km ? fontKm : font)[w], color: color ?? (muted ? colors.textMuted : colors.text) },
         style,
       ]}
     />
