@@ -2,6 +2,8 @@
  * Small fetch client for the KHCOLO Atten API (OAuth2 password + rotating
  * refresh tokens). Access tokens are short-lived; a 401 triggers one refresh.
  */
+import { lang } from './i18n';
+
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1';
 const STORE = 'khatt.session';
 
@@ -139,6 +141,7 @@ async function send(path: string, opts: Options, retry = true): Promise<Response
     method: opts.method ?? 'GET',
     headers: {
       Accept: 'application/json',
+      'Accept-Language': lang,
       ...(isForm || opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(current ? { Authorization: `Bearer ${current.access_token}` } : {}),
     },

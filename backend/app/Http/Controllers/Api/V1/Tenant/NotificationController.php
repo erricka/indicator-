@@ -80,7 +80,7 @@ class NotificationController extends Controller
             ->when($data['department_ids'] ?? null, fn ($q, $ids) => $q->whereIn('department_id', Department::descendantIdsOf($ids)))
             ->when($data['user_ids'] ?? null, fn ($q, $ids) => $q->whereIn('id', $ids))
             ->get();
-        $notification = new AppNotification('announcement', $data['title'], $data['body'], ['screen' => 'notifications', 'from' => $request->user()->name]);
+        $notification = new AppNotification('announcement', $data['title'], $data['body'], ['screen' => 'notifications', 'from' => $request->user()->name], translate: false);
         foreach ($recipients as $user) {
             $user->notify($notification);
         }

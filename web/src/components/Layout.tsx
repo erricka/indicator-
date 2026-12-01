@@ -11,9 +11,11 @@ import { fmt } from '@/lib/format';
 import { usePendingCounts, useTheme } from '@/lib/hooks';
 import type { Notice, Permission } from '@/lib/types';
 import { ChangePasswordModal } from './ChangePassword';
+import { LanguageSwitch } from './LanguageSwitch';
 import { Logo } from './Logo';
 import { QuickSearch } from './QuickSearch';
 import { Avatar, Badge, cx } from './ui';
+import { tr } from '@/lib/i18n';
 
 type Item = { to: string; label: string; perms?: Permission[]; badge?: number };
 type Group = { key: string; label: string; icon: ReactNode; to?: string; perms?: Permission[]; children?: Item[] };
@@ -23,32 +25,32 @@ export function useNav(): Group[] {
   const pending = usePendingCounts(can('requests.approve'));
   const p = pending.data;
   const groups: Group[] = [
-    { key: 'dashboard', label: 'Dashboard', icon: <Activity className="size-[18px]" />, to: '/', perms: ['reports.department', 'reports.all', 'checkin.control', 'staff.create'] },
-    { key: 'me', label: 'My Attendance', icon: <LayoutDashboard className="size-[18px]" />, to: '/me' },
-    { key: 'calendar', label: 'Calendar', icon: <CalendarDays className="size-[18px]" />, to: '/calendar' },
+    { key: 'dashboard', label: tr('Dashboard'), icon: <Activity className="size-[18px]" />, to: '/', perms: ['reports.department', 'reports.all', 'checkin.control', 'staff.create'] },
+    { key: 'me', label: tr('My Attendance'), icon: <LayoutDashboard className="size-[18px]" />, to: '/me' },
+    { key: 'calendar', label: tr('Calendar'), icon: <CalendarDays className="size-[18px]" />, to: '/calendar' },
     {
-      key: 'company', label: 'Company', icon: <Building2 className="size-[18px]" />, perms: ['staff.create', 'staff.manage', 'settings.manage', 'checkin.control'],
+      key: 'company', label: tr('Company'), icon: <Building2 className="size-[18px]" />, perms: ['staff.create', 'staff.manage', 'settings.manage', 'checkin.control'],
       children: [
-        { to: '/company/employees', label: 'Employees', perms: ['staff.create', 'staff.manage', 'checkin.control'] },
-        { to: '/company/structure', label: 'Structure', perms: ['settings.manage'] },
-        { to: '/company/sites', label: 'Work Sites', perms: ['settings.manage'] },
-        { to: '/company/schedules', label: 'Working Hours', perms: ['settings.manage'] },
-        { to: '/company/roster', label: 'Roster', perms: ['checkin.control'] },
-        { to: '/company/holidays', label: 'Public Holidays', perms: ['settings.manage'] },
+        { to: '/company/employees', label: tr('Employees'), perms: ['staff.create', 'staff.manage', 'checkin.control'] },
+        { to: '/company/structure', label: tr('Structure'), perms: ['settings.manage'] },
+        { to: '/company/sites', label: tr('Work Sites'), perms: ['settings.manage'] },
+        { to: '/company/schedules', label: tr('Working Hours'), perms: ['settings.manage'] },
+        { to: '/company/roster', label: tr('Roster'), perms: ['checkin.control'] },
+        { to: '/company/holidays', label: tr('Public Holidays'), perms: ['settings.manage'] },
       ],
     },
     {
-      key: 'activities', label: 'Activities', icon: <Clock3 className="size-[18px]" />, perms: ['reports.department', 'reports.all', 'requests.approve', 'checkin.control'],
+      key: 'activities', label: tr('Activities'), icon: <Clock3 className="size-[18px]" />, perms: ['reports.department', 'reports.all', 'requests.approve', 'checkin.control'],
       children: [
-        { to: '/activities/attendance', label: 'Attendance', perms: ['reports.department', 'reports.all'] },
-        { to: '/activities/leave', label: 'Leave', perms: ['requests.approve', 'leave.manage'], badge: p?.leave },
-        { to: '/activities/missed', label: 'Missed Punch', perms: ['requests.approve'], badge: p?.corrections },
-        { to: '/activities/overtime', label: 'Overtime', perms: ['requests.approve'], badge: p?.overtime },
-        { to: '/activities/check-ins', label: 'Check-in Control', perms: ['checkin.control', 'corrections.edit'] },
+        { to: '/activities/attendance', label: tr('Attendance'), perms: ['reports.department', 'reports.all'] },
+        { to: '/activities/leave', label: tr('Leave'), perms: ['requests.approve', 'leave.manage'], badge: p?.leave },
+        { to: '/activities/missed', label: tr('Missed Punch'), perms: ['requests.approve'], badge: p?.corrections },
+        { to: '/activities/overtime', label: tr('Overtime'), perms: ['requests.approve'], badge: p?.overtime },
+        { to: '/activities/check-ins', label: tr('Check-in Control'), perms: ['checkin.control', 'corrections.edit'] },
       ],
     },
-    { key: 'reports', label: 'Reports', icon: <FileBarChart2 className="size-[18px]" />, to: '/reports' },
-    { key: 'announcements', label: 'Announcements', icon: <Megaphone className="size-[18px]" />, to: '/announcements', perms: ['settings.manage'] },
+    { key: 'reports', label: tr('Reports'), icon: <FileBarChart2 className="size-[18px]" />, to: '/reports' },
+    { key: 'announcements', label: tr('Announcements'), icon: <Megaphone className="size-[18px]" />, to: '/announcements', perms: ['settings.manage'] },
   ];
   return groups
     .map((g) => ({ ...g, children: g.children?.filter((c) => !c.perms || can(...c.perms)) }))
@@ -114,10 +116,10 @@ function ThemeSwitch() {
   return (
     <div className="flex rounded-xl border border-line bg-subtle p-1 shadow-card">
       <button onClick={() => set('light')} className={cx(btn, !dark ? 'bg-surface text-ink shadow-card ring-1 ring-line' : 'text-muted')}>
-        <Sun className="size-4" /> Light
+        <Sun className="size-4" /> {tr('Light')}
       </button>
       <button onClick={() => set('dark')} className={cx(btn, dark ? 'bg-surface text-ink shadow-card ring-1 ring-line' : 'text-muted')}>
-        <Moon className="size-4" /> Dark
+        <Moon className="size-4" /> {tr('Dark')}
       </button>
     </div>
   );
@@ -140,11 +142,11 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
       <div className="mt-4 space-y-1">
         {can('settings.manage', 'leave.manage') && (
           <NavLink to="/settings" onClick={onNavigate} className={({ isActive }) => cx('flex h-10 items-center gap-3 rounded-[10px] px-3 text-[15px] font-medium', isActive ? 'bg-subtle text-ink ring-1 ring-line' : 'text-ink-2 hover:bg-subtle')}>
-            <Settings className="size-[18px]" /> Settings
+            <Settings className="size-[18px]" /> {tr('Settings')}
           </NavLink>
         )}
         <NavLink to="/account" onClick={onNavigate} className={({ isActive }) => cx('flex h-10 items-center gap-3 rounded-[10px] px-3 text-[15px] font-medium', isActive ? 'bg-subtle text-ink ring-1 ring-line' : 'text-ink-2 hover:bg-subtle')}>
-          <UserRound className="size-[18px]" /> My Account
+          <UserRound className="size-[18px]" /> {tr('My Account')}
         </NavLink>
       </div>
       <div className="mt-5">
@@ -172,7 +174,7 @@ function NotificationsMenu() {
   const unread = q.data?.unread ?? 0;
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-label="Notifications" className="relative grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface text-ink-2 shadow-card hover:bg-subtle">
+      <button onClick={() => setOpen((o) => !o)} aria-label={tr('Notifications')} className="relative grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface text-ink-2 shadow-card hover:bg-subtle">
         <Bell className="size-[18px]" />
         {unread > 0 && <span className="absolute -top-1 -right-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-surface">{unread > 9 ? '9+' : unread}</span>}
       </button>
@@ -181,17 +183,17 @@ function NotificationsMenu() {
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="animate-pop absolute right-0 z-40 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-line bg-surface shadow-pop">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <div className="font-semibold text-ink">Notifications</div>
-              {unread > 0 && <button onClick={readAll} className="text-[13px] font-semibold text-brand-500">Mark all read</button>}
+              <div className="font-semibold text-ink">{tr('Notifications')}</div>
+              {unread > 0 && <button onClick={readAll} className="text-[13px] font-semibold text-brand-500">{tr('Mark all read')}</button>}
             </div>
             <div className="max-h-[420px] overflow-y-auto scrollbar-thin">
-              {(q.data?.data ?? []).length === 0 && <div className="px-4 py-10 text-center text-sm text-muted">You're all caught up.</div>}
+              {(q.data?.data ?? []).length === 0 && <div className="px-4 py-10 text-center text-sm text-muted">{tr("You're all caught up.")}</div>}
               {q.data?.data.slice(0, 30).map((n) => (
                 <button key={n.id} onClick={() => go(n)} className="flex w-full gap-3 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-subtle">
                   <span className={cx('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-brand-500')} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-ink">{n.data.title}</span>
-                    <span className="mt-0.5 block text-[13px] text-muted">{n.data.body}</span>
+                    <span className="block text-sm font-semibold text-ink">{tr(n.data.title)}</span>
+                    <span className="mt-0.5 block text-[13px] text-muted">{tr(n.data.body)}</span>
                   </span>
                   <span className="shrink-0 text-xs text-muted">{fmt.ago(n.created_at)}</span>
                 </button>
@@ -231,13 +233,13 @@ function UserMenu() {
             </div>
             <div className="my-1 h-px bg-line" />
             <button onClick={() => (setOpen(false), navigate('/account'))} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-sm text-ink-2 hover:bg-subtle">
-              <UserRound className="size-4" /> My account
+              <UserRound className="size-4" /> {tr('My account')}
             </button>
             <button onClick={() => (setOpen(false), setPw(true))} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-sm text-ink-2 hover:bg-subtle">
-              <KeyRound className="size-4" /> Change password
+              <KeyRound className="size-4" /> {tr('Change password')}
             </button>
             <button onClick={() => logout().then(() => navigate('/login'))} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10">
-              <LogOut className="size-4" /> Sign out
+              <LogOut className="size-4" /> {tr('Sign out')}
             </button>
           </div>
         </>
@@ -275,7 +277,7 @@ export function AppLayout() {
       {mobileNav && (
         <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMobileNav(false)}>
           <aside className="animate-slide h-full w-[284px] bg-surface shadow-pop" onClick={(e) => e.stopPropagation()}>
-            <button className="absolute top-5 left-[244px] rounded-lg p-1 text-muted" onClick={() => setMobileNav(false)} aria-label="Close menu">
+            <button className="absolute top-5 left-[244px] rounded-lg p-1 text-muted" onClick={() => setMobileNav(false)} aria-label={tr('Close menu')}>
               <X className="size-5" />
             </button>
             <Sidebar onNavigate={() => setMobileNav(false)} />
@@ -284,7 +286,7 @@ export function AppLayout() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-[76px] shrink-0 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
-          <button className="grid size-10 place-items-center rounded-[10px] border border-line-strong lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open menu">
+          <button className="grid size-10 place-items-center rounded-[10px] border border-line-strong lg:hidden" onClick={() => setMobileNav(true)} aria-label={tr('Open menu')}>
             <Menu className="size-5" />
           </button>
           <button
@@ -292,15 +294,16 @@ export function AppLayout() {
             className="flex h-11 w-full max-w-[500px] min-w-0 items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 text-left text-[15px] text-muted shadow-card hover:border-muted/40"
           >
             <Search className="size-[18px] shrink-0" />
-            <span className="flex-1 truncate">Search anything ...</span>
+            <span className="flex-1 truncate">{tr('Search anything ...')}</span>
             <span className="hidden items-center gap-1.5 text-sm text-ink-2 md:flex">
-              <kbd className="grid h-6 min-w-6 place-items-center rounded-md border border-line-strong px-1 text-xs">{isMac ? '⌘' : 'Ctrl'}</kbd>+
+              <kbd className="grid h-6 min-w-6 place-items-center rounded-md border border-line-strong px-1 text-xs">{isMac ? '⌘' : tr('Ctrl')}</kbd>+
               <kbd className="grid size-6 place-items-center rounded-md border border-line-strong text-xs">K</kbd>
-              <span className="ml-1">Quick search</span>
+              <span className="ml-1">{tr('Quick search')}</span>
             </span>
           </button>
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
-            <button onClick={() => navigate('/announcements')} className="hidden size-10 place-items-center rounded-[10px] border border-line-strong bg-surface text-ink-2 shadow-card hover:bg-subtle sm:grid" aria-label="Announcements">
+            <LanguageSwitch signedIn className="hidden md:flex" />
+            <button onClick={() => navigate('/announcements')} className="hidden size-10 place-items-center rounded-[10px] border border-line-strong bg-surface text-ink-2 shadow-card hover:bg-subtle sm:grid" aria-label={tr('Announcements')}>
               <MessageSquareText className="size-[18px]" />
             </button>
             <NotificationsMenu />
@@ -309,7 +312,7 @@ export function AppLayout() {
         </header>
         {mustChange && (
           <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-6 py-2.5 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-            <ClipboardCheck className="size-4" /> You're using a temporary password. Choose your own in <button className="font-semibold underline" onClick={() => navigate('/account')}>My Account</button>.
+            <ClipboardCheck className="size-4" /> {tr("You're using a temporary password. Choose your own in")} <button className="font-semibold underline" onClick={() => navigate('/account')}>{tr('My Account')}</button>.
           </div>
         )}
         <main className="min-w-0 flex-1 overflow-y-auto scrollbar-thin">

@@ -1,4 +1,5 @@
 import type { DayStatus } from '@/lib/api/types';
+import { getLang, locale, tr, formatDate } from '@/lib/i18n';
 import type { Tone } from '@/components/ui/kit';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -34,39 +35,39 @@ export const fmt = {
     const [h, m] = hhmm.split(':').map(Number);
     return `${((h + 11) % 12) + 1}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
   },
-  clock: (iso: string) => new Date(iso).toLocaleTimeString('en-US', inTz({ hour: 'numeric', minute: '2-digit' })),
-  dayLabel: (s: string) => parseDate(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }),
-  dayShort: (s: string) => parseDate(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }),
-  day: (s: string) => parseDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+  clock: (iso: string) => new Date(iso).toLocaleTimeString(getLang() === 'km' ? 'km-KH' : 'en-US', inTz({ hour: 'numeric', minute: '2-digit' })),
+  dayLabel: (s: string) => formatDate(parseDate(s), { weekday: 'long', day: 'numeric', month: 'short' }),
+  dayShort: (s: string) => formatDate(parseDate(s), { weekday: 'short', day: 'numeric', month: 'short' }),
+  day: (s: string) => formatDate(parseDate(s), { day: 'numeric', month: 'short' }),
   range: (a: string, b: string) => (a === b ? fmt.dayShort(a) : `${fmt.day(a)} – ${fmt.day(b)}`),
-  month: (key: string) => parseDate(`${key}-01`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }),
+  month: (key: string) => formatDate(parseDate(`${key}-01`), { month: 'long', year: 'numeric' }),
   /** 465 → "7 hours 45 minutes" (the design's wording). */
   long(min: number) {
     const h = Math.floor(min / 60);
     const m = min % 60;
-    const hs = h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : '';
-    const ms = m || !h ? `${m} ${m === 1 ? 'minute' : 'minutes'}` : '';
+    const hs = h ? tr(h === 1 ? '{n} hour' : '{n} hours', { n: h }) : '';
+    const ms = m || !h ? tr(m === 1 ? '{n} minute' : '{n} minutes', { n: m }) : '';
     return [hs, ms].filter(Boolean).join(' ');
   },
-  hours: (min: number) => `${Math.round(min / 60)}h`,
+  hours: (min: number) => tr('{n}h', { n: Math.round(min / 60) }),
   short(min: number) {
     const h = Math.floor(min / 60);
     const m = min % 60;
-    return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+    return h ? (m ? tr('{h}h {m}m', { h, m }) : tr('{n}h', { n: h })) : tr('{n}m', { n: m });
   },
-  days: (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(2))} ${n === 1 ? 'day' : 'days'}`,
+  days: (n: number) => tr(n === 1 ? '{n} day' : '{n} days', { n: Number.isInteger(n) ? n : Number(n.toFixed(2)) }),
   ago(iso: string) {
     const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-    if (s < 60) return 'Just now';
-    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    if (s < 60) return tr('Just now');
+    if (s < 3600) return tr('{n} min ago', { n: Math.floor(s / 60) });
+    if (s < 86400) return tr('{n} h ago', { n: Math.floor(s / 3600) });
+    return formatDate(new Date(iso), { day: 'numeric', month: 'short' });
   },
 };
 
 export function greeting(d = new Date()) {
   const h = Number(d.toLocaleTimeString('en-GB', inTz({ hour: '2-digit', hour12: false })).slice(0, 2)) % 24;
-  return h < 12 ? 'Good Morning!' : h < 17 ? 'Good Afternoon!' : 'Good Evening!';
+  return tr(h < 12 ? 'Good Morning!' : h < 17 ? 'Good Afternoon!' : 'Good Evening!');
 }
 
 export const STATUS: Record<DayStatus, { label: string; tone: Tone }> = {

@@ -2,6 +2,7 @@ import type { ClockState } from '@/components/attendance/ClockButton';
 import type { Session, Today } from '@/lib/api/types';
 
 import { fmt } from './format';
+import { tr } from './i18n';
 
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
@@ -21,7 +22,7 @@ export type SessionView = { session: Session; state: ClockState; subtitle: strin
 export function sessionViews(today: Today, now = new Date()): SessionView[] {
   const nowMin = companyMinutes(today.timezone, now);
   return today.sessions.map((s, i) => {
-    const label = `Shift ${i + 1} · ${s.name}`;
+    const label = tr('Shift {n} · {name}', { n: i + 1, name: tr(s.name) });
     const start = toMin(s.start);
     const end = toMin(s.end);
     const isNext = today.next?.timetable_id === s.timetable_id;
@@ -33,10 +34,10 @@ export function sessionViews(today: Today, now = new Date()): SessionView[] {
     if (isNext && today.next?.type === 'in') {
       if (today.next.open) return { session: s, state: 'in', subtitle: label, progress: null, actionable: true };
       const opens = today.next.opens_at ? fmt.clock(today.next.opens_at) : fmt.time12(s.start);
-      return { session: s, state: 'waiting', subtitle: `Opens ${opens}`, progress: null, actionable: true };
+      return { session: s, state: 'waiting', subtitle: tr('Opens {time}', { time: opens }), progress: null, actionable: true };
     }
-    if (nowMin > end) return { session: s, state: 'missed', subtitle: `${s.name} · no check-in`, progress: null, actionable: false };
-    return { session: s, state: 'waiting', subtitle: `${s.name} · ${fmt.time12(s.start)}`, progress: null, actionable: false };
+    if (nowMin > end) return { session: s, state: 'missed', subtitle: tr('{name} · no check-in', { name: tr(s.name) }), progress: null, actionable: false };
+    return { session: s, state: 'waiting', subtitle: `${tr(s.name)} · ${fmt.time12(s.start)}`, progress: null, actionable: false };
   });
 }
 

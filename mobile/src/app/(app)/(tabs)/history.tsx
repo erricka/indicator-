@@ -8,6 +8,7 @@ import { useHistory } from '@/lib/api/queries';
 import type { Day } from '@/lib/api/types';
 import { companyToday, fmt, monthKey, parseDate, STATUS } from '@/lib/format';
 import { colors } from '@/theme';
+import { tr, formatDate, WEEK_INITIALS } from '@/lib/i18n';
 
 const REST = ['weekend', 'holiday', 'day_off'];
 
@@ -23,19 +24,19 @@ export default function HistoryScreen() {
   const today = companyToday();
 
   return (
-    <Screen title="History" tabBar refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.primary} />}>
+    <Screen title={tr('History')} tabBar refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.primary} />}>
       <View style={styles.monthBar}>
-        <Pressable onPress={() => shift(-1)} style={styles.nav} accessibilityLabel="Previous month"><Ionicons name="chevron-back" size={18} color={colors.text} /></Pressable>
+        <Pressable onPress={() => shift(-1)} style={styles.nav} accessibilityLabel={tr('Previous month')}><Ionicons name="chevron-back" size={18} color={colors.text} /></Pressable>
         <AppText variant="heading">{fmt.month(month)}</AppText>
-        <Pressable onPress={() => shift(1)} style={styles.nav} accessibilityLabel="Next month"><Ionicons name="chevron-forward" size={18} color={colors.text} /></Pressable>
+        <Pressable onPress={() => shift(1)} style={styles.nav} accessibilityLabel={tr('Next month')}><Ionicons name="chevron-forward" size={18} color={colors.text} /></Pressable>
       </View>
 
       <View style={styles.stats}>
         {[
-          ['Present', s ? `${s.present_days}/${s.working_days_to_date}` : '—', colors.green],
-          ['Late', s?.late_count ?? '—', colors.amber],
-          ['Absent', s?.absent_days ?? '—', colors.red],
-          ['Hours', s ? fmt.hours(s.worked_minutes) : '—', colors.primary],
+          [tr('Present'), s ? `${s.present_days}/${s.working_days_to_date}` : '—', colors.green],
+          [tr('Late'), s?.late_count ?? '—', colors.amber],
+          [tr('Absent'), s?.absent_days ?? '—', colors.red],
+          [tr('Hours'), s ? fmt.hours(s.worked_minutes) : '—', colors.primary],
         ].map(([l, v, c]) => (
           <View key={l as string} style={styles.stat}>
             <AppText weight="semibold" style={{ fontSize: 18, lineHeight: 26 }} color={c as string}>{String(v)}</AppText>
@@ -46,7 +47,7 @@ export default function HistoryScreen() {
 
       <Card style={{ marginTop: 14 }}>
         <View style={styles.calendar}>
-          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <AppText key={i} variant="caption" muted style={styles.calHead}>{d}</AppText>)}
+          {WEEK_INITIALS().map((d, i) => <AppText key={i} variant="caption" muted style={styles.calHead}>{d}</AppText>)}
           {Array.from({ length: lead }).map((_, i) => <View key={`b${i}`} style={styles.calCell} />)}
           {(q.data?.data ?? []).map((d) => {
             const tone = d.status === 'upcoming' ? null : TONE[STATUS[d.status].tone];
@@ -71,19 +72,19 @@ export default function HistoryScreen() {
             <Card key={d.date} onPress={() => setOpen(d)} style={styles.dayRow}>
               <View style={styles.dateBox}>
                 <AppText weight="semibold" style={{ fontSize: 17, lineHeight: 22 }}>{Number(d.date.slice(8))}</AppText>
-                <AppText variant="caption" muted>{parseDate(d.date).toLocaleDateString('en-GB', { weekday: 'short' })}</AppText>
+                <AppText variant="caption" muted>{formatDate(parseDate(d.date), { weekday: 'short' })}</AppText>
               </View>
               <View style={{ flex: 1, gap: 2 }}>
                 {REST.includes(d.status) ? (
-                  <AppText weight="medium" color={colors.textMuted}>{d.holiday ?? meta.label}</AppText>
+                  <AppText weight="medium" color={colors.textMuted}>{d.holiday ?? tr(meta.label)}</AppText>
                 ) : d.status === 'leave' ? (
-                  <AppText weight="medium">{d.leave?.name ?? 'Leave'}</AppText>
+                  <AppText weight="medium">{d.leave?.name ? tr(d.leave.name) : tr('Leave')}</AppText>
                 ) : (
                   <AppText weight="medium">{first ? first.time : '--:--'}  →  {last ? last.time : '--:--'}</AppText>
                 )}
-                <AppText variant="caption" muted>{d.worked_minutes ? `${fmt.short(d.worked_minutes)} worked` : d.shift ?? ' '}</AppText>
+                <AppText variant="caption" muted>{d.worked_minutes ? tr('{time} worked', { time: fmt.short(d.worked_minutes) }) : d.shift ?? ' '}</AppText>
               </View>
-              <Chip label={meta.label} tone={meta.tone} />
+              <Chip label={tr(meta.label)} tone={meta.tone} />
             </Card>
           );
         })}
@@ -93,22 +94,22 @@ export default function HistoryScreen() {
         {open && (
           <View style={{ gap: 12 }}>
             <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
-              <Chip label={STATUS[open.status].label} tone={STATUS[open.status].tone} />
+              <Chip label={tr(STATUS[open.status].label)} tone={STATUS[open.status].tone} />
               {open.shift && <Chip label={open.shift} icon="briefcase-outline" />}
             </View>
-            {open.punches.length === 0 && <AppText muted style={{ textAlign: 'center' }}>{open.holiday ?? open.leave?.name ?? 'No check-ins on this day.'}</AppText>}
+            {open.punches.length === 0 && <AppText muted style={{ textAlign: 'center' }}>{open.holiday ?? open.leave?.name ?? tr('No check-ins on this day.')}</AppText>}
             {open.punches.map((p, i) => (
               <View key={i} style={styles.punch}>
                 <Ionicons name={p.type === 'in' ? 'enter-outline' : 'exit-outline'} size={20} color={p.type === 'in' ? colors.green : colors.primary} />
-                <AppText weight="medium" style={{ flex: 1 }}>{p.type === 'in' ? 'Clock in' : 'Clock out'}{p.site ? ` · ${p.site}` : ''}</AppText>
+                <AppText weight="medium" style={{ flex: 1 }}>{p.type === 'in' ? tr('Clock in') : tr('Clock out')}{p.site ? ` · ${p.site}` : ''}</AppText>
                 <AppText weight="semibold">{p.time}</AppText>
                 {p.status !== 'normal' && <Chip label={p.status} tone="amber" />}
               </View>
             ))}
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <View style={[styles.stat, { flex: 1 }]}><AppText weight="semibold">{fmt.short(open.worked_minutes)}</AppText><AppText variant="caption" muted>Worked</AppText></View>
-              <View style={[styles.stat, { flex: 1 }]}><AppText weight="semibold">{open.late_minutes}m</AppText><AppText variant="caption" muted>Late</AppText></View>
-              <View style={[styles.stat, { flex: 1 }]}><AppText weight="semibold">{open.missing_punches}</AppText><AppText variant="caption" muted>Missing</AppText></View>
+              <View style={[styles.stat, { flex: 1 }]}><AppText weight="semibold">{fmt.short(open.worked_minutes)}</AppText><AppText variant="caption" muted>{tr('Worked')}</AppText></View>
+              <View style={[styles.stat, { flex: 1 }]}><AppText weight="semibold">{open.late_minutes}m</AppText><AppText variant="caption" muted>{tr('Late')}</AppText></View>
+              <View style={[styles.stat, { flex: 1 }]}><AppText weight="semibold">{open.missing_punches}</AppText><AppText variant="caption" muted>{tr('Missing')}</AppText></View>
             </View>
           </View>
         )}

@@ -166,7 +166,7 @@ class LeaveService
             throw new ApiException('INVALID_LEAVE', 'The end date is before the start date.');
         }
         if ($type->requires_attachment && $attachment === null) {
-            throw new ApiException('ATTACHMENT_REQUIRED', "{$type->name} needs a supporting document.");
+            throw new ApiException('ATTACHMENT_REQUIRED', ':type needs a supporting document.', 422, ['type' => __($type->name)]);
         }
 
         $days = $this->countDays($user, $start, $end, $part, $data['start_time'] ?? null, $data['end_time'] ?? null);
@@ -187,7 +187,7 @@ class LeaveService
         $summary = collect($this->summary($user, $start))->firstWhere('leave_type_id', $type->id);
         $available = $summary['remaining'] - $summary['pending'];
         if ($days > $available + 0.001) {
-            throw new ApiException('INSUFFICIENT_LEAVE', "Only {$available} day(s) of {$type->name} left.");
+            throw new ApiException('INSUFFICIENT_LEAVE', 'Only :days day(s) of :type left.', 422, ['days' => $available, 'type' => __($type->name)]);
         }
 
         $request = LeaveRequest::query()->create([
@@ -205,7 +205,7 @@ class LeaveService
             'approver_id' => $this->approvals->approverFor($user)?->id,
         ]);
 
-        $this->approvals->submitted($request, $user, 'leave', $this->describe($request, $type));
+        $this->approvals->submitted($request, $user, 'leave', fn () => $this->describe($request, $type));
 
         return $request;
     }
@@ -214,7 +214,7 @@ class LeaveService
     {
         $type = $request->leaveType;
 
-        return $this->approvals->decide($request, $actor, $approve, $note, 'leave', $this->describe($request, $type), function (LeaveRequest $r) {
+        return $this->approvals->decide($request, $actor, $approve, $note, 'leave', fn () => $this->describe($request, $type), function (LeaveRequest $r) {
             $balance = $this->balance($r->user, $r->leaveType, CarbonImmutable::parse($r->start_date->toDateString()));
             $balance->newQuery()->whereKey($balance->id)->update(['used_days' => DB::raw('used_days + '.((float) $r->days))]);
         });
@@ -241,17 +241,18 @@ class LeaveService
 
     public function describe(LeaveRequest $request, LeaveType $type): string
     {
+        $locale = app()->getLocale();
         $range = $request->start_date->isSameDay($request->end_date)
-            ? $request->start_date->format('D j M')
-            : $request->start_date->format('j M').' – '.$request->end_date->format('j M');
+            ? $request->start_date->locale($locale)->translatedFormat('D j M')
+            : $request->start_date->locale($locale)->translatedFormat('j M').' – '.$request->end_date->locale($locale)->translatedFormat('j M');
         $part = match ($request->part) {
-            'am' => ' (morning)',
-            'pm' => ' (afternoon)',
+            'am' => ' ('.__('morning').')',
+            'pm' => ' ('.__('afternoon').')',
             'time' => ' ('.substr((string) $request->start_time, 0, 5).'–'.substr((string) $request->end_time, 0, 5).')',
             default => '',
         };
 
-        return mb_strtolower($type->name)." {$range}{$part}";
+        return mb_strtolower(__($type->name))." {$range}{$part}";
     }
 
     private function minutes(string $time): int

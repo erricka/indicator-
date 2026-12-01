@@ -24,5 +24,13 @@ boot = ('<script>if (/\\/index\\.html$/.test(location.pathname)) history.replace
 s = s.replace('<script src="/phone/_expo', boot + '<script src="/phone/_expo', 1)
 open(p, 'w', encoding='utf-8').write(s)
 PY
-cp demo/index.html "$OUT/index.html"
+# Non-ASCII text (Khmer) as HTML entities, so the page reads right whatever charset it is served with.
+python3 - demo/index.html "$OUT/index.html" <<'PY'
+import re, sys
+src = open(sys.argv[1], encoding='utf-8').read()
+parts = re.split(r'(<script>.*?</script>)', src, flags=re.S)
+esc = lambda p, f: ''.join(c if ord(c) < 128 else f(c) for c in p)
+out = ''.join(esc(p, lambda c: f'\\u{ord(c):04x}') if p.startswith('<script>') else esc(p, lambda c: f'&#x{ord(c):x};') for p in parts)
+open(sys.argv[2], 'w', encoding='ascii').write(out)
+PY
 echo "Demo built in $OUT"

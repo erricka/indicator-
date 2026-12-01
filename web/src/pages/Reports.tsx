@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { fmt, monthKey, parse } from '@/lib/format';
 import { useDepartments } from '@/lib/hooks';
 import type { MonthlyRow } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
 type SortKey = 'name' | 'present_days' | 'absent_days' | 'late_count' | 'leave_days' | 'worked_minutes' | 'attendance_rate';
 
@@ -63,36 +64,36 @@ export function ReportsPage() {
   return (
     <div className="pb-10">
       <PageHeader
-        title="Reports"
-        subtitle="Monthly attendance per person. Weekends, public holidays, approved leave and rostered days off are never counted as absent."
+        title={tr('Reports')}
+        subtitle={tr('Monthly attendance per person. Weekends, public holidays, approved leave and rostered days off are never counted as absent.')}
         actions={
           <>
-            <Button icon={<Sheet className="size-4" />} loading={busy === 'daily'} onClick={() => exportCsv('daily')}>Daily timesheet</Button>
-            <Button variant="primary" icon={<FileSpreadsheet className="size-4" />} loading={busy === 'monthly'} onClick={() => exportCsv('monthly')}>Export summary</Button>
+            <Button icon={<Sheet className="size-4" />} loading={busy === 'daily'} onClick={() => exportCsv('daily')}>{tr('Daily timesheet')}</Button>
+            <Button variant="primary" icon={<FileSpreadsheet className="size-4" />} loading={busy === 'monthly'} onClick={() => exportCsv('monthly')}>{tr('Export summary')}</Button>
           </>
         }
       />
       <div className="flex flex-wrap items-center gap-3 px-4 pb-4 sm:px-6">
         <div className="flex items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-card">
-          <button onClick={() => shift(-1)} className="rounded-lg p-1.5 hover:bg-subtle" aria-label="Previous month"><ChevronLeft className="size-4" /></button>
+          <button onClick={() => shift(-1)} className="rounded-lg p-1.5 hover:bg-subtle" aria-label={tr('Previous month')}><ChevronLeft className="size-4" /></button>
           <div className="min-w-36 text-center text-sm font-semibold text-ink">{fmt.month(month)}</div>
-          <button onClick={() => shift(1)} className="rounded-lg p-1.5 hover:bg-subtle" aria-label="Next month"><ChevronRight className="size-4" /></button>
+          <button onClick={() => shift(1)} className="rounded-lg p-1.5 hover:bg-subtle" aria-label={tr('Next month')}><ChevronRight className="size-4" /></button>
         </div>
         {can('reports.all', 'reports.department') && (
           <Select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-52">
-            <option value="">All departments</option>
+            <option value="">{tr('All departments')}</option>
             {departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </Select>
         )}
-        <span className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-muted"><Info className="size-4" /> {totals.working} working days this month</span>
+        <span className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-muted"><Info className="size-4" /> {tr('{n} working days this month', { n: totals.working })}</span>
       </div>
       <div className="grid grid-cols-2 gap-3 px-4 pb-4 sm:px-6 lg:grid-cols-5">
         {[
-          ['Attendance rate', totals.rate === null ? '—' : `${Math.round(totals.rate * 100)}%`],
-          ['Late arrivals', totals.late],
-          ['Absent days', totals.absent],
-          ['Leave days', Math.round(totals.leave * 10) / 10],
-          ['Approved overtime', fmt.hours(totals.overtime)],
+          [tr('Attendance rate'), totals.rate === null ? '—' : `${Math.round(totals.rate * 100)}%`],
+          [tr('Late arrivals'), totals.late],
+          [tr('Absent days'), totals.absent],
+          [tr('Leave days'), Math.round(totals.leave * 10) / 10],
+          [tr('Approved overtime'), fmt.hours(totals.overtime)],
         ].map(([l, v]) => (
           <Card key={l as string} className="p-4"><div className="text-[13px] text-muted">{l}</div><div className="mt-1.5 text-2xl font-semibold text-ink tabular-nums">{v}</div></Card>
         ))}
@@ -102,16 +103,16 @@ export function ReportsPage() {
           <table className="w-full min-w-[1000px] text-left text-sm">
             <thead className="bg-subtle text-[13px] text-ink-2">
               <tr>
-                {th('name', 'Employee', false)}
-                <th className="px-4 py-3 text-right font-medium">Scheduled</th>
-                {th('present_days', 'Present')}
-                {th('absent_days', 'Absent')}
-                {th('late_count', 'Late')}
-                <th className="px-4 py-3 text-right font-medium">Early</th>
-                <th className="px-4 py-3 text-right font-medium">Missing</th>
-                {th('leave_days', 'Leave')}
-                {th('worked_minutes', 'Worked')}
-                {th('attendance_rate', 'Rate')}
+                {th('name', tr('Employee'), false)}
+                <th className="px-4 py-3 text-right font-medium">{tr('Scheduled')}</th>
+                {th('present_days', tr('Present'))}
+                {th('absent_days', tr('Absent'))}
+                {th('late_count', tr('Late'))}
+                <th className="px-4 py-3 text-right font-medium">{tr('Early')}</th>
+                <th className="px-4 py-3 text-right font-medium">{tr('Missing')}</th>
+                {th('leave_days', tr('Leave'))}
+                {th('worked_minutes', tr('Worked'))}
+                {th('attendance_rate', tr('Rate'))}
               </tr>
             </thead>
             <tbody>

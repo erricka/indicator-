@@ -19,6 +19,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
     Route::middleware(['auth:api', 'throttle:api'])->group(function () {
         Route::get('me', [AuthController::class, 'me'])->name('me');
         Route::post('me/password', [AuthController::class, 'changePassword'])->name('me.password');
+        Route::patch('me', [AuthController::class, 'updateMe'])->name('me.update');
 
         Route::prefix('central')->name('central.')->middleware('super.admin')->group(function () {
             Route::apiResource('tenants', TenantController::class)->except('destroy');

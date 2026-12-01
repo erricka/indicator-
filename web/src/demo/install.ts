@@ -1,6 +1,7 @@
 import { today } from './clock';
 import type { State } from './model';
 import { demoState } from './seed';
+import { KM_MESSAGES } from './messages';
 import { handle } from './server';
 
 /**
@@ -78,6 +79,8 @@ export function installDemoApi() {
     const body = method === 'GET' ? {} : await readBody(init, req);
     const state = load();
     const result = handle(state, method, path, url.searchParams, body, headers.get('Authorization'));
+    const msg = (result.json as { message?: string } | undefined)?.message;
+    if (headers.get('Accept-Language')?.startsWith('km') && msg && KM_MESSAGES[msg]) (result.json as { message: string }).message = KM_MESSAGES[msg];
     if (method !== 'GET') save(state);
     if (result.status === 404 || (result.status ?? 200) >= 500) console.warn('[demo api]', method, path, result.status, JSON.stringify(result.json));
     await new Promise((r) => setTimeout(r, 120 + Math.random() * 180));

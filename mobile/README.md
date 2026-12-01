@@ -20,6 +20,7 @@ It talks to the Laravel API in [`../backend`](../backend).
   hours, with an optional document photo and the approver shown before sending.
 - **Fix punch** (missed attendance) with reason and optional photo, and **Overtime** requests.
 - **Notifications** — push and in-app: decisions, reminders, announcements.
+- **English / ខ្មែរ (Khmer)** — switch on the sign-in screen or Profile; Khmer uses the Kantumruy Pro font.
 - **My Team** (supervisors) — who's in today and one-tap approve / reject with a note.
 
 ## Run it

@@ -56,6 +56,15 @@ export const font = {
   extrabold: 'Poppins_700Bold',
 } as const;
 
+/** Khmer text uses Kantumruy Pro: Poppins has no Khmer letters. */
+export const fontKm = {
+  regular: 'KantumruyPro_400Regular',
+  medium: 'KantumruyPro_500Medium',
+  semibold: 'KantumruyPro_600SemiBold',
+  bold: 'KantumruyPro_700Bold',
+  extrabold: 'KantumruyPro_700Bold',
+} as const;
+
 export type FontWeight = keyof typeof font;
 
 export const shadow = {

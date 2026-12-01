@@ -7,6 +7,7 @@ import { AppText } from '@/components/ui/AppText';
 import type { IconName } from '@/components/ui/kit';
 import { useNotifications } from '@/lib/api/queries';
 import { colors } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 const ICONS: Record<string, [IconName, IconName]> = {
   index: ['home-outline', 'home'],
@@ -60,10 +61,10 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: BarProps) {
 export default function TabsLayout() {
   return (
     <Tabs tabBar={(props) => <TabBar {...(props as unknown as BarProps)} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}>
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="notifications" options={{ title: 'Notifications' }} />
-      <Tabs.Screen name="history" options={{ title: 'History' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="index" options={{ title: tr('Home') }} />
+      <Tabs.Screen name="notifications" options={{ title: tr('Notifications') }} />
+      <Tabs.Screen name="history" options={{ title: tr('History') }} />
+      <Tabs.Screen name="profile" options={{ title: tr('Profile') }} />
     </Tabs>
   );
 }

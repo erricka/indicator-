@@ -1,4 +1,5 @@
 import { config } from '@/config';
+import { getLang } from '@/lib/i18n';
 import { secureStorage } from '@/lib/storage/secureStorage';
 
 /**
@@ -64,7 +65,7 @@ export async function signIn(company: string, username: string, password: string
   try {
     res = await fetch(`${config.apiUrl}/auth/token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Language': getLang() },
       body: JSON.stringify({ grant_type: 'password', company, username, password, client: 'mobile' }),
     });
   } catch {
@@ -136,6 +137,7 @@ async function send(path: string, opts: Options, retry = true): Promise<Response
       method: opts.method ?? 'GET',
       headers: {
         Accept: 'application/json',
+        'Accept-Language': getLang(),
         ...(isForm || opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(current ? { Authorization: `Bearer ${current.access_token}` } : {}),
       },

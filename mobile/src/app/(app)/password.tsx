@@ -6,6 +6,7 @@ import { Banner, Button, Field, Input, Screen } from '@/components/ui/kit';
 import { api, sessionStore, signIn } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/queries';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
+import { tr } from '@/lib/i18n';
 
 export default function PasswordScreen() {
   const { user } = useMe();
@@ -35,14 +36,14 @@ export default function PasswordScreen() {
   };
 
   return (
-    <Screen title="Change Password" back footer={<Button title="Update password" onPress={submit} loading={busy} disabled={!current || next.length < 8 || next !== confirm} />}>
+    <Screen title={tr('Change Password')} back footer={<Button title={tr('Update password')} onPress={submit} loading={busy} disabled={!current || next.length < 8 || next !== confirm} />}>
       <View style={{ gap: 16, marginTop: 4 }}>
         {user.must_change_password && <Banner tone="amber" icon="key-outline" text="You're using a temporary password from HR. Please choose your own." />}
-        <Field label="Current password"><Input value={current} onChangeText={setCurrent} secureTextEntry textContentType="password" /></Field>
-        <Field label="New password" hint="At least 8 characters."><Input value={next} onChangeText={setNext} secureTextEntry textContentType="newPassword" /></Field>
-        <Field label="Confirm new password" error={confirm && confirm !== next ? 'Passwords do not match.' : null}><Input value={confirm} onChangeText={setConfirm} secureTextEntry textContentType="newPassword" /></Field>
+        <Field label={tr('Current password')}><Input value={current} onChangeText={setCurrent} secureTextEntry textContentType="password" /></Field>
+        <Field label={tr('New password')} hint={tr('At least 8 characters.')}><Input value={next} onChangeText={setNext} secureTextEntry textContentType="newPassword" /></Field>
+        <Field label={tr('Confirm new password')} error={confirm && confirm !== next ? tr('Passwords do not match.') : null}><Input value={confirm} onChangeText={setConfirm} secureTextEntry textContentType="newPassword" /></Field>
         {error && <Banner text={error} />}
-        {done && <Banner tone="green" icon="checkmark-circle" text="Password changed. Other devices were signed out." />}
+        {done && <Banner tone="green" icon="checkmark-circle" text={tr("Password changed. Other devices were signed out.")} />}
       </View>
     </Screen>
   );

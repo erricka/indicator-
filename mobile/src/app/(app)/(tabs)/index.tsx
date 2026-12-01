@@ -13,6 +13,7 @@ import { remainingMinutes, sessionViews } from '@/lib/attendance';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { fmt, greeting } from '@/lib/format';
 import { colors } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 const PUNCH_STATUS: Record<string, { label: string; tone: Tone }> = {
   normal: { label: 'On time', tone: 'green' },
@@ -51,16 +52,16 @@ export default function HomeScreen() {
       if (s.in) list.push({ ...s.in, session: s.name });
       if (s.out) list.push({ ...s.out, session: s.name });
     });
-    t.extra_punches.forEach((p) => list.push({ ...p, session: 'Extra' }));
+    t.extra_punches.forEach((p) => list.push({ ...p, session: tr('Extra') }));
     return list.sort((a, b) => b.at.localeCompare(a.at));
   }, [today.data]);
 
   const open = (sessionId?: number) => router.push({ pathname: '/check-in', params: sessionId ? { session: String(sessionId) } : {} });
   const actions: { icon: IconName; label: string; tone: Tone; to: string }[] = [
-    { icon: 'airplane-outline', label: 'Leave', tone: 'purple', to: '/leave' },
-    { icon: 'finger-print-outline', label: 'Fix punch', tone: 'amber', to: '/missed' },
-    { icon: 'timer-outline', label: 'Overtime', tone: 'orange', to: '/overtime' },
-    can('requests.approve') ? { icon: 'people-outline', label: 'My team', tone: 'green', to: '/team' } : { icon: 'calendar-outline', label: 'Calendar', tone: 'blue', to: '/history' },
+    { icon: 'airplane-outline', label: tr('Leave'), tone: 'purple', to: '/leave' },
+    { icon: 'finger-print-outline', label: tr('Fix punch'), tone: 'amber', to: '/missed' },
+    { icon: 'timer-outline', label: tr('Overtime'), tone: 'orange', to: '/overtime' },
+    can('requests.approve') ? { icon: 'people-outline', label: tr('My team'), tone: 'green', to: '/team' } : { icon: 'calendar-outline', label: tr('Calendar'), tone: 'blue', to: '/history' },
   ];
 
   return (
@@ -70,13 +71,13 @@ export default function HomeScreen() {
           <AppText variant="label" muted weight="regular">{greeting(now)}</AppText>
           <AppText variant="heading">{user.name}</AppText>
         </View>
-        <Pressable onPress={() => router.push('/profile')} accessibilityLabel="Profile"><Avatar name={user.name} size={46} /></Pressable>
+        <Pressable onPress={() => router.push('/profile')} accessibilityLabel={tr('Profile')}><Avatar name={user.name} size={46} /></Pressable>
       </View>
 
       {today.error && <View style={{ marginTop: 16 }}><Banner text={errorMessage(today.error) ?? ''} /></View>}
       {today.data && !today.data.working && (
         <View style={{ marginTop: 16 }}>
-          <Banner tone="blue" icon="sunny-outline" text={today.data.holiday ? `Public holiday: ${today.data.holiday}. Enjoy your day off!` : today.data.reason === 'day_off' ? 'You are rostered off today.' : "It's the weekend — no shift today."} />
+          <Banner tone="blue" icon="sunny-outline" text={today.data.holiday ? tr('Public holiday: {name}. Enjoy your day off!', { name: today.data.holiday }) : today.data.reason === 'day_off' ? tr('You are rostered off today.') : tr("It's the weekend — no shift today.")} />
         </View>
       )}
 
@@ -91,7 +92,7 @@ export default function HomeScreen() {
         onMomentumScrollEnd={(e) => setFocused(Math.round(e.nativeEvent.contentOffset.x / itemWidth))}>
         {views.length === 0 ? (
           <View style={{ width: itemWidth, alignItems: 'center' }}>
-            <ClockButton state={today.data?.working === false ? 'off' : 'waiting'} subtitle={today.data?.holiday ?? (today.isLoading ? 'Loading…' : 'No shift today')} />
+            <ClockButton state={today.data?.working === false ? 'off' : 'waiting'} subtitle={today.data?.holiday ?? (today.isLoading ? tr('Loading…') : tr('No shift today'))} />
           </View>
         ) : (
           views.map((v, i) => (
@@ -116,17 +117,17 @@ export default function HomeScreen() {
           <View style={{ flexDirection: 'row' }}>
             <View style={styles.timeCell}>
               <Ionicons name="play-outline" size={20} color={colors.textMuted} />
-              <View><AppText variant="caption" muted>Shift Start Time</AppText><AppText weight="semibold">{fmt.time12(current.session.start)}</AppText></View>
+              <View><AppText variant="caption" muted>{tr('Shift Start Time')}</AppText><AppText weight="semibold">{fmt.time12(current.session.start)}</AppText></View>
             </View>
             <View style={styles.divider} />
             <View style={styles.timeCell}>
               <Ionicons name="flag-outline" size={20} color={colors.green} />
-              <View><AppText variant="caption" muted>Shift End Time</AppText><AppText weight="semibold">{fmt.time12(current.session.end)}</AppText></View>
+              <View><AppText variant="caption" muted>{tr('Shift End Time')}</AppText><AppText weight="semibold">{fmt.time12(current.session.end)}</AppText></View>
             </View>
           </View>
           <View style={styles.remaining}>
             <AppText variant="caption" muted>
-              {current.state === 'done' ? 'Worked today ' : 'Remaining time of recent shift '}
+              {current.state === 'done' ? tr('Worked today ') : tr('Remaining time of recent shift ')}
               <AppText variant="caption" weight="semibold">{current.state === 'done' ? fmt.long(today.data.worked_minutes) : fmt.long(remainingMinutes(today.data, current.session, now))}</AppText>
             </AppText>
           </View>
@@ -137,14 +138,14 @@ export default function HomeScreen() {
         {actions.map((a) => (
           <Pressable key={a.label} onPress={() => router.push(a.to as never)} style={({ pressed }) => [styles.action, pressed && { opacity: 0.8 }]}>
             <IconTile icon={a.icon} tone={a.tone} size={44} />
-            <AppText variant="caption" weight="medium" style={{ textAlign: 'center' }} numberOfLines={1}>{a.label}</AppText>
+            <AppText variant="caption" weight="medium" style={{ textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>{a.label}</AppText>
           </Pressable>
         ))}
       </View>
 
-      <SectionTitle title="Last activities" action="See all" onAction={() => router.push('/history')} />
+      <SectionTitle title={tr('Last activities')} action={tr("See all")} onAction={() => router.push('/history')} />
       {punches.length === 0 ? (
-        <Card><Empty icon="finger-print-outline" title="No activity yet today" body="Your check-ins and check-outs will show up here." /></Card>
+        <Card><Empty icon="finger-print-outline" title={tr('No activity yet today')} body={tr('Your check-ins and check-outs will show up here.')} /></Card>
       ) : (
         <View style={{ gap: 10 }}>
           {punches.map((p) => {
@@ -153,13 +154,13 @@ export default function HomeScreen() {
               <Card key={p.id} style={styles.activity}>
                 <View style={styles.activityIcon}><Ionicons name={p.type === 'in' ? 'enter-outline' : 'exit-outline'} size={20} color={colors.text} /></View>
                 <View style={{ flex: 1 }}>
-                  <AppText weight="medium">{p.type === 'in' ? 'Clock in' : 'Clock out'}</AppText>
-                  <AppText variant="caption" muted>{p.session} · {fmt.dayLabel(today.data!.date)}</AppText>
+                  <AppText weight="medium">{p.type === 'in' ? tr('Clock in') : tr('Clock out')}</AppText>
+                  <AppText variant="caption" muted>{tr(p.session)} · {fmt.dayLabel(today.data!.date)}</AppText>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <AppText weight="medium">{fmt.clock(p.at)}</AppText>
                   <AppText variant="caption" color={s.tone === 'green' ? colors.green : s.tone === 'amber' ? colors.amber : colors.primary}>
-                    {s.label}{p.status === 'late' && p.offset_minutes ? ` ${p.offset_minutes}m` : ''}
+                    {tr(s.label)}{p.status === 'late' && p.offset_minutes ? ` ${tr('{n}m', { n: p.offset_minutes })}` : ''}
                   </AppText>
                 </View>
               </Card>

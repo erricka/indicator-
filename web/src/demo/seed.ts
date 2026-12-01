@@ -110,7 +110,7 @@ export function demoState(): State {
     c.users.push({
       id: 4 + i, employee_code: `KH-${String(241 + i).padStart(4, '0')}`, name, email: `${name.toLowerCase().replace(' ', '.')}@angkor-trading.test`,
       phone: `+855 12 ${rand(100, 999)} ${rand(100, 999)}`, password: 'demo1234', role, department_id: deptId(dept), position, shift_id: null,
-      hire_date: addDays(now, -rand(150, 1800)), status: 'active', language: i % 3 === 0 ? 'km' : 'en', attendance_rules: {}, location_ids: [],
+      hire_date: addDays(now, -rand(150, 1800)), status: 'active', language: 'en', attendance_rules: {}, location_ids: [],
       must_change_password: false, last_login_at: isoAt(addDays(now, -rand(0, 3)), rand(420, 1000)),
     });
   });

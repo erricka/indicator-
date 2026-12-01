@@ -5,6 +5,7 @@ import {
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { tr } from '@/lib/i18n';
 
 export const cx = clsx;
 
@@ -275,7 +276,7 @@ export function Modal({ open, onClose, title, description, children, footer, wid
             <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
             {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
           </div>
-          <button onClick={onClose} className="-m-1 rounded-lg p-1 text-muted hover:bg-subtle hover:text-ink" aria-label="Close">
+          <button onClick={onClose} className="-m-1 rounded-lg p-1 text-muted hover:bg-subtle hover:text-ink" aria-label={tr('Close')}>
             <X className="size-5" />
           </button>
         </div>
@@ -300,7 +301,7 @@ export function Drawer({ open, onClose, title, description, children, footer, wi
             <h2 className="text-lg font-semibold text-ink">{title}</h2>
             {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
           </div>
-          <button onClick={onClose} className="-m-1 rounded-lg p-1 text-muted hover:bg-subtle hover:text-ink" aria-label="Close">
+          <button onClick={onClose} className="-m-1 rounded-lg p-1 text-muted hover:bg-subtle hover:text-ink" aria-label={tr('Close')}>
             <X className="size-5" />
           </button>
         </div>

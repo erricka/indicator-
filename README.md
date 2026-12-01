@@ -73,6 +73,16 @@ approved leave and rostered days off as non-working** — never as absences. Adm
 supervisors their departments (read-only), staff themselves. CSV exports (summary and daily
 timesheet) open correctly in Excel, including Khmer names.
 
+### Languages: English and ខ្មែរ (Khmer)
+
+Both apps have an **EN / ខ្មែរ** switch (web: top bar and sign-in page; phone: sign-in screen and
+Profile). The choice is saved to the person's account, and the API answers in the language the
+app asks for (`Accept-Language`): error messages, holiday names and the **push notifications each
+person receives are written in their own language** (`backend/lang/km.json`). Dates use Khmer
+month and day names. Translations live in `web/src/lib/locales/km.ts`,
+`mobile/src/lib/locales/km.ts` and `backend/lang/km.json`, keyed by the English text — add a
+string by wrapping it in `tr('…')` and adding its Khmer line.
+
 ### Roles
 
 | | Platform owner | Admin | Supervisor | Staff |

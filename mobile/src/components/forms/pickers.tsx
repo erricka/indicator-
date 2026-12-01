@@ -7,11 +7,12 @@ import { AppText } from '@/components/ui/AppText';
 import { Button, Sheet } from '@/components/ui/kit';
 import { isoDate, parseDate } from '@/lib/format';
 import { colors, radius } from '@/theme';
+import { tr, formatDate, WEEK_INITIALS } from '@/lib/i18n';
 
 export type Photo = { uri: string; name: string; type: string };
 
 /** Month calendar in a bottom sheet. */
-export function DateSheet({ open, onClose, value, onChange, min, max, title = 'Choose a date' }: {
+export function DateSheet({ open, onClose, value, onChange, min, max, title = tr('Choose a date') }: {
   open: boolean; onClose: () => void; value: string; onChange: (v: string) => void; min?: string; max?: string; title?: string;
 }) {
   const [cursor, setCursor] = useState(() => parseDate(value));
@@ -23,12 +24,12 @@ export function DateSheet({ open, onClose, value, onChange, min, max, title = 'C
   return (
     <Sheet open={open} onClose={onClose} title={title}>
       <View style={styles.monthRow}>
-        <Pressable onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} style={styles.nav} accessibilityLabel="Previous month"><Ionicons name="chevron-back" size={18} color={colors.text} /></Pressable>
-        <AppText variant="heading">{cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</AppText>
-        <Pressable onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} style={styles.nav} accessibilityLabel="Next month"><Ionicons name="chevron-forward" size={18} color={colors.text} /></Pressable>
+        <Pressable onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} style={styles.nav} accessibilityLabel={tr('Previous month')}><Ionicons name="chevron-back" size={18} color={colors.text} /></Pressable>
+        <AppText variant="heading">{formatDate(cursor, { month: 'long', year: 'numeric' })}</AppText>
+        <Pressable onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} style={styles.nav} accessibilityLabel={tr('Next month')}><Ionicons name="chevron-forward" size={18} color={colors.text} /></Pressable>
       </View>
       <View style={styles.grid}>
-        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <AppText key={i} variant="caption" muted style={styles.cellText}>{d}</AppText>)}
+        {WEEK_INITIALS().map((d, i) => <AppText key={i} variant="caption" muted style={styles.cellText}>{d}</AppText>)}
         {cells.map((k, i) => {
           if (!k) return <View key={i} style={styles.cell} />;
           const disabled = (min && k < min) || (max && k > max);
@@ -45,7 +46,7 @@ export function DateSheet({ open, onClose, value, onChange, min, max, title = 'C
 }
 
 /** Hours/minutes picker as two scrolling columns. */
-export function TimeSheet({ open, onClose, value, onChange, title = 'Choose a time' }: { open: boolean; onClose: () => void; value: string; onChange: (v: string) => void; title?: string }) {
+export function TimeSheet({ open, onClose, value, onChange, title = tr('Choose a time') }: { open: boolean; onClose: () => void; value: string; onChange: (v: string) => void; title?: string }) {
   const [h, setH] = useState(value.slice(0, 2));
   const [m, setM] = useState(value.slice(3, 5));
   const col = (items: string[], cur: string, set: (v: string) => void) => (
@@ -63,7 +64,7 @@ export function TimeSheet({ open, onClose, value, onChange, title = 'Choose a ti
         {col(Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')), h, setH)}
         {col(['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'], m, setM)}
       </View>
-      <Button title={`Use ${h}:${m}`} onPress={() => (onChange(`${h}:${m}`), onClose())} style={{ marginTop: 16 }} />
+      <Button title={tr('Use {time}', { time: `${h}:${m}` })} onPress={() => (onChange(`${h}:${m}`), onClose())} style={{ marginTop: 16 }} />
     </Sheet>
   );
 }
@@ -71,7 +72,7 @@ export function TimeSheet({ open, onClose, value, onChange, title = 'Choose a ti
 export async function pickPhoto(source: 'camera' | 'library'): Promise<Photo | null> {
   const perm = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
-    Alert.alert('Permission needed', source === 'camera' ? 'Allow camera access to take a photo.' : 'Allow photo access to attach a picture.');
+    Alert.alert(tr('Permission needed'), source === 'camera' ? tr('Allow camera access to take a photo.') : tr('Allow photo access to attach a picture.'));
     return null;
   }
   const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, allowsEditing: false, cameraType: ImagePicker.CameraType.front };
@@ -82,20 +83,20 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<Photo | n
 }
 
 /** Optional photo attachment (missed punch evidence, medical certificate). */
-export function PhotoField({ value, onChange, label = 'Add photo' }: { value: Photo | null; onChange: (p: Photo | null) => void; label?: string }) {
+export function PhotoField({ value, onChange, label = tr('Add photo') }: { value: Photo | null; onChange: (p: Photo | null) => void; label?: string }) {
   if (value) {
     return (
       <View style={styles.photo}>
         <Image source={{ uri: value.uri }} style={{ width: 64, height: 64, borderRadius: 10 }} />
         <AppText style={{ flex: 1 }} numberOfLines={1}>{value.name}</AppText>
-        <Pressable onPress={() => onChange(null)} hitSlop={8} accessibilityLabel="Remove photo"><Ionicons name="close-circle" size={22} color={colors.textSubtle} /></Pressable>
+        <Pressable onPress={() => onChange(null)} hitSlop={8} accessibilityLabel={tr('Remove photo')}><Ionicons name="close-circle" size={22} color={colors.textSubtle} /></Pressable>
       </View>
     );
   }
   return (
     <View style={{ flexDirection: 'row', gap: 10 }}>
       <Pressable style={styles.addPhoto} onPress={async () => onChange(await pickPhoto('camera'))}>
-        <Ionicons name="camera-outline" size={20} color={colors.primary} /><AppText variant="label" color={colors.primary}>Take photo</AppText>
+        <Ionicons name="camera-outline" size={20} color={colors.primary} /><AppText variant="label" color={colors.primary}>{tr('Take photo')}</AppText>
       </Pressable>
       <Pressable style={styles.addPhoto} onPress={async () => onChange(await pickPhoto('library'))}>
         <Ionicons name="image-outline" size={20} color={colors.primary} /><AppText variant="label" color={colors.primary}>{label}</AppText>

@@ -102,7 +102,7 @@ class AttendanceService
             throw new ApiException('NOTHING_TO_PUNCH', "You're all done for today.", 409);
         }
         if (! $next['open']) {
-            throw new ApiException('NOT_OPEN_YET', 'Clock-in opens at '.$next['opens_at']->format('g:i A').'.', 409);
+            throw new ApiException('NOT_OPEN_YET', 'Clock-in opens at :time.', 409, ['time' => $next['opens_at']->format('g:i A')]);
         }
         if (isset($input['expected_type']) && ($input['expected_type'] !== $next['type']->value
             || (int) ($input['expected_timetable_id'] ?? 0) !== (int) ($next['timetable']?->id ?? 0))) {

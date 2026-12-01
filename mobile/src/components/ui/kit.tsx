@@ -7,9 +7,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, font, radius, shadow } from '@/theme';
+import { getLang } from '@/lib/i18n';
+import { colors, font, fontKm, radius, shadow } from '@/theme';
 
 import { AppText } from './AppText';
+import { tr } from '@/lib/i18n';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export type Tone = 'blue' | 'green' | 'amber' | 'red' | 'purple' | 'orange' | 'gray';
@@ -38,7 +40,7 @@ export function Screen({
       {(title || back) && (
         <View style={styles.header}>
           {back ? (
-            <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={styles.back} hitSlop={8} accessibilityLabel="Back">
+            <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={styles.back} hitSlop={8} accessibilityLabel={tr('Back')}>
               <Ionicons name="chevron-back" size={20} color={colors.text} />
             </Pressable>
           ) : <View style={{ width: 40 }} />}
@@ -161,7 +163,7 @@ export function Input({ icon, style, multiline, ...rest }: TextInputProps & { ic
         placeholderTextColor={colors.textSubtle}
         {...rest}
         multiline={multiline}
-        style={[{ flex: 1, fontFamily: font.regular, fontSize: 14, color: colors.text, height: multiline ? 76 : 48, textAlignVertical: multiline ? 'top' : 'center' }, style]}
+        style={[{ flex: 1, fontFamily: getLang() === 'km' ? fontKm.regular : font.regular, fontSize: 14, color: colors.text, height: multiline ? 76 : 48, textAlignVertical: multiline ? 'top' : 'center' }, style]}
       />
     </View>
   );

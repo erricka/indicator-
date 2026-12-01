@@ -6,12 +6,13 @@ import { api } from '@/lib/api';
 import { fmt, iso, monthKey, parse } from '@/lib/format';
 import { fieldError, useAction, useDepartments, useShifts } from '@/lib/hooks';
 import type { Employee } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
 type Override = {
   id: number; user_id: number | null; department_id: number | null; start_date: string; end_date: string; kind: 'day_off' | 'work_day' | 'shift'; note: string | null;
   user: { id: number; name: string; employee_code: string } | null; department: { id: number; name: string } | null; shift: { id: number; name: string } | null;
 };
-const KIND = { day_off: { label: 'Day off', tone: 'gray' }, work_day: { label: 'Extra working day', tone: 'blue' }, shift: { label: 'Shift change', tone: 'purple' } } as const;
+const KIND = { day_off: { label: tr('Day off'), tone: 'gray' }, work_day: { label: tr('Extra working day'), tone: 'blue' }, shift: { label: tr('Shift change'), tone: 'purple' } } as const;
 
 export function RosterPage() {
   const [month, setMonth] = useState(() => monthKey(new Date()));
@@ -19,19 +20,19 @@ export function RosterPage() {
   const from = `${month}-01`;
   const end = new Date(parse(from).getFullYear(), parse(from).getMonth() + 1, 0);
   const list = useQuery({ queryKey: ['roster', month], queryFn: () => api<{ data: Override[] }>('/roster', { query: { from, to: iso(end) } }).then((r) => r.data) });
-  const remove = useAction((id: number) => api(`/roster/${id}`, { method: 'DELETE' }), { success: 'Removed from the roster.', invalidate: [['roster'], ['grid']] });
+  const remove = useAction((id: number) => api(`/roster/${id}`, { method: 'DELETE' }), { success: tr('Removed from the roster.'), invalidate: [['roster'], ['grid']] });
   const shiftMonth = (n: number) => { const d = parse(from); setMonth(monthKey(new Date(d.getFullYear(), d.getMonth() + n, 1))); };
 
   return (
     <div className="pb-10">
-      <PageHeader title="Roster" subtitle="One-off changes to the normal schedule: swap days off, add a working Saturday, or move someone to another shift." actions={<Button variant="primary" icon={<CalendarPlus className="size-4" />} onClick={() => setAdding(true)}>Add change</Button>} />
+      <PageHeader title={tr('Roster')} subtitle={tr('One-off changes to the normal schedule: swap days off, add a working Saturday, or move someone to another shift.')} actions={<Button variant="primary" icon={<CalendarPlus className="size-4" />} onClick={() => setAdding(true)}>{tr('Add change')}</Button>} />
       <div className="flex items-center gap-2 px-4 pb-4 sm:px-6">
-        <Button size="sm" variant="ghost" onClick={() => shiftMonth(-1)} aria-label="Previous month"><ChevronLeft className="size-4" /></Button>
+        <Button size="sm" variant="ghost" onClick={() => shiftMonth(-1)} aria-label={tr('Previous month')}><ChevronLeft className="size-4" /></Button>
         <div className="min-w-40 text-center text-[15px] font-semibold text-ink">{fmt.month(month)}</div>
-        <Button size="sm" variant="ghost" onClick={() => shiftMonth(1)} aria-label="Next month"><ChevronRight className="size-4" /></Button>
+        <Button size="sm" variant="ghost" onClick={() => shiftMonth(1)} aria-label={tr('Next month')}><ChevronRight className="size-4" /></Button>
       </div>
       <Card className="mx-4 overflow-hidden sm:mx-6">
-        {list.data?.length === 0 && <Empty icon={<Repeat className="size-5" />} title="No roster changes this month" body="Everyone works their normal shift." />}
+        {list.data?.length === 0 && <Empty icon={<Repeat className="size-5" />} title={tr('No roster changes this month')} body={tr('Everyone works their normal shift.')} />}
         <ul className="divide-y divide-line">
           {list.data?.map((o) => (
             <li key={o.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
@@ -44,7 +45,7 @@ export function RosterPage() {
                 </div>
               </div>
               <Chip tone={KIND[o.kind].tone}>{o.kind === 'shift' ? `→ ${o.shift?.name}` : KIND[o.kind].label}</Chip>
-              <button className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-red-600" onClick={() => remove.mutate(o.id)} aria-label="Remove"><Trash2 className="size-4" /></button>
+              <button className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-red-600" onClick={() => remove.mutate(o.id)} aria-label={tr('Remove')}><Trash2 className="size-4" /></button>
             </li>
           ))}
         </ul>
@@ -63,30 +64,30 @@ function AddOverride({ onClose }: { onClose: () => void }) {
   const [f, setF] = useState({ user_id: '', department_id: '', start_date: today, end_date: today, kind: 'day_off', shift_id: '', note: '' });
   const save = useAction(
     () => api('/roster', { method: 'POST', body: { user_id: who === 'person' ? Number(f.user_id) || null : null, department_id: who === 'department' ? Number(f.department_id) || null : null, start_date: f.start_date, end_date: f.end_date, kind: f.kind, shift_id: f.kind === 'shift' ? Number(f.shift_id) || null : null, note: f.note || null } }),
-    { success: 'Roster updated. Reports adjust automatically.', invalidate: [['roster'], ['grid']], onSuccess: onClose },
+    { success: tr('Roster updated. Reports adjust automatically.'), invalidate: [['roster'], ['grid']], onSuccess: onClose },
   );
   return (
-    <Modal open onClose={onClose} title="Add roster change" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>Save</Button></>}>
+    <Modal open onClose={onClose} title={tr('Add roster change')} footer={<><Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
       <div className="space-y-4">
-        <Tabs value={who} onChange={setWho} items={[{ value: 'person', label: 'One person' }, { value: 'department', label: 'Whole department' }]} />
+        <Tabs value={who} onChange={setWho} items={[{ value: 'person', label: tr('One person') }, { value: 'department', label: tr('Whole department') }]} />
         {who === 'person' ? (
-          <Field label="Person" error={fieldError(save.error, 'user_id')}><Select value={f.user_id} onChange={(e) => setF({ ...f, user_id: e.target.value })}><option value="">Choose…</option>{people.data?.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.employee_code}</option>)}</Select></Field>
+          <Field label={tr('Person')} error={fieldError(save.error, 'user_id')}><Select value={f.user_id} onChange={(e) => setF({ ...f, user_id: e.target.value })}><option value="">{tr('Choose…')}</option>{people.data?.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.employee_code}</option>)}</Select></Field>
         ) : (
-          <Field label="Department" error={fieldError(save.error, 'department_id')}><Select value={f.department_id} onChange={(e) => setF({ ...f, department_id: e.target.value })}><option value="">Choose…</option>{departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
+          <Field label={tr('Department')} error={fieldError(save.error, 'department_id')}><Select value={f.department_id} onChange={(e) => setF({ ...f, department_id: e.target.value })}><option value="">{tr('Choose…')}</option>{departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="From"><Input type="date" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value, end_date: e.target.value > f.end_date ? e.target.value : f.end_date })} /></Field>
-          <Field label="To" error={fieldError(save.error, 'end_date')}><Input type="date" value={f.end_date} min={f.start_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} /></Field>
+          <Field label={tr('From')}><Input type="date" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value, end_date: e.target.value > f.end_date ? e.target.value : f.end_date })} /></Field>
+          <Field label={tr('To')} error={fieldError(save.error, 'end_date')}><Input type="date" value={f.end_date} min={f.start_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} /></Field>
         </div>
-        <Field label="Change">
+        <Field label={tr('Change')}>
           <Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-            <option value="day_off">Day off (not counted as absent)</option>
-            <option value="work_day">Working day (e.g. a Saturday or a holiday)</option>
-            <option value="shift">Different shift</option>
+            <option value="day_off">{tr('Day off (not counted as absent)')}</option>
+            <option value="work_day">{tr('Working day (e.g. a Saturday or a holiday)')}</option>
+            <option value="shift">{tr('Different shift')}</option>
           </Select>
         </Field>
-        {f.kind === 'shift' && <Field label="Shift" error={fieldError(save.error, 'shift_id')}><Select value={f.shift_id} onChange={(e) => setF({ ...f, shift_id: e.target.value })}><option value="">Choose…</option>{shifts.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>}
-        <Field label="Note"><Textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Swapped with Saturday event" className="min-h-[64px]" /></Field>
+        {f.kind === 'shift' && <Field label={tr('Shift')} error={fieldError(save.error, 'shift_id')}><Select value={f.shift_id} onChange={(e) => setF({ ...f, shift_id: e.target.value })}><option value="">{tr('Choose…')}</option>{shifts.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>}
+        <Field label={tr('Note')}><Textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={tr('Swapped with Saturday event')} className="min-h-[64px]" /></Field>
       </div>
     </Modal>
   );

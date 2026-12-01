@@ -131,10 +131,10 @@ class EmployeeController extends Controller
     {
         $tenant = $this->tenancy->tenant();
         if ($tenant->max_employees !== null && User::query()->active()->count() >= $tenant->max_employees) {
-            throw new ApiException('EMPLOYEE_LIMIT', "Your plan allows {$tenant->max_employees} employees. Contact your provider to add more.");
+            throw new ApiException('EMPLOYEE_LIMIT', 'Your plan allows :count employees. Contact your provider to add more.', 422, ['count' => $tenant->max_employees]);
         }
         if ($role === Role::Admin && User::query()->active()->where('role', Role::Admin)->count() >= $tenant->max_admins) {
-            throw new ApiException('ADMIN_LIMIT', "Your plan includes {$tenant->max_admins} admin accounts.");
+            throw new ApiException('ADMIN_LIMIT', 'Your plan includes :count admin accounts.', 422, ['count' => $tenant->max_admins]);
         }
     }
 }

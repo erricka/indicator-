@@ -7,6 +7,7 @@ import { fmt } from '@/lib/format';
 import { useAction, useDebounced } from '@/lib/hooks';
 import type { Paged, RequestStatus } from '@/lib/types';
 import { Avatar, Button, Card, Chip, cx, Empty, Field, Input, Modal, Skeleton, STATUS_TONE, Tabs, Textarea, useToast } from './ui';
+import { tr, locale } from '@/lib/i18n';
 
 type Base = {
   id: number; status: RequestStatus; user: { id: number; name: string; employee_code: string; position: string | null } | null;
@@ -44,7 +45,7 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
   const pendingCount = useQuery({ queryKey: [queryKey, 'approvals', 'count'], queryFn: () => api<Paged<T>>(endpoint, { query: { scope: 'approvals', per_page: 1 } }).then((r) => r.meta.total) });
   const rows = (list.data?.data ?? []).filter((r) => !term || r.user?.name.toLowerCase().includes(term) || r.user?.employee_code.toLowerCase().includes(term));
 
-  const cancel = useAction((r: T) => api(`${endpoint}/${r.id}/cancel`, { method: 'POST' }), { success: 'Request revoked and balance restored.', invalidate: [[queryKey], ['pending-counts']] });
+  const cancel = useAction((r: T) => api(`${endpoint}/${r.id}/cancel`, { method: 'POST' }), { success: tr('Request revoked and balance restored.'), invalidate: [[queryKey], ['pending-counts']] });
 
   const custom = extraTabs.find((t) => t.value === tab);
   return (
@@ -53,7 +54,7 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
         <Tabs
           value={tab}
           onChange={(v) => (setTab(v), setPage(1))}
-          items={[{ value: 'approvals', label: 'Waiting for approval', count: pendingCount.data }, { value: 'all', label: 'All requests' }, ...extraTabs.map((t) => ({ value: t.value, label: t.label }))]}
+          items={[{ value: 'approvals', label: tr('Waiting for approval'), count: pendingCount.data }, { value: 'all', label: tr('All requests') }, ...extraTabs.map((t) => ({ value: t.value, label: t.label }))]}
         />
         {!custom && (
           <div className="ml-auto flex flex-wrap gap-2">
@@ -61,12 +62,12 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
               <div className="flex gap-1 rounded-xl border border-line bg-subtle p-1">
                 {['', 'pending', 'approved', 'rejected', 'cancelled'].map((s) => (
                   <button key={s} onClick={() => (setStatus(s), setPage(1))} className={cx('h-8 rounded-lg px-2.5 text-[13px] font-semibold capitalize', status === s ? 'bg-surface text-ink shadow-card ring-1 ring-line' : 'text-muted')}>
-                    {s || 'Any'}
+                    {s || tr('Any')}
                   </button>
                 ))}
               </div>
             )}
-            <Input icon={<Search className="size-4" />} placeholder="Search people" value={search} onChange={(e) => setSearch(e.target.value)} className="w-56" />
+            <Input icon={<Search className="size-4" />} placeholder={tr('Search people')} value={search} onChange={(e) => setSearch(e.target.value)} className="w-56" />
           </div>
         )}
       </div>
@@ -77,7 +78,7 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
         <Card className="mx-4 overflow-hidden sm:mx-6">
           {list.isLoading && <div className="space-y-3 p-5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>}
           {!list.isLoading && rows.length === 0 && (
-            <Empty icon={<Inbox className="size-5" />} title={tab === 'approvals' ? `No ${noun} requests waiting` : `No ${noun} requests`} body={tab === 'approvals' ? 'New requests from your team will appear here.' : 'Try a different filter.'} />
+            <Empty icon={<Inbox className="size-5" />} title={tab === 'approvals' ? `No ${noun} requests waiting` : `No ${noun} requests`} body={tab === 'approvals' ? tr('New requests from your team will appear here.') : tr('Try a different filter.')} />
           )}
           <ul className="divide-y divide-line">
             {rows.map((r) => (
@@ -94,17 +95,17 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
                   </div>
                 </button>
                 <div className="flex items-center gap-2">
-                  {r.has_attachment && <Paperclip className="size-4 text-muted" aria-label="Has attachment" />}
+                  {r.has_attachment && <Paperclip className="size-4 text-muted" aria-label={tr('Has attachment')} />}
                   {r.status === 'pending' ? (
                     <>
-                      <Button size="sm" icon={<X className="size-4" />} onClick={() => setDeciding({ r, approve: false })}>Reject</Button>
-                      <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={() => setDeciding({ r, approve: true })}>Approve</Button>
+                      <Button size="sm" icon={<X className="size-4" />} onClick={() => setDeciding({ r, approve: false })}>{tr('Reject')}</Button>
+                      <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={() => setDeciding({ r, approve: true })}>{tr('Approve')}</Button>
                     </>
                   ) : (
                     <>
                       <Chip tone={STATUS_TONE[r.status]} className="capitalize">{r.status}</Chip>
                       {r.status === 'approved' && can('leave.manage') && endpoint === '/leave/requests' && (
-                        <Button size="sm" variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => confirm('Revoke this approved leave and return the days to the balance?') && cancel.mutate(r)}>Revoke</Button>
+                        <Button size="sm" variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => confirm(tr('Revoke this approved leave and return the days to the balance?')) && cancel.mutate(r)}>{tr('Revoke')}</Button>
                       )}
                     </>
                   )}
@@ -114,10 +115,10 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
           </ul>
           {list.data && list.data.meta.last_page > 1 && (
             <div className="flex items-center justify-between border-t border-line px-5 py-3 text-sm text-muted">
-              <span>Page {list.data.meta.current_page} of {list.data.meta.last_page} · {list.data.meta.total} requests</span>
+              <span>{tr('Page {page} of {pages} · {n} requests', { page: list.data.meta.current_page, pages: list.data.meta.last_page, n: list.data.meta.total })}</span>
               <div className="flex gap-2">
-                <Button size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-                <Button size="sm" disabled={page >= list.data.meta.last_page} onClick={() => setPage((p) => p + 1)}>Next</Button>
+                <Button size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>{tr('Previous')}</Button>
+                <Button size="sm" disabled={page >= list.data.meta.last_page} onClick={() => setPage((p) => p + 1)}>{tr('Next')}</Button>
               </div>
             </div>
           )}
@@ -134,27 +135,27 @@ function DecideModal<T extends Base>({ endpoint, queryKey, target, onClose, summ
   const [note, setNote] = useState('');
   const decide = useAction(
     () => api(`${endpoint}/${target!.r.id}/${target!.approve ? 'approve' : 'reject'}`, { method: 'POST', body: { note: note || null } }),
-    { success: target?.approve ? 'Approved — the employee has been notified.' : 'Rejected — the employee has been notified.', invalidate: [[queryKey], ['pending-counts'], ['grid'], ['dashboard']], onSuccess: () => (setNote(''), onClose()) },
+    { success: target?.approve ? tr('Approved — the employee has been notified.') : tr('Rejected — the employee has been notified.'), invalidate: [[queryKey], ['pending-counts'], ['grid'], ['dashboard']], onSuccess: () => (setNote(''), onClose()) },
   );
   if (!target) return null;
   return (
     <Modal
       open
       onClose={onClose}
-      title={target.approve ? 'Approve request' : 'Reject request'}
+      title={target.approve ? tr('Approve request') : tr('Reject request')}
       description={<>{target.r.user?.name} · {summary(target.r)}</>}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{tr('Cancel')}</Button>
           <Button variant={target.approve ? 'primary' : 'danger'} loading={decide.isPending} onClick={() => decide.mutate(undefined)}>
-            {target.approve ? 'Yes, approve' : 'Reject request'}
+            {target.approve ? tr('Yes, approve') : tr('Reject request')}
           </Button>
         </>
       }
     >
       <div className="mb-4 rounded-xl border border-line bg-subtle px-4 py-3 text-sm text-ink-2">“{target.r.reason}”</div>
-      <Field label={target.approve ? 'Message to employee (optional)' : 'Reason for rejecting'} hint="Sent to their phone with the decision.">
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={target.approve ? 'Enjoy your time off!' : 'e.g. Please pick another date — we are short-staffed.'} />
+      <Field label={target.approve ? tr('Message to employee (optional)') : tr('Reason for rejecting')} hint={tr('Sent to their phone with the decision.')}>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={target.approve ? tr('Enjoy your time off!') : 'e.g. Please pick another date — we are short-staffed.'} />
       </Field>
     </Modal>
   );
@@ -167,7 +168,7 @@ function DetailModal<T extends Base>({ endpoint, r, onClose, detail, summary, on
     try {
       window.open(await blobUrl(`${endpoint}/${r.id}/attachment`), '_blank');
     } catch {
-      toast('error', 'Could not open the attachment.');
+      toast('error', tr('Could not open the attachment.'));
     }
   };
   return (
@@ -178,8 +179,8 @@ function DetailModal<T extends Base>({ endpoint, r, onClose, detail, summary, on
       footer={
         r.status === 'pending' ? (
           <>
-            <Button onClick={() => onDecide(false)} icon={<X className="size-4" />}>Reject</Button>
-            <Button variant="primary" onClick={() => onDecide(true)} icon={<Check className="size-4" />}>Approve</Button>
+            <Button onClick={() => onDecide(false)} icon={<X className="size-4" />}>{tr('Reject')}</Button>
+            <Button variant="primary" onClick={() => onDecide(true)} icon={<Check className="size-4" />}>{tr('Approve')}</Button>
           </>
         ) : undefined
       }
@@ -193,9 +194,9 @@ function DetailModal<T extends Base>({ endpoint, r, onClose, detail, summary, on
         <Chip tone={STATUS_TONE[r.status]} className="capitalize">{r.status}</Chip>
       </div>
       <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-3 text-sm">
-        {[...detail(r), ['Reason', r.reason], ['Submitted', new Date(r.created_at).toLocaleString('en-GB')], ['Approver', r.approver?.name ?? 'Company admin'],
-          ...(r.decided_by ? [['Decided by', `${r.decided_by.name}${r.decided_at ? ` · ${new Date(r.decided_at).toLocaleString('en-GB')}` : ''}`] as [ReactNode, ReactNode]] : []),
-          ...(r.response_note ? [['Response', r.response_note] as [ReactNode, ReactNode]] : [])].map(([k, v], i) => (
+        {[...detail(r), [tr('Reason'), r.reason], [tr('Submitted'), new Date(r.created_at).toLocaleString(locale())], [tr('Approver'), r.approver?.name ?? tr('Company admin')],
+          ...(r.decided_by ? [[tr('Decided by'), `${r.decided_by.name}${r.decided_at ? ` · ${new Date(r.decided_at).toLocaleString(locale())}` : ''}`] as [ReactNode, ReactNode]] : []),
+          ...(r.response_note ? [[tr('Response'), r.response_note] as [ReactNode, ReactNode]] : [])].map(([k, v], i) => (
           <div key={i} className="contents">
             <dt className="text-muted">{k}</dt>
             <dd className="font-medium text-ink">{v}</dd>
@@ -203,7 +204,7 @@ function DetailModal<T extends Base>({ endpoint, r, onClose, detail, summary, on
         ))}
       </dl>
       {r.has_attachment && (
-        <Button className="mt-5" icon={<Paperclip className="size-4" />} onClick={openAttachment}>View attachment</Button>
+        <Button className="mt-5" icon={<Paperclip className="size-4" />} onClick={openAttachment}>{tr('View attachment')}</Button>
       )}
     </Modal>
   );

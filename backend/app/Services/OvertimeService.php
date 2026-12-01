@@ -48,20 +48,20 @@ class OvertimeService
             'status' => RequestStatus::Pending,
             'approver_id' => $this->approvals->approverFor($user)?->id,
         ]);
-        $this->approvals->submitted($request, $user, 'overtime', $this->describe($request));
+        $this->approvals->submitted($request, $user, 'overtime', fn () => $this->describe($request));
 
         return $request;
     }
 
     public function decide(OvertimeRequest $request, User $actor, bool $approve, ?string $note): OvertimeRequest
     {
-        return $this->approvals->decide($request, $actor, $approve, $note, 'overtime', $this->describe($request));
+        return $this->approvals->decide($request, $actor, $approve, $note, 'overtime', fn () => $this->describe($request));
     }
 
     public function describe(OvertimeRequest $r): string
     {
         $hours = intdiv($r->minutes, 60).'h'.($r->minutes % 60 ? ' '.($r->minutes % 60).'m' : '');
 
-        return "overtime {$hours} on ".$r->work_date->format('D j M');
+        return __('overtime :hours on :date', ['hours' => $hours, 'date' => $r->work_date->locale(app()->getLocale())->translatedFormat('D j M')]);
     }
 }

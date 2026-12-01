@@ -20,7 +20,26 @@ class AppNotification extends Notification
         public string $body,
         public array $data = [],
         public bool $push = true,
+        public array $replace = [],
+        public bool $translate = true,
     ) {}
+
+    /**
+     * Title and body in the recipient's language. Laravel sends each
+     * notification inside the recipient's preferred locale, so `__()` and any
+     * closures in `$replace` render in their language.
+     *
+     * @return array{title: string, body: string}
+     */
+    private function text(): array
+    {
+        if (! $this->translate) {
+            return ['title' => $this->title, 'body' => $this->body];
+        }
+        $replace = array_map(fn ($v) => (string) value($v), $this->replace);
+
+        return ['title' => __($this->title, $replace), 'body' => __($this->body, $replace)];
+    }
 
     /**
      * @return list<string>
@@ -35,7 +54,7 @@ class AppNotification extends Notification
      */
     public function toArray(object $notifiable): array
     {
-        return ['kind' => $this->kind, 'title' => $this->title, 'body' => $this->body] + $this->data;
+        return ['kind' => $this->kind] + $this->text() + $this->data;
     }
 
     /**
@@ -43,7 +62,7 @@ class AppNotification extends Notification
      */
     public function toExpo(object $notifiable): array
     {
-        return ['title' => $this->title, 'body' => $this->body, 'data' => ['kind' => $this->kind] + $this->data];
+        return $this->text() + ['data' => ['kind' => $this->kind] + $this->data];
     }
 
     public function databaseType(object $notifiable): string

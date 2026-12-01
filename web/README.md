@@ -21,6 +21,8 @@ and a Light/Dark switch.
 - **Platform** (owner only) — companies, sign-up with 3 admin accounts, plan, expiry,
   suspend, admin password reset.
 
+English / ខ្មែរ (Khmer) switch in the top bar; strings are in `src/lib/locales/km.ts`.
+
 Quick search: <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd>.
 
 ## Run

@@ -9,6 +9,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/kit';
 import { scanBus } from '@/lib/scan';
 import { colors } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 /** Full-screen QR scanner for invite codes and site check-in posters. */
 export default function ScanScreen() {
@@ -36,15 +37,15 @@ export default function ScanScreen() {
       ) : (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 }}>
           <Ionicons name="qr-code-outline" size={48} color="#fff" />
-          <AppText variant="heading" color="#fff" style={{ textAlign: 'center' }}>Camera access is needed to scan QR codes</AppText>
-          <Button title="Allow camera" onPress={request} style={{ alignSelf: 'stretch' }} />
+          <AppText variant="heading" color="#fff" style={{ textAlign: 'center' }}>{tr('Camera access is needed to scan QR codes')}</AppText>
+          <Button title={tr('Allow camera')} onPress={request} style={{ alignSelf: 'stretch' }} />
         </View>
       )}
       <View pointerEvents="none" style={styles.frameWrap}>
         <View style={styles.frame} />
         <AppText color="#fff" weight="medium" style={{ marginTop: 24, textAlign: 'center' }}>{title}</AppText>
       </View>
-      <Pressable onPress={close} style={[styles.close, { top: insets.top + 12 }]} accessibilityLabel="Close scanner">
+      <Pressable onPress={close} style={[styles.close, { top: insets.top + 12 }]} accessibilityLabel={tr('Close scanner')}>
         <Ionicons name="close" size={22} color={colors.text} />
       </Pressable>
     </View>

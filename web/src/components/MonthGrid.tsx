@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { addDays, iso, parse } from '@/lib/format';
 import { cx } from './ui';
+import { tr } from '@/lib/i18n';
 
 /** A Monday-first month calendar; `render` fills each day. */
 export function MonthGrid({ month, render, isRest }: { month: string; render: (date: string) => ReactNode; isRest?: (date: string) => boolean }) {
@@ -12,7 +13,7 @@ export function MonthGrid({ month, render, isRest }: { month: string; render: (d
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-surface">
       <div className="grid grid-cols-7 border-b border-line bg-subtle text-[13px] font-medium text-ink-2">
-        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="px-3 py-2.5">{d}</div>)}
+        {[tr('Mon'), tr('Tue'), tr('Wed'), tr('Thu'), tr('Fri'), tr('Sat'), tr('Sun')].map((d) => <div key={d} className="px-3 py-2.5">{d}</div>)}
       </div>
       <div className="grid grid-cols-7">
         {cells.slice(0, weeks * 7).map((d, i) => {

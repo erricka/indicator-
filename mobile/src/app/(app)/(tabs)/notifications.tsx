@@ -9,6 +9,7 @@ import { keys, useAction, useNotifications } from '@/lib/api/queries';
 import type { Notice } from '@/lib/api/types';
 import { fmt } from '@/lib/format';
 import { colors } from '@/theme';
+import { tr } from '@/lib/i18n';
 
 function look(kind: string): { icon: IconName; tone: Tone } {
   if (kind.endsWith('approved')) return { icon: 'checkmark-circle-outline', tone: 'green' };
@@ -33,11 +34,11 @@ export default function NotificationsScreen() {
   const unread = q.data?.unread ?? 0;
   return (
     <Screen
-      title="Notifications"
+      title={tr('Notifications')}
       tabBar
-      right={unread > 0 ? <Pressable onPress={() => readAll.mutate(undefined)} hitSlop={8}><AppText variant="label" weight="semibold" color={colors.primary}>Read all</AppText></Pressable> : undefined}
+      right={unread > 0 ? <Pressable onPress={() => readAll.mutate(undefined)} hitSlop={8}><AppText variant="label" weight="semibold" color={colors.primary}>{tr('Read all')}</AppText></Pressable> : undefined}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.primary} />}>
-      {q.data?.data.length === 0 && <Empty icon="notifications-off-outline" title="No notifications yet" body="Leave decisions, reminders and company announcements appear here." />}
+      {q.data?.data.length === 0 && <Empty icon="notifications-off-outline" title={tr('No notifications yet')} body={tr('Leave decisions, reminders and company announcements appear here.')} />}
       <View style={{ gap: 10, marginTop: 4 }}>
         {q.data?.data.map((n) => {
           const l = look(n.kind);
@@ -46,10 +47,10 @@ export default function NotificationsScreen() {
               <View style={[styles.icon, { backgroundColor: TONE[l.tone].bg }]}><Ionicons name={l.icon} size={20} color={TONE[l.tone].fg} /></View>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                  <AppText weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{n.data.title}</AppText>
+                  <AppText weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{tr(n.data.title)}</AppText>
                   <AppText variant="caption" muted>{fmt.ago(n.created_at)}</AppText>
                 </View>
-                <AppText variant="label" muted weight="regular" numberOfLines={3}>{n.data.body}</AppText>
+                <AppText variant="label" muted weight="regular" numberOfLines={3}>{tr(n.data.body)}</AppText>
               </View>
               {!n.read && <View style={styles.dot} />}
             </Card>
