@@ -972,21 +972,6 @@ Claude must identify and document these decisions before finalizing the architec
 
 ---
 
-# 18. FIRST TASK FOR CLAUDE CODE
-
-Before writing application code:
-
-1. Analyze this entire master plan.
-2. Identify missing requirements and architectural risks.
-3. Propose the complete system architecture.
-4. Propose the multi-tenant database provisioning design.
-5. Design the central database and tenant database schemas.
-6. Define the API structure.
-7. Define authentication and authorization.
-8. Create the development folder structure.
-9. Create a detailed implementation roadmap.
-10. Create `MASTER_PLAN.md`, `ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `API_DESIGN.md`, and `DEVELOPMENT_PROGRESS.md`.
-
 Present the proposed architecture and unresolved business decisions for review before starting implementation.
 
 **Final Objective:** Deliver a secure, scalable, multi-tenant Attendance & HR Management System with Laravel, React.js, React Native, and PostgreSQL. Multiple companies must be able to operate independently on one centralized platform, with configurable attendance policies, leave management, missed attendance workflows, GPS/NFC verification, notifications, and comprehensive reporting.
