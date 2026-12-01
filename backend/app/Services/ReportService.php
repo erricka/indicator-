@@ -131,11 +131,11 @@ class ReportService
                 'absent' => $count(['absent']),
                 'not_yet' => $count(['not_yet']),
                 'holiday' => $count(['holiday']),
-                'day_off' => $count(['day_off', 'weekend']),
+                'day_off' => $count(['day_off', 'weekend', 'not_started']),
             ],
             'attendance' => $rows->filter(fn ($r) => in_array($r['day']['status'], self::PRESENT, true))
                 ->map(fn ($r) => $this->row($r['user'], $r['day']))->values(),
-            'away' => $rows->filter(fn ($r) => in_array($r['day']['status'], ['absent', 'not_yet', 'holiday', 'day_off', 'weekend', 'leave'], true))
+            'away' => $rows->filter(fn ($r) => in_array($r['day']['status'], ['absent', 'not_yet', 'holiday', 'day_off', 'weekend', 'leave', 'not_started'], true))
                 ->map(fn ($r) => $this->row($r['user'], $r['day']))->values(),
         ];
     }
@@ -222,7 +222,12 @@ class ReportService
         ];
 
         if (! $day['working']) {
-            $status = $punches->isNotEmpty() ? 'rest_day_work' : ($day['reason'] === 'holiday' ? 'holiday' : ($day['reason'] === 'day_off' ? 'day_off' : 'weekend'));
+            $status = $punches->isNotEmpty() ? 'rest_day_work' : match ($day['reason']) {
+                'holiday' => 'holiday',
+                'day_off' => 'day_off',
+                'not_started' => 'not_started',
+                default => 'weekend',
+            };
 
             return ['status' => $status] + $base;
         }

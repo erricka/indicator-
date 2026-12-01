@@ -41,6 +41,9 @@ class SaveEmployeeRequest extends FormRequest
             'attendance_rules.allowed_modes.*' => [Rule::in(['office', 'remote', 'field'])],
             'attendance_rules.location_exempt' => ['sometimes', 'boolean'],
             'attendance_rules.require_selfie' => ['sometimes', 'nullable', 'boolean'],
+            // When a change of unit, position, role, shift or status took effect, and why (job history).
+            'effective_from' => ['nullable', 'date_format:Y-m-d'],
+            'change_reason' => ['nullable', 'string', 'max:255'],
             'location_ids' => ['sometimes', 'array'],
             'location_ids.*' => ['integer', Rule::exists('tenant.locations', 'id')],
         ];

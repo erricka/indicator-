@@ -7,10 +7,13 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Api\V1\Tenant\Concerns\ListsRequests;
 use App\Http\Controllers\Controller;
 use App\Models\LeaveBalance;
+use App\Models\LeaveBalanceTransaction;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\ApprovalWorkflow;
+use App\Services\AuditTrail;
+use App\Services\LeaveLedger;
 use App\Services\LeaveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,12 +47,13 @@ class LeaveController extends Controller
      * Changing days_per_year applies to the current and future periods; past
      * periods keep their own entitlement.
      */
-    public function updateType(Request $request, LeaveType $type): JsonResponse
+    public function updateType(Request $request, LeaveType $type, LeaveLedger $ledger): JsonResponse
     {
         $type->update($this->validatedType($request, $type));
         if ($request->has('days_per_year')) {
-            LeaveBalance::query()->where('leave_type_id', $type->id)->whereDate('period_end', '>=', now()->toDateString())
-                ->update(['entitled_days' => $type->days_per_year]);
+            $reason = "{$type->name}: {$type->days_per_year} days per year";
+            LeaveBalance::query()->where('leave_type_id', $type->id)->whereDate('period_end', '>=', now()->toDateString())->orderBy('id')
+                ->each(fn (LeaveBalance $b) => $ledger->adjust($b, (float) $type->days_per_year, $request->user(), $reason, 'policy'));
         }
 
         return response()->json(['data' => $type]);
@@ -70,12 +74,65 @@ class LeaveController extends Controller
     /**
      * HR adjusts an entitlement (e.g. carry-over or a special grant).
      */
-    public function adjustBalance(Request $request, LeaveBalance $balance): JsonResponse
+    public function adjustBalance(Request $request, LeaveBalance $balance, LeaveLedger $ledger, AuditTrail $audit): JsonResponse
     {
-        $data = $request->validate(['entitled_days' => ['required', 'numeric', 'min:0', 'max:366']]);
-        $balance->update($data);
+        $data = $request->validate([
+            'entitled_days' => ['required', 'numeric', 'min:0', 'max:366'],
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+        $before = (float) $balance->entitled_days;
+        $entry = $ledger->adjust($balance, (float) $data['entitled_days'], $request->user(), $data['reason']);
+        if ($entry !== null) {
+            $balance->loadMissing('user:id,name,employee_code', 'leaveType:id,name');
+            $audit->record('leave_balance.adjusted', $balance, ['entitled_days' => $before], ['entitled_days' => (float) $balance->entitled_days, 'reason' => $data['reason']],
+                "{$balance->user?->name} · {$balance->leaveType?->name} {$balance->period_start->toDateString()}");
+        }
 
-        return response()->json(['data' => $balance]);
+        return response()->json(['data' => $balance->fresh()]);
+    }
+
+    /**
+     * Every change to one balance, oldest first, with what was left after each.
+     */
+    public function balanceHistory(Request $request, LeaveBalance $balance): JsonResponse
+    {
+        $actor = $request->user();
+        $owner = User::query()->withTrashed()->findOrFail($balance->user_id);
+        abort_unless($owner->is($actor) || $actor->manages($owner) || $actor->hasPermission(Permission::LeaveManage), 403);
+
+        $left = 0.0;
+        $rows = LeaveBalanceTransaction::query()->with(['actor:id,name', 'leaveRequest:id,start_date,end_date,part,days'])
+            ->where('leave_balance_id', $balance->id)->orderBy('id')->get()
+            ->map(function (LeaveBalanceTransaction $t) use (&$left) {
+                $left = round($left + $t->days, 2);
+
+                return [
+                    'id' => $t->id,
+                    'at' => $t->created_at?->toIso8601String(),
+                    'kind' => $t->kind,
+                    'days' => $t->days,
+                    'remaining_after' => $left,
+                    'reason' => $t->reason,
+                    'actor' => $t->actor ? ['id' => $t->actor->id, 'name' => $t->actor->name] : null,
+                    'request' => $t->leaveRequest ? [
+                        'id' => $t->leaveRequest->id, 'start_date' => $t->leaveRequest->start_date->toDateString(),
+                        'end_date' => $t->leaveRequest->end_date->toDateString(), 'part' => $t->leaveRequest->part,
+                    ] : null,
+                ];
+            });
+        $balance->loadMissing('leaveType:id,name,code,color');
+
+        return response()->json([
+            'data' => [
+                'id' => $balance->id,
+                'leave_type' => $balance->leaveType ? ['id' => $balance->leaveType->id, 'name' => $balance->leaveType->name, 'color' => $balance->leaveType->color] : null,
+                'period_start' => $balance->period_start->toDateString(),
+                'period_end' => $balance->period_end->toDateString(),
+                'entitled' => (float) $balance->entitled_days,
+                'used' => (float) $balance->used_days,
+                'transactions' => $rows->values(),
+            ],
+        ]);
     }
 
     /**

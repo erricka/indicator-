@@ -9,9 +9,14 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\SaveEmployeeRequest;
 use App\Http\Resources\UserResource;
+use App\Models\EmploymentRecord;
 use App\Models\User;
+use App\Services\AuditTrail;
+use App\Services\EmploymentHistory;
 use App\Services\LeaveService;
+use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -64,13 +69,13 @@ class EmployeeController extends Controller
         $employee = User::query()->create(collect($data)->except('location_ids')->all() + [
             'role' => $role, 'password' => $data['password'] ?? $generated, 'must_change_password' => $generated !== null,
         ]);
-        $employee->locations()->sync($data['location_ids'] ?? []);
+        $this->syncSites($employee, $data['location_ids'] ?? []);
         $leave->rollover();
 
         return response()->json(['data' => new UserResource($employee->load('department')), 'password' => $generated], 201);
     }
 
-    public function update(SaveEmployeeRequest $request, User $employee, TokenIssuer $tokens): UserResource
+    public function update(SaveEmployeeRequest $request, User $employee, TokenIssuer $tokens, EmploymentHistory $history, TenantSettings $settings): UserResource
     {
         $actor = $request->user();
         $data = $request->validated();
@@ -80,7 +85,7 @@ class EmployeeController extends Controller
         }
         if (! $isManager) {
             // Supervisors: check-in rules, shift and contact details only.
-            $data = collect($data)->only(['phone', 'position', 'shift_id', 'attendance_rules', 'location_ids'])->all();
+            $data = collect($data)->only(['phone', 'position', 'shift_id', 'attendance_rules', 'location_ids', 'effective_from', 'change_reason'])->all();
         }
         if (isset($data['role']) && Role::from($data['role']) === Role::Admin && $employee->role !== Role::Admin) {
             $this->assertSeatAvailable(Role::Admin);
@@ -89,13 +94,24 @@ class EmployeeController extends Controller
             throw new ApiException('FORBIDDEN', 'You cannot remove your own admin role.', 403);
         }
 
-        $employee->update(collect($data)->except(['location_ids', 'password'])->all());
+        $from = $data['effective_from'] ?? null;
+        if ($from !== null) {
+            if ($from > CarbonImmutable::now($settings->timezone())->toDateString()) {
+                throw new ApiException('EFFECTIVE_DATE_IN_FUTURE', 'A change can take effect today at the latest.');
+            }
+            $start = $history->currentStart($employee);
+            if ($start !== null && $from < $start) {
+                throw new ApiException('EFFECTIVE_DATE_TOO_EARLY', 'A change cannot take effect before :date, when the current job period began.', 422, ['date' => $start]);
+            }
+        }
+        $history->using($from, $data['change_reason'] ?? null, fn () => $employee->update(collect($data)->except(['location_ids', 'password', 'effective_from', 'change_reason'])->all()));
         if (array_key_exists('location_ids', $data)) {
-            $employee->locations()->sync($data['location_ids']);
+            $this->syncSites($employee, $data['location_ids']);
         }
         if (! empty($data['password'])) {
             $employee->forceFill(['password' => $data['password'], 'must_change_password' => true])->save();
             $tokens->revokeAllFor('tenant', $employee->id);
+            app(AuditTrail::class)->record('employee.password_reset', $employee);
         }
         if (($data['status'] ?? null) === 'inactive') {
             $tokens->revokeAllFor('tenant', $employee->id);
@@ -115,8 +131,49 @@ class EmployeeController extends Controller
         $generated = empty($data['password']) ? Str::password(10, symbols: false) : null;
         $employee->forceFill(['password' => $data['password'] ?? $generated, 'must_change_password' => true])->save();
         $tokens->revokeAllFor('tenant', $employee->id);
+        app(AuditTrail::class)->record('employee.password_reset', $employee);
 
         return response()->json(['password' => $generated]);
+    }
+
+    /**
+     * Job history, newest first: unit, position, role, shift and status per period.
+     */
+    public function history(Request $request, User $employee): JsonResponse
+    {
+        $this->authorizeView($request->user(), $employee);
+        $rows = EmploymentRecord::query()->with('changedBy:id,name')->where('user_id', $employee->id)
+            ->orderByDesc('effective_from')->orderByDesc('id')->get()
+            ->map(fn (EmploymentRecord $r) => [
+                'id' => $r->id,
+                'effective_from' => $r->effective_from->toDateString(),
+                'effective_to' => $r->effective_to?->toDateString(),
+                'department' => $r->department_name !== null ? ['id' => $r->department_id, 'name' => $r->department_name] : null,
+                'position' => $r->position,
+                'role' => $r->role,
+                'shift' => $r->shift_name !== null ? ['id' => $r->shift_id, 'name' => $r->shift_name] : null,
+                'status' => $r->status,
+                'reason' => $r->reason,
+                'changed_by' => $r->changedBy ? ['id' => $r->changedBy->id, 'name' => $r->changedBy->name] : null,
+                'recorded_at' => $r->created_at?->toIso8601String(),
+            ]);
+
+        return response()->json(['data' => $rows->values()]);
+    }
+
+    /**
+     * Sets the person's own sites and logs the change.
+     *
+     * @param  array<int, mixed>  $ids
+     */
+    private function syncSites(User $employee, array $ids): void
+    {
+        $before = $employee->locations()->pluck('locations.id')->sort()->values()->all();
+        $employee->locations()->sync($ids);
+        $after = $employee->locations()->pluck('locations.id')->sort()->values()->all();
+        if ($before !== $after) {
+            app(AuditTrail::class)->record('employee.sites_changed', $employee, ['location_ids' => $before], ['location_ids' => $after]);
+        }
     }
 
     private function authorizeView(User $actor, User $employee): void

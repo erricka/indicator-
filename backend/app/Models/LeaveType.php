@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,13 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['name', 'code', 'days_per_year', 'is_paid', 'requires_attachment', 'color', 'active', 'position'])]
 class LeaveType extends Model
 {
+    use Audited;
+
+    public function auditName(): string
+    {
+        return 'leave_type';
+    }
+
     /**
      * @return array<string, string>
      */

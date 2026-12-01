@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -22,7 +23,18 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['name', 'code', 'database', 'status', 'timezone', 'country_code', 'contact_name', 'contact_email', 'plan', 'max_employees', 'max_admins', 'expires_at', 'settings'])]
 class Tenant extends Model
 {
+    use Audited;
     use HasUuids;
+
+    public function auditName(): string
+    {
+        return 'company';
+    }
+
+    public function auditLabel(): ?string
+    {
+        return "{$this->name} ({$this->code})";
+    }
 
     public const STATUS_PROVISIONING = 'provisioning';
 

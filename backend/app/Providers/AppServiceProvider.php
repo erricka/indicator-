@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Auth\JwtAuthenticator;
+use App\Services\AuditTrail;
+use App\Services\EmploymentHistory;
 use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -17,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(TenantManager::class);
         $this->app->singleton(TenantSettings::class);
+        $this->app->singleton(AuditTrail::class);
+        $this->app->singleton(EmploymentHistory::class);
     }
 
     public function boot(): void

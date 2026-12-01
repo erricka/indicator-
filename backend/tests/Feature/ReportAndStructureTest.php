@@ -86,6 +86,26 @@ class ReportAndStructureTest extends TestCase
             ->assertJsonPath('data.0.attendance_rate', 0.5);
     }
 
+    public function test_nobody_is_absent_before_their_first_day(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $staff->update(['hire_date' => '2026-12-07']);
+        $this->at('2026-12-09 12:00');
+
+        $this->actingAsTenantUser($staff)->getJson('/api/v1/reports/monthly?month=2026-12')
+            ->assertJsonPath('data.0.scheduled_days', 19)       // 23 weekdays, from Monday 7 December only
+            ->assertJsonPath('data.0.absent_days', 3);          // 7, 8, 9 December, not the week before
+        $days = collect($this->actingAsTenantUser($staff)->getJson('/api/v1/reports/grid?from=2026-12-03&to=2026-12-07')->json('data.0.days'))->pluck('status', 'date');
+        $this->assertSame('not_started', $days['2026-12-04']);
+        $this->assertSame('absent', $days['2026-12-07']);
+
+        // Someone without a hire date starts the day their account was created.
+        $this->at('2026-12-09 08:00');
+        $new = $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', ['employee_code' => 'KH-0500', 'name' => 'New Starter'])->assertCreated()->json('data.id');
+        $grid = collect($this->actingAsTenantUser($admin)->getJson("/api/v1/reports/grid?from=2026-12-07&to=2026-12-09&user_id={$new}")->json('data.0.days'))->pluck('status', 'date');
+        $this->assertSame(['2026-12-07' => 'not_started', '2026-12-08' => 'not_started', '2026-12-09' => 'not_yet'], $grid->all());
+    }
+
     public function test_reports_are_scoped_by_role(): void
     {
         ['staff' => $staff, 'supervisor' => $supervisor, 'admin' => $admin] = $this->week();

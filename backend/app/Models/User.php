@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\StoresTimesInUtc;
+use App\Services\EmploymentHistory;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Connection;
@@ -38,9 +40,36 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, SoftDeletes;
+    use Audited, HasFactory, Notifiable, SoftDeletes;
 
     use StoresTimesInUtc;
+
+    public function auditName(): string
+    {
+        return 'employee';
+    }
+
+    /**
+     * Job history follows every change to unit, position, role, shift and status.
+     */
+    protected static function booted(): void
+    {
+        static::created(fn (User $user) => app(EmploymentHistory::class)->started($user));
+        static::updated(fn (User $user) => app(EmploymentHistory::class)->changed($user));
+    }
+
+    public function auditLabel(): ?string
+    {
+        return "{$this->name} ({$this->employee_code})";
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function auditIgnored(): array
+    {
+        return ['last_login_at', 'must_change_password'];
+    }
 
     /**
      * @return array<string, string>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Shift;
+use App\Services\AuditTrail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,12 @@ class ShiftController extends Controller
      */
     private function syncTimetables(Shift $shift, array $ids): void
     {
+        $before = $shift->timetables()->orderBy('shift_timetable.position')->pluck('timetables.id')->all();
         $shift->timetables()->sync(collect($ids)->values()->mapWithKeys(fn ($id, $i) => [$id => ['position' => $i + 1]])->all());
+        $after = $shift->timetables()->orderBy('shift_timetable.position')->pluck('timetables.id')->all();
+        if ($before !== $after) {
+            app(AuditTrail::class)->record('shift.sessions_changed', $shift, ['timetable_ids' => $before], ['timetable_ids' => $after]);
+        }
         if ($shift->is_default) {
             Shift::query()->whereKeyNot($shift->id)->update(['is_default' => false]);
         }
