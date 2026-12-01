@@ -5,7 +5,7 @@ import { secureStorage } from '@/lib/storage/secureStorage';
  * Client for the KHCOLO Atten API: OAuth2 password grant, short-lived JWT
  * access tokens and rotating refresh tokens kept in the device keychain.
  */
-const KEY = 'khatt.session';
+const KEY = 'khatt.phone.session';
 
 export type Session = { access_token: string; refresh_token: string; expires_at: number; company: string };
 

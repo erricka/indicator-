@@ -15,9 +15,14 @@ const ICONS: Record<string, [IconName, IconName]> = {
   profile: ['person-outline', 'person'],
 };
 
-type BarProps = { state: { index: number; routes: { key: string; name: string }[] }; descriptors: Record<string, { options: { title?: string } }>; navigation: { navigate: (name: string) => void; emit: (e: object) => { defaultPrevented: boolean } } };
+type BarProps = {
+  state: { index: number; routes: { key: string; name: string }[] };
+  descriptors: Record<string, { options: { title?: string } }>;
+  emitter: { emit: (e: { type: 'tabPress'; target: string; canPreventDefault: true }) => { defaultPrevented: boolean } };
+  navigateToTab: (key: string) => void;
+};
 
-function TabBar({ state, descriptors, navigation }: BarProps) {
+function TabBar({ state, descriptors, emitter, navigateToTab }: BarProps) {
   const insets = useSafeAreaInsets();
   const unread = useNotifications().data?.unread ?? 0;
   return (
@@ -31,8 +36,8 @@ function TabBar({ state, descriptors, navigation }: BarProps) {
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
             onPress={() => {
-              const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-              if (!focused && !e.defaultPrevented) navigation.navigate(route.name);
+              const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+              if (!focused && !e.defaultPrevented) navigateToTab(route.key);
             }}
             style={styles.item}>
             <View style={[styles.dot, { opacity: focused ? 1 : 0 }]} />

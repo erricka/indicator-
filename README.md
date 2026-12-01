@@ -86,6 +86,21 @@ timesheet) open correctly in Excel, including Khmer names.
 | Reports | | everyone | own departments | self |
 | Check in / out, request leave, missed punch, overtime | | ✓ | ✓ | ✓ |
 
+## Try the demo without a server
+
+`demo/build.sh` builds a self-contained demo into `demo/dist`: a landing page with the staff
+phone app and the HR-admin web app side by side, both talking to an in-browser copy of the API
+(`web/src/demo/`) with a generated company and a month of history ending today. Serve the folder
+from the root of any static host:
+
+```bash
+./demo/build.sh
+```
+
+```bash
+npx serve demo/dist
+```
+
 ## Run everything locally
 
 Requirements: PHP 8.3+, Composer, PostgreSQL 14+, Redis, Node 20+.
