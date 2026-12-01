@@ -2,24 +2,19 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
+/**
+ * The central database holds no seed data: companies are created through the
+ * platform API, each with its own database and defaults (see TenantProvisioner).
+ *
+ * - First platform owner: `php artisan platform:owner you@example.com`
+ * - Sample company with a month of data: `php artisan demo:seed`
+ */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $this->command?->info('Nothing to seed. Use `php artisan platform:owner <email>` or `php artisan demo:seed`.');
     }
 }
