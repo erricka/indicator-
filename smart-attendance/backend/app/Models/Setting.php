@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,28 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['key', 'value'])]
 class Setting extends Model
 {
+    use Audited;
+
+    public function auditName(): string
+    {
+        return 'setting';
+    }
+
+    public function auditLabel(): ?string
+    {
+        return $this->key;
+    }
+
+    /**
+     * Tokens (e.g. the Telegram bot token) never reach the log.
+     *
+     * @return list<string>
+     */
+    public function auditMasked(): array
+    {
+        return str_contains((string) $this->key, 'token') ? ['value'] : [];
+    }
+
     protected $primaryKey = 'key';
 
     public $incrementing = false;

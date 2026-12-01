@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
+use App\Services\AuditTrail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -29,7 +30,7 @@ class DepartmentController extends Controller
     public function store(Request $request): JsonResponse
     {
         $department = Department::query()->create($this->validated($request));
-        $department->locations()->sync($request->input('location_ids', []));
+        $this->syncSites($department, $request->input('location_ids', []));
 
         return response()->json(['data' => $department], 201);
     }
@@ -42,10 +43,25 @@ class DepartmentController extends Controller
         }
         $department->update($data);
         if ($request->has('location_ids')) {
-            $department->locations()->sync($request->input('location_ids', []));
+            $this->syncSites($department, $request->input('location_ids', []));
         }
 
         return response()->json(['data' => $department]);
+    }
+
+    /**
+     * Sets the unit's sites and logs the change.
+     *
+     * @param  array<int, mixed>  $ids
+     */
+    private function syncSites(Department $department, array $ids): void
+    {
+        $before = $department->locations()->pluck('locations.id')->sort()->values()->all();
+        $department->locations()->sync($ids);
+        $after = $department->locations()->pluck('locations.id')->sort()->values()->all();
+        if ($before !== $after) {
+            app(AuditTrail::class)->record('department.sites_changed', $department, ['location_ids' => $before], ['location_ids' => $after]);
+        }
     }
 
     public function destroy(Department $department): JsonResponse

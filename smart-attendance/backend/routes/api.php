@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Central\PlatformAuditLogController;
 use App\Http\Controllers\Api\V1\Central\TenantController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +27,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('tenants/{tenant}/suspend', [TenantController::class, 'suspend'])->name('tenants.suspend');
             Route::post('tenants/{tenant}/activate', [TenantController::class, 'activate'])->name('tenants.activate');
             Route::post('tenants/{tenant}/reset-admin-password', [TenantController::class, 'resetAdminPassword'])->name('tenants.reset-admin-password');
+            Route::get('audit-log', [PlatformAuditLogController::class, 'index'])->name('audit-log');
         });
 
         Route::middleware('tenant.user')->group(base_path('routes/tenant.php'));

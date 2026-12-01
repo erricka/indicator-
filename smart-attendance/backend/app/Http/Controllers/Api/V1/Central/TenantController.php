@@ -10,6 +10,7 @@ use App\Http\Requests\Central\UpdateTenantRequest;
 use App\Http\Resources\TenantResource;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\AuditTrail;
 use App\Tenancy\TenantManager;
 use App\Tenancy\TenantProvisioner;
 use Illuminate\Http\JsonResponse;
@@ -40,13 +41,20 @@ class TenantController extends Controller
     /**
      * Creates the company, its own database and its first admin.
      */
-    public function store(StoreTenantRequest $request, TenantProvisioner $provisioner): JsonResponse
+    public function store(StoreTenantRequest $request, TenantProvisioner $provisioner, AuditTrail $audit): JsonResponse
     {
         $data = $request->validated();
-        $result = $provisioner->create(
+        // One entry once the company exists, not one per setup step.
+        $result = $audit->quietly(fn () => $provisioner->create(
             collect($data)->except('admins')->all(),
             $data['admins'] ?? [],
-        );
+        ));
+        $tenant = $result['tenant'];
+        $audit->record('company.created', $tenant, null, [
+            ...$tenant->only(['name', 'code', 'database', 'plan', 'max_employees', 'max_admins', 'timezone', 'country_code']),
+            'expires_at' => $tenant->expires_at?->toDateString(),
+            'admins' => collect($result['admins'])->map(fn (array $a) => $a['user']->employee_code)->values()->all(),
+        ]);
 
         return response()->json([
             'data' => new TenantResource($result['tenant']),
@@ -117,6 +125,7 @@ class TenantController extends Controller
         $generated = empty($data['password']) ? Str::password(14, symbols: false) : null;
         $admin->forceFill(['password' => $data['password'] ?? $generated, 'must_change_password' => true, 'status' => 'active'])->save();
         $tokens->revokeAllFor('tenant', $admin->id);
+        app(AuditTrail::class)->record('company.admin_password_reset', $tenant, null, ['employee_code' => $admin->employee_code, 'name' => $admin->name]);
 
         return response()->json([
             'admin' => ['id' => $admin->id, 'employee_code' => $admin->employee_code, 'name' => $admin->name],

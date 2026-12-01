@@ -39,6 +39,10 @@ class WorkCalendar
     public function day(User $user, CarbonInterface $date): array
     {
         $key = $date->toDateString();
+        // Before someone started (hire date, else the day their account was made) nothing is expected of them.
+        if ($key < $this->startDate($user)) {
+            return ['date' => $key, 'working' => false, 'reason' => 'not_started', 'holiday' => null, 'shift' => null];
+        }
         $override = $this->overrideFor($user, $key);
         $holiday = $this->holiday($key);
         $weekend = in_array($date->dayOfWeek, $this->settings->weekendDays(), true);
@@ -90,6 +94,15 @@ class WorkCalendar
         $this->overridesByUser = [];
         $this->defaultShiftLoaded = false;
         $this->shifts = [];
+    }
+
+    private function startDate(User $user): string
+    {
+        if ($user->hire_date !== null) {
+            return $user->hire_date->toDateString();
+        }
+
+        return $user->created_at?->setTimezone($this->settings->timezone())->toDateString() ?? '0000-00-00';
     }
 
     private function baseShift(User $user): ?Shift

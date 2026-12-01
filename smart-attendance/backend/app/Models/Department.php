@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use Database\Factories\DepartmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -23,8 +24,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'code', 'kind', 'parent_id', 'head_user_id', 'default_shift_id'])]
 class Department extends Model
 {
+    use Audited;
+
     /** @use HasFactory<DepartmentFactory> */
     use HasFactory;
+
+    public function auditName(): string
+    {
+        return 'department';
+    }
 
     public function parent(): BelongsTo
     {

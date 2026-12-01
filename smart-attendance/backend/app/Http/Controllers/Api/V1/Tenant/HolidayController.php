@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
+use App\Services\AuditTrail;
 use App\Services\HolidayImporter;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
@@ -47,14 +48,17 @@ class HolidayController extends Controller
     /**
      * Imports the government's public holidays for a year (country from the company profile).
      */
-    public function import(Request $request, HolidayImporter $importer, TenantManager $tenancy): JsonResponse
+    public function import(Request $request, HolidayImporter $importer, TenantManager $tenancy, AuditTrail $audit): JsonResponse
     {
         $data = $request->validate(['year' => ['required', 'integer', 'min:2000', 'max:2100'], 'country_code' => ['nullable', 'string', 'size:2']]);
+        $country = $data['country_code'] ?? $tenancy->tenant()->country_code;
         try {
-            $count = $importer->import($data['country_code'] ?? $tenancy->tenant()->country_code, $data['year']);
+            // One log entry for the whole import rather than one per holiday.
+            $count = $audit->quietly(fn () => $importer->import($country, $data['year']));
         } catch (Throwable $e) {
             throw new ApiException('IMPORT_FAILED', 'Public holidays could not be downloaded right now. Add them manually or try again later.', 502);
         }
+        $audit->record('holidays.imported', null, null, ['year' => $data['year'], 'country_code' => strtoupper($country), 'imported' => $count], (string) $data['year']);
 
         return response()->json(['imported' => $count, 'data' => Holiday::query()->whereYear('date', $data['year'])->orderBy('date')->get()]);
     }

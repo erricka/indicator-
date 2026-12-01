@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 #[Fillable(['name', 'code', 'address', 'kind', 'latitude', 'longitude', 'radius_meters', 'polygon', 'ip_ranges', 'qr_secret', 'active'])]
 class Location extends Model
 {
+    use Audited;
+
+    public function auditName(): string
+    {
+        return 'site';
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function auditMasked(): array
+    {
+        return ['qr_secret'];
+    }
+
     /**
      * @return array<string, string>
      */

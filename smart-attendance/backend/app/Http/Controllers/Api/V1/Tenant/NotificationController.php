@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\DeviceToken;
 use App\Models\User;
 use App\Notifications\AppNotification;
+use App\Services\AuditTrail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -84,6 +85,11 @@ class NotificationController extends Controller
         foreach ($recipients as $user) {
             $user->notify($notification);
         }
+
+        app(AuditTrail::class)->record('announcement.sent', null, null, [
+            'title' => $data['title'], 'body' => $data['body'], 'department_ids' => $data['department_ids'] ?? null,
+            'user_ids' => $data['user_ids'] ?? null, 'sent_to' => $recipients->count(),
+        ], $data['title']);
 
         return response()->json(['sent_to' => $recipients->count()]);
     }

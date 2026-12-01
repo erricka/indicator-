@@ -20,6 +20,7 @@ use App\Models\Timetable;
 use App\Models\User;
 use App\Services\ApprovalWorkflow;
 use App\Services\HolidayImporter;
+use App\Services\LeaveLedger;
 use App\Services\LeaveService;
 use App\Services\WorkCalendar;
 use App\Tenancy\TenantDatabase;
@@ -87,7 +88,7 @@ class SeedDemo extends Command
         User::query()->where('employee_code', 'ADMIN2')->update(['position' => 'Finance Director']);
         User::query()->where('employee_code', 'ADMIN3')->update(['position' => 'General Manager']);
 
-        $office = Location::query()->create(['name' => 'Phnom Penh Head Office', 'code' => 'PP', 'address' => 'St. 271, Toul Kork, Phnom Penh', 'kind' => 'circle', 'latitude' => 11.5564, 'longitude' => 104.9282, 'radius_meters' => 150, 'ip_ranges' => ['203.0.113.0/24'], 'qr_secret' => str()->random(40)]);
+        $office = Location::query()->create(['name' => 'KHCOLO Office', 'code' => 'KHC', 'address' => 'Phnom Penh', 'kind' => 'circle', 'latitude' => 11.5991759, 'longitude' => 104.8754808, 'radius_meters' => 150, 'ip_ranges' => ['203.0.113.0/24'], 'qr_secret' => str()->random(40)]);
         $branchSite = Location::query()->create(['name' => 'Siem Reap Branch', 'code' => 'SR', 'address' => 'Sivatha Blvd, Siem Reap', 'kind' => 'circle', 'latitude' => 13.3633, 'longitude' => 103.8564, 'radius_meters' => 120, 'ip_ranges' => [], 'qr_secret' => str()->random(40)]);
 
         $hq = Department::query()->where('code', 'HQ')->firstOrFail();
@@ -208,7 +209,7 @@ class SeedDemo extends Command
                 'response_note' => $note, 'created_at' => $start->subDays(3)->setTime(8, 40),
             ]);
             if ($status === RequestStatus::Approved) {
-                $leave->balance($user, $types[$type], $start)->increment('used_days', $days);
+                app(LeaveLedger::class)->use($leave->balance($user, $types[$type], $start), (float) $days, $request, User::query()->find($approver));
             }
 
             return $request;

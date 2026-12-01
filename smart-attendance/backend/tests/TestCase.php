@@ -36,7 +36,7 @@ abstract class TestCase extends BaseTestCase
         if (! is_file(config('jwt.key_path').'/private.pem')) {
             Artisan::call('jwt:keys');
         }
-        foreach (['refresh_tokens', 'super_admins', 'tenants'] as $table) {
+        foreach (['platform_audit_logs', 'refresh_tokens', 'super_admins', 'tenants'] as $table) {
             DB::connection('central')->table($table)->delete();
         }
     }

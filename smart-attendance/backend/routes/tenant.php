@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Tenant\AttendanceController;
+use App\Http\Controllers\Api\V1\Tenant\AuditLogController;
 use App\Http\Controllers\Api\V1\Tenant\CorrectionController;
 use App\Http\Controllers\Api\V1\Tenant\DepartmentController;
 use App\Http\Controllers\Api\V1\Tenant\EmployeeController;
@@ -31,6 +32,7 @@ Route::get('calendar', [AttendanceController::class, 'calendar'])->name('calenda
 
 Route::get('leave/types', [LeaveController::class, 'types'])->name('leave.types');
 Route::get('leave/balances', [LeaveController::class, 'balances'])->name('leave.balances');
+Route::get('leave/balances/{balance}/history', [LeaveController::class, 'balanceHistory'])->name('leave.balances.history');
 Route::get('leave/approver', [LeaveController::class, 'approver'])->name('leave.approver');
 Route::get('leave/requests', [LeaveController::class, 'index'])->name('leave.index');
 Route::post('leave/requests', [LeaveController::class, 'store'])->name('leave.store');
@@ -80,6 +82,7 @@ Route::middleware('permission:staff.create,staff.manage,checkin.control,reports.
     Route::get('employees', [EmployeeController::class, 'index'])->name('employees.index');
     Route::get('employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
     Route::get('employees/{employee}/invite', [TeamController::class, 'invite'])->name('employees.invite');
+    Route::get('employees/{employee}/history', [EmployeeController::class, 'history'])->name('employees.history');
 });
 Route::middleware('permission:staff.create,staff.manage')->group(function () {
     Route::post('employees', [EmployeeController::class, 'store'])->name('employees.store');
@@ -101,6 +104,7 @@ Route::get('punches/{punch}/selfie', [PunchController::class, 'selfie'])->name('
 // --- Admins: company setup -------------------------------------------------
 Route::middleware('permission:settings.manage')->group(function () {
     Route::get('settings', [SettingController::class, 'show'])->name('settings.show');
+    Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit-log');
     Route::put('settings', [SettingController::class, 'update'])->name('settings.update');
     Route::apiResource('departments', DepartmentController::class)->except(['index', 'show']);
     Route::apiResource('timetables', TimetableController::class)->except(['index', 'show']);
@@ -108,6 +112,7 @@ Route::middleware('permission:settings.manage')->group(function () {
     Route::post('holidays/import', [HolidayController::class, 'import'])->name('holidays.import');
     Route::apiResource('holidays', HolidayController::class)->except(['index', 'show']);
     Route::apiResource('locations', LocationController::class)->except('show');
+    Route::post('locations/map-link', [LocationController::class, 'mapLink'])->name('locations.map-link');
     Route::get('locations/{location}/qr', [LocationController::class, 'qr'])->name('locations.qr');
     Route::post('notifications/broadcast', [NotificationController::class, 'broadcast'])->name('notifications.broadcast');
 });

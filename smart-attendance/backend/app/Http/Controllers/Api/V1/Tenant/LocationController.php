@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Location;
+use App\Services\MapLinkResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -44,6 +45,16 @@ class LocationController extends Controller
      * The QR poster text for the entrance. `?rotate=1` issues a new code and
      * invalidates printed copies.
      */
+    /**
+     * Coordinates (and place name) from a Google Maps link, to fill in the site form.
+     */
+    public function mapLink(Request $request, MapLinkResolver $maps): JsonResponse
+    {
+        $data = $request->validate(['url' => ['required', 'string', 'max:2000']]);
+
+        return response()->json(['data' => $maps->resolve($data['url'])]);
+    }
+
     public function qr(Request $request, Location $location): JsonResponse
     {
         if ($request->boolean('rotate') || $location->qr_secret === null) {

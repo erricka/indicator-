@@ -11,6 +11,7 @@ use App\Http\Resources\UserResource;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\AuditTrail;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -81,6 +82,9 @@ class AuthController extends Controller
         abort_unless(Hash::check($validated['current_password'], $user->password), 422, 'Your current password is incorrect.');
 
         $user->forceFill(['password' => $validated['password'], 'must_change_password' => false])->save();
+        if ($user instanceof User) {
+            app(AuditTrail::class)->record('employee.password_changed', $user);
+        }
         $this->tokens->revokeAllFor($user instanceof SuperAdmin ? 'central' : 'tenant', $user->id);
 
         return response()->json(['message' => __('Password changed. Please sign in again on your other devices.')]);

@@ -26,6 +26,7 @@ class LeaveService
         private TenantSettings $settings,
         private WorkCalendar $calendar,
         private ApprovalWorkflow $approvals,
+        private LeaveLedger $ledger,
     ) {}
 
     /**
@@ -52,10 +53,15 @@ class LeaveService
     {
         [$start, $end] = $this->period($user, $date);
 
-        return LeaveBalance::query()->firstOrCreate(
+        $balance = LeaveBalance::query()->firstOrCreate(
             ['user_id' => $user->id, 'leave_type_id' => $type->id, 'period_start' => $start->toDateString()],
             ['period_end' => $end->toDateString(), 'entitled_days' => $type->days_per_year, 'used_days' => 0],
         );
+        if ($balance->wasRecentlyCreated) {
+            $this->ledger->opened($balance);
+        }
+
+        return $balance;
     }
 
     /**
@@ -214,9 +220,9 @@ class LeaveService
     {
         $type = $request->leaveType;
 
-        return $this->approvals->decide($request, $actor, $approve, $note, 'leave', fn () => $this->describe($request, $type), function (LeaveRequest $r) {
+        return $this->approvals->decide($request, $actor, $approve, $note, 'leave', fn () => $this->describe($request, $type), function (LeaveRequest $r) use ($actor) {
             $balance = $this->balance($r->user, $r->leaveType, CarbonImmutable::parse($r->start_date->toDateString()));
-            $balance->newQuery()->whereKey($balance->id)->update(['used_days' => DB::raw('used_days + '.((float) $r->days))]);
+            $this->ledger->use($balance, (float) $r->days, $r, $actor);
         });
     }
 
@@ -229,7 +235,7 @@ class LeaveService
         if ($request->status === RequestStatus::Approved && $actor->isAdmin()) {
             DB::connection('tenant')->transaction(function () use ($request, $actor) {
                 $balance = $this->balance($request->user, $request->leaveType, CarbonImmutable::parse($request->start_date->toDateString()));
-                $balance->newQuery()->whereKey($balance->id)->update(['used_days' => DB::raw('greatest(0, used_days - '.((float) $request->days).')')]);
+                $this->ledger->giveBack($balance, (float) $request->days, $request, $actor);
                 $request->forceFill(['status' => RequestStatus::Cancelled, 'decided_by' => $actor->id, 'decided_at' => now()])->save();
             });
 
