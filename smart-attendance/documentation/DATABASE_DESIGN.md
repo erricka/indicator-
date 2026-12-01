@@ -20,6 +20,7 @@ foreign keys declared in the database.
 | `tenants` | One row per company. | `id` uuid · `name` · `code` unique (sign-in company code) · `database` unique · `status` (`provisioning`, `active`, `suspended`) · `timezone` (default Asia/Phnom_Penh) · `country_code` · `contact_name`, `contact_email` · `plan` · `max_employees` · `max_admins` (3) · `expires_at` · `settings` jsonb |
 | `super_admins` | Platform owners. | `name` · `email` unique · `password` (bcrypt) · `last_login_at` |
 | `refresh_tokens` | Platform owners' refresh tokens. | `user_id` · `token_hash` unique (SHA-256) · `family_id` · `expires_at` · `revoked_at` · `client`, `ip`, `user_agent` |
+| `platform_audit_logs` | What platform owners did (company created, edited, suspended, admin password reset). Rows are only added. | `actor_id` → super_admins · `actor_name` · `tenant_id` → tenants · `action` · `subject_type`, `subject_id`, `subject_label` · `before`, `after` jsonb · `ip` · `user_agent` · `created_at` |
 | `jobs`, `job_batches`, `failed_jobs` | Laravel queue tables (unused until queued jobs are added). | |
 | `cache`, `cache_locks` | Database cache fallback (Redis is used in production). | |
 
@@ -35,6 +36,8 @@ foreign keys declared in the database.
 | `refresh_tokens` | Employees' refresh tokens. | as in central, `user_id` → users |
 | `device_tokens` | Phones registered for push, several per person. | `user_id` → users · `token` unique · `platform` · `last_seen_at` |
 | `notifications` | Notification history, read / unread. | `id` uuid · `type` · `notifiable` (morph) · `data` jsonb · `read_at` |
+| `employment_history` | Job history: one row per period of unit, position, role, shift and status; the open row (`effective_to` empty) matches the person today. Rows are added by the User model's events. | `user_id` → users (restrict) · `department_id` + `department_name` (copied) · `position` · `role` · `shift_id` + `shift_name` (copied) · `status` · `effective_from`, `effective_to` · `reason` · `changed_by` → users · index (`user_id`, `effective_from`) |
+| `audit_logs` | Who changed what in the company: people, structure, schedules, holidays, sites, settings, leave and missed-punch types, roster, announcements, balance adjustments. Passwords never, secrets masked. Rows are only added. | `actor_id` → users (restrict) · `actor_name` · `action` (e.g. `employee.updated`) · `subject_type`, `subject_id`, `subject_label` · `before`, `after` jsonb (only the changed fields) · `ip` · `user_agent` · `created_at` · indexes on `action`, `created_at`, (`subject_type`, `subject_id`) |
 
 ### Working time
 
@@ -74,8 +77,14 @@ for daily reports.
 | `leave_balances` | One row per person, type and leave year. | `user_id` · `leave_type_id` · `period_start`, `period_end` · `entitled_days` · `used_days` · unique (`user_id`, `leave_type_id`, `period_start`) |
 | `leave_requests` | Leave applications. | `user_id` · `leave_type_id` · `start_date`, `end_date` · `part` (`full`, `am`, `pm`, `time`) · `start_time`, `end_time` · `days` (working days) · `reason` · `attachment_path` · status and decision columns as above · index (`user_id`, `start_date`, `end_date`) |
 
+| `leave_balance_transactions` | The leave ledger: every change to a balance. Rows are only added. | `leave_balance_id` → leave_balances · `user_id`, `leave_type_id` · `kind` (`grant`, `adjustment`, `policy`, `use`, `return`, `opening`, `opening_use`) · `days` (+ adds, − takes) · `leave_request_id` · `reason` · `actor_id` · `created_at` |
+
+`entitled_days` always equals the sum of the entitlement rows (grant, adjustment, policy,
+opening) and `used_days` minus the sum of the usage rows (use, return, opening_use);
+`App\Services\LeaveLedger` is the only code that changes either, inside one transaction.
 Pending days are computed from pending requests; remaining = entitled − used − pending.
-The yearly renewal adds a new `leave_balances` row and never changes older ones.
+The yearly renewal adds a new `leave_balances` row (with its `grant` row) and never changes
+older ones.
 
 ## Mapping to the plan's suggested entities
 
@@ -86,12 +95,12 @@ The yearly renewal adds a new `leave_balances` row and never changes older ones.
 | platform_users | `super_admins` | |
 | authentication_clients | `refresh_tokens.client` | Clients are `web` / `mobile`; no third-party client registry. |
 | roles, permissions, role_permissions, user_roles | `users.role` + code (`Role::permissions()`) | Three fixed roles. Tables are needed only for custom roles. |
-| tenant_provisioning_logs | — | **To add** (roadmap 11). |
-| platform_audit_logs | — | **To add** (roadmap 1). |
+| tenant_provisioning_logs | `platform_audit_logs` (`company.created`) | Failed attempts are not stored yet (roadmap 11). |
+| platform_audit_logs | `platform_audit_logs` | |
 | company_settings | `settings` | |
 | departments, organizational_units, branches | `departments` with `kind` and `parent_id` | One tree for all three. |
 | employees, employee_profiles | `users` | One table; profile fields on the row. |
-| employee_employment_history | — | **To add** (roadmap 3). |
+| employee_employment_history | `employment_history` | |
 | public_holidays | `holidays` | Needs an `active` flag (roadmap 9). |
 | working_days | `settings.weekend_days` + `schedule_overrides` | Weekly pattern per shift **to add** (roadmap 4). |
 | working_hours, timetables | `timetables` | |
@@ -104,12 +113,12 @@ The yearly renewal adds a new `leave_balances` row and never changes older ones.
 | attendance_corrections, missed_attendance_requests, missed_attendance_approvals | `attendance_corrections` (+ `attendance_audits`) | Decision columns on the request row (one approval step). |
 | leave_types, leave_policies | `leave_types` + `settings.leave_reset_basis` | Eligibility rules **to add** (roadmap 8). |
 | employee_leave_balances | `leave_balances` | |
-| leave_balance_transactions | — | **To add** (roadmap 2). |
+| leave_balance_transactions | `leave_balance_transactions` | |
 | leave_requests, leave_approvals | `leave_requests` | Decision columns on the request row. |
 | notifications | `notifications` | |
 | user_devices | `device_tokens` | |
 | notification_logs | — | Delivery log **to add** if needed. |
-| audit_logs | `attendance_audits` (attendance only) | General `audit_logs` **to add** (roadmap 1). |
+| audit_logs | `audit_logs` + `attendance_audits` (punch changes) | |
 
 ## Data retention
 
@@ -120,50 +129,15 @@ The yearly renewal adds a new `leave_balances` row and never changes older ones.
 - An admin can delete a wrong punch; its previous state stays in `attendance_audits`.
 - Departments and holidays can still be deleted outright; departments with sub-units
   cannot. Deactivation flags are on the roadmap.
-- Foreign keys from history tables to `users` cascade on delete. Because people are never
-  hard-deleted this does not lose data today; when `audit_logs` arrives these will change to
-  `restrict` so a hard delete is impossible by mistake.
+- The ledger, job history and audit log reference people with `restrict`, so a person with any
+  history cannot be hard-deleted by mistake. Older tables (punches, requests, balances) still
+  cascade; people are never hard-deleted through the API, and changing those to `restrict` is
+  a small follow-up migration.
+- The audit log keeps what deleted departments and holidays were.
 
-## Tables to add (sketch)
+## Tables still to add (sketch)
 
 ```sql
--- Roadmap 1: who changed what (company database; platform_audit_logs is the same in central).
-create table audit_logs (
-  id bigint generated always as identity primary key,
-  actor_id bigint references users(id),
-  action text not null,                 -- e.g. employee.updated, settings.updated
-  subject_type text not null, subject_id bigint,
-  before jsonb, after jsonb,
-  ip inet, user_agent text,
-  created_at timestamptz not null default now()
-);
-create index on audit_logs (subject_type, subject_id);
-create index on audit_logs (created_at);
-
--- Roadmap 2: leave as a ledger; balances become sums of entries.
-create table leave_balance_transactions (
-  id bigint generated always as identity primary key,
-  user_id bigint not null references users(id),
-  leave_type_id bigint not null references leave_types(id),
-  period_start date not null,
-  kind text not null,                   -- grant, use, return, adjustment, carry_over, expiry
-  days numeric(6,2) not null,           -- + adds, - takes
-  leave_request_id bigint references leave_requests(id),
-  reason text, actor_id bigint references users(id),
-  created_at timestamptz not null default now()
-);
-
--- Roadmap 3: employment history.
-create table employment_history (
-  id bigint generated always as identity primary key,
-  user_id bigint not null references users(id),
-  department_id bigint references departments(id),
-  position text, role text, shift_id bigint references shifts(id),
-  effective_from date not null, effective_to date,
-  changed_by bigint references users(id),
-  created_at timestamptz not null default now()
-);
-
 -- Roadmap 4: effective-dated shift assignment with a weekly pattern.
 create table shift_assignments (
   id bigint generated always as identity primary key,

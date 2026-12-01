@@ -34,53 +34,178 @@ checks every section of the master plan against the code, lists what is still mi
 overnight shifts, effective-dated schedules, leave ledger, general audit log, Excel / PDF
 exports…) and the twelve business decisions still to confirm.
 
-## How it works
+## How it works, in pictures
 
-### 1. Selling to a company (platform owner)
+The screenshots below come from the [browser demo](#try-the-demo-without-a-server) and follow
+one story: you, the platform owner, sign a company up; its admin sets it up; staff use the
+phone app; requests are approved; HR follows along on the web and on the phone. Steps 1 and 2
+use a brand-new company. From step 3 the demo company *Angkor Trading* is shown, because it
+already has a month of history; its head office is the **KHCOLO office** in Phnom Penh, taken
+from your Google Maps link.
 
-The platform owner signs in to the web app as **Platform owner** and clicks **New company**.
-The API then:
+### 1. You sign a company up (platform owner)
 
-1. creates a row in the central database (`tenants`: name, code, plan, seats, paid-until date);
+Sign in to the web app as **Platform owner**. The Companies page lists every customer, with plan,
+seats, status and expiry.
+
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/owner-01-sign-in.jpg" alt="Sign-in: choose Platform owner"></td>
+<td width="50%"><img src="documentation/screenshots/owner-02-companies.jpg" alt="Every company, its plan, seats and status"></td>
+</tr>
+<tr>
+<td><sub>Sign-in: choose Platform owner</sub></td>
+<td><sub>Every company, its plan, seats and status</sub></td>
+</tr>
+</table>
+
+
+Click **New company** and fill in the name, the company code people will type at sign-in,
+the time zone, the country (for public holidays) and the plan. When you click **Create company**
+the API:
+
+1. adds the company to the central database (`tenants`: name, code, plan, seats, paid-until date);
 2. creates a **new PostgreSQL database** just for that company and runs the company migrations in it;
-3. seeds sensible defaults — sessions *Morning 08:00–12:00* and *Afternoon 13:00–17:00*
+3. seeds sensible defaults: sessions *Morning 08:00–12:00* and *Afternoon 13:00–17:00*
    (lunch 12–1 is the rest between them), a default shift, leave types (Annual 18, Sick 7,
-   Special 90, Unpaid 30 days), missed-punch types (Normal/on site, Forgot, Device problem)
-   and a *Head Office* unit;
-4. creates **3 admin accounts** (`ADMIN1`–`ADMIN3`) and shows their one-time passwords.
+   Special 90, Unpaid 30 days), missed-punch types and a *Head Office* unit;
+4. creates **3 admin accounts** (`ADMIN1`–`ADMIN3`) and shows their one-time passwords once.
 
-The owner can later edit the plan, extend the paid-until date, suspend/reactivate the company
-(sign-in is blocked while suspended or expired) and reset an admin's password.
+If any step fails, the half-made database is removed and nothing is left behind, so you can
+try again with the same code.
 
-### 2. Setting the company up (company admin, web)
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/owner-03-new-company.jpg" alt="New company: details, plan, seats, admin accounts"></td>
+<td width="50%"><img src="documentation/screenshots/owner-04-company-created.jpg" alt="Created: its own database and 3 admin accounts with one-time passwords"></td>
+</tr>
+<tr>
+<td><sub>New company: details, plan, seats, admin accounts</sub></td>
+<td><sub>Created: its own database and 3 admin accounts with one-time passwords</sub></td>
+</tr>
+</table>
 
-- **Structure** — branches, departments and teams as a tree. The *head* of each unit approves
+
+The company's page lets you change the plan, seats and paid-until date, suspend or re-activate it
+(sign-in is blocked while it is suspended or expired) and reset an admin's password. Everything
+you do is written to the **platform activity log** at the bottom.
+
+![The company page, with the platform activity log](documentation/screenshots/owner-05-company-activity.jpg)
+<sub>The company page, with the platform activity log</sub>
+
+
+### 2. The new company's first sign-in (company admin)
+
+The admin signs in with the company code, `ADMIN1` and the one-time password. A banner asks them
+to choose their own password. Nobody is counted absent for days before they started (their hire
+date, or the day the account was made). The company already has its *Head Office*, a default
+*Standard 08:00–17:00* shift and the default rules: GPS or office Wi-Fi check-in, Saturday and
+Sunday off.
+
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/newco-01-first-sign-in.jpg" alt="First sign-in: an empty company, ready to set up"></td>
+<td width="50%"><img src="documentation/screenshots/newco-02-structure.jpg" alt="Structure: starts with the Head Office"></td>
+</tr>
+<tr>
+<td><sub>First sign-in: an empty company, ready to set up</sub></td>
+<td><sub>Structure: starts with the Head Office</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/newco-03-working-hours.jpg" alt="Working hours: the default shift and its two sessions"></td>
+<td width="50%"><img src="documentation/screenshots/newco-04-settings.jpg" alt="Settings: work week, check-in verification, GPS limit, work modes"></td>
+</tr>
+<tr>
+<td><sub>Working hours: the default shift and its two sessions</sub></td>
+<td><sub>Settings: work week, check-in verification, GPS limit, work modes</sub></td>
+</tr>
+</table>
+
+
+### 3. Setting the company up (company admin, web)
+
+- **Structure**: branches, departments and teams as a tree. The *head* of each unit approves
   requests from people in it (falling back up the tree, then to admins).
-- **Employees** — create accounts (or let supervisors add staff to their own department);
-  each new person gets a temporary password and an **invite QR** for the app.
-- **Work sites** — GPS geofence (centre + radius), office IP ranges and a printable QR poster.
-- **Working hours** — sessions with check-in window, late grace and check-out window,
-  combined into shifts; set per company, department or person.
-- **Roster** — one-off changes: a day off, an extra working day, a different shift.
-- **Public holidays** — one-click import of the public holiday list for the year (KH and
-  other countries, from the Nager.Date service), editable, plus company days. **Weekend days** are a setting.
-- **Settings** — how check-in is verified (GPS, office Wi-Fi/IP, both, either, or QR),
-  GPS accuracy limit, selfie, allowed work modes (office / remote / field), whether leave
-  renews on 1 January or on each hire anniversary, leave and missed-punch types, Telegram alerts.
+- **Work sites**: a GPS circle (centre and radius), office IP ranges and a printable QR poster
+  for the entrance. Paste a **Google Maps link** (from Share → Copy link, short links too) to fill
+  in the position.
+- **Working hours**: sessions with check-in window, late grace and check-out window, combined
+  into shifts; set per company, department or person. **Roster** handles one-off changes (a day
+  off, an extra working day, a different shift).
+- **Public holidays**: one-click import of the year's public holidays (from the Nager.Date
+  service), editable, plus company days. **Weekend days** are a setting.
+- **Employees**: create accounts (or let supervisors add staff to their own department); each new
+  person gets a temporary password and an **invite QR** for the app. Changing someone's unit,
+  position, role, shift or status asks when it takes effect and why, and goes into their
+  **job history**.
+- **Settings**: how check-in is verified (GPS, office Wi-Fi/IP, both, either, or QR), GPS
+  accuracy limit, selfie, allowed work modes (office / remote / field), whether leave renews on
+  1 January or on each hire anniversary, leave and missed-punch types, Telegram alerts.
 
-### 3. A working day (staff, mobile)
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/setup-01-dashboard.jpg" alt="Dashboard: today at a glance, the last two weeks, requests waiting"></td>
+<td width="50%"><img src="documentation/screenshots/setup-02-structure.jpg" alt="Structure: branches, departments, teams and their heads"></td>
+</tr>
+<tr>
+<td><sub>Dashboard: today at a glance, the last two weeks, requests waiting</sub></td>
+<td><sub>Structure: branches, departments, teams and their heads</sub></td>
+</tr>
+</table>
 
-1. Staff sign in with **company code + employee ID + password** (or scan the invite QR).
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/setup-03-work-sites.jpg" alt="Work sites: the KHCOLO office geofence (150 m) and a branch"></td>
+<td width="50%"><img src="documentation/screenshots/setup-04-google-maps-link.jpg" alt="Paste a Google Maps link to set the position"></td>
+</tr>
+<tr>
+<td><sub>Work sites: the KHCOLO office geofence (150 m) and a branch</sub></td>
+<td><sub>Paste a Google Maps link to set the position</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/setup-05-qr-poster.jpg" alt="The QR poster for the entrance (can be rotated)"></td>
+<td width="50%"><img src="documentation/screenshots/setup-06-holidays.jpg" alt="Public holidays: imported for the year, editable"></td>
+</tr>
+<tr>
+<td><sub>The QR poster for the entrance (can be rotated)</sub></td>
+<td><sub>Public holidays: imported for the year, editable</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/setup-07-employees.jpg" alt="Employees: role, unit, last sign-in, invite QR"></td>
+<td width="50%"><img src="documentation/screenshots/setup-08-job-history.jpg" alt="An employee: job history and every change to their record"></td>
+</tr>
+<tr>
+<td><sub>Employees: role, unit, last sign-in, invite QR</sub></td>
+<td><sub>An employee: job history and every change to their record</sub></td>
+</tr>
+</table>
+
+
+### 4. A working day (staff, phone)
+
+1. Staff sign in with **company code, employee ID and password**, or scan the invite QR.
 2. Home shows one big round **Clock In** button per session (swipe between them). It turns
    orange until the check-in window opens and becomes **Clock Out** with a progress ring once in.
-3. Tapping it opens the map: whether you're inside the clock-in area, distance and walking
-   time, time until clock-in. The punch is sent with GPS (accuracy, fake-GPS flag, fix age),
+3. Tapping it opens the map: whether you're inside the clock-in area, the distance and walking
+   time, and when clock-in opens. The punch is sent with GPS (accuracy, fake-GPS flag, fix age)
    and the server also sees the IP. The server decides; the app only explains.
-4. Each punch is graded per session: *on time*, *late* (after the grace period),
-   *left early*, or *rest-day work*. Face ID / fingerprint can be required before punching.
-5. Reminders are pushed if someone hasn't checked in or out 5 minutes after a session.
+4. Each punch is graded per session: *on time*, *late* (after the grace period), *left early*,
+   or *rest-day work*. Face ID / fingerprint can be required before punching.
+5. Reminders are pushed if someone hasn't checked in or out after a session starts or ends.
 
-### 4. Requests and approvals
+![Sign-in, home, check-in map inside the KHCOLO office, history](documentation/screenshots/phone-01-staff-day.jpg)
+<sub>Sign-in · home with the Clock In button · the check-in map, inside the KHCOLO office · the month at a glance</sub>
+
+### 5. Requests and approvals
 
 | Request | From the app | Approved by | When approved |
 | --- | --- | --- | --- |
@@ -88,16 +213,78 @@ The owner can later edit the plan, extend the paid-until date, suspend/reactivat
 | Missed punch (with reason and optional photo) | Fix punch → + | head of department | the punch is added, with an audit entry |
 | Overtime | Overtime → + | head of department | counted in reports |
 
-The approver gets a **push notification**, decides on the phone (My Team) or on the web,
-and the requester gets a push with the answer and note. Leave balances are kept per year:
-each year (or anniversary) a new balance row is created and old years stay in the database.
+The approver gets a **push notification** and decides on the phone (Manage → Approvals) or on
+the web, with an optional message. The requester gets a push with the answer. Every change to a
+leave balance (the yearly days, leave taken or given back, HR adjustments with a reason) is kept
+in the balance's **history**; each leave year gets its own balance and old years stay.
 
-### 5. Reports
+![Leave on the phone: balances, a request, the answer, the balance history](documentation/screenshots/phone-02-leave.jpg)
+<sub>Leave balances · a new request · the approval arrives · the annual balance's history (2 days taken)</sub>
+
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/approve-01-waiting.jpg" alt="HR sees the request waiting on the web"></td>
+<td width="50%"><img src="documentation/screenshots/approve-02-approve.jpg" alt="Approve, with a message for the employee"></td>
+</tr>
+<tr>
+<td><sub>HR sees the request waiting on the web</sub></td>
+<td><sub>Approve, with a message for the employee</sub></td>
+</tr>
+</table>
+
+
+### 6. HR on the phone (admins and supervisors)
+
+Admins and supervisors get a **Manage** tab in the same phone app: today's head count (in, late,
+on leave, absent, not yet), requests waiting for them, attendance day by day, the employee list
+with each person's last 7 days and job history, an **invite QR** to connect a new phone,
+password resets, and (admins) announcements to everyone or chosen units. Supervisors only see
+the people in the units they head.
+
+![HR on the phone: team today, attendance, an employee, invite QR, approvals](documentation/screenshots/phone-03-hr.jpg)
+<sub>Team today · attendance day by day · an employee with job history · invite QR to connect their phone · approvals</sub>
+
+### 7. Reports
 
 The weekly attendance grid, dashboard and monthly report treat **weekends, public holidays,
-approved leave and rostered days off as non-working** — never as absences. Admins see everyone,
-supervisors their departments (read-only), staff themselves. CSV exports (summary and daily
-timesheet) open correctly in Excel, including Khmer names.
+approved leave, rostered days off and days before someone started as non-working**, never as
+absences. Admins see everyone, supervisors their departments (read-only), staff themselves. CSV
+exports (summary and daily timesheet) open correctly in Excel, including Khmer names.
+**Check-in control** lists every punch with how it was verified; corrections need a reason.
+
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/reports-01-attendance.jpg" alt="Attendance: everyone, day by day"></td>
+<td width="50%"><img src="documentation/screenshots/reports-02-monthly.jpg" alt="Monthly report with CSV export"></td>
+</tr>
+<tr>
+<td><sub>Attendance: everyone, day by day</sub></td>
+<td><sub>Monthly report with CSV export</sub></td>
+</tr>
+</table>
+
+![Check-in control: every punch, how it was verified, where](documentation/screenshots/reports-03-check-ins.jpg)
+<sub>Check-in control: every punch, how it was verified, where</sub>
+
+
+### 8. Who changed what (audit log and histories)
+
+Every change by an admin or supervisor (people, structure, schedules, holidays, sites,
+settings, leave types, roster, announcements, balance adjustments) is in the company's
+**audit log**: who, when, from which address, and each field before and after. Passwords and
+secrets never appear in it. Platform owners' actions are in a separate platform log.
+
+<table>
+<tr>
+<td width="50%"><img src="documentation/screenshots/history-01-audit-log.jpg" alt="Audit log: filter by area, person or date; open an entry for before / after"></td>
+<td width="50%"><img src="documentation/screenshots/history-02-leave-balance.jpg" alt="A leave balance's history: nothing can be edited or removed"></td>
+</tr>
+<tr>
+<td><sub>Audit log: filter by area, person or date; open an entry for before / after</sub></td>
+<td><sub>A leave balance's history: nothing can be edited or removed</sub></td>
+</tr>
+</table>
+
 
 ### Languages: English and ខ្មែរ (Khmer)
 
@@ -106,8 +293,19 @@ Profile). The choice is saved to the person's account, and the API answers in th
 app asks for (`Accept-Language`): error messages, holiday names and the **push notifications each
 person receives are written in their own language** (`backend/lang/km.json`). Dates use Khmer
 month and day names. Translations live in `web/src/lib/locales/km.ts`,
-`mobile/src/lib/locales/km.ts` and `backend/lang/km.json`, keyed by the English text — add a
+`mobile/src/lib/locales/km.ts` and `backend/lang/km.json`, keyed by the English text: add a
 string by wrapping it in `tr('…')` and adding its Khmer line.
+
+<table>
+<tr>
+<td width="72%"><img src="documentation/screenshots/khmer-01-web.jpg" alt="The web dashboard in Khmer"></td>
+<td width="28%"><img src="documentation/screenshots/khmer-02-phone.jpg" alt="The phone's Manage tab in Khmer"></td>
+</tr>
+<tr>
+<td><sub>The HR web app in Khmer</sub></td>
+<td><sub>The phone app in Khmer</sub></td>
+</tr>
+</table>
 
 ### Roles
 
@@ -120,14 +318,8 @@ string by wrapping it in `tr('…')` and adding its Khmer line.
 | Edit check-ins (with reason + audit log), roster | | ✓ | own departments | |
 | Approve leave / missed punch / overtime | | ✓ | own departments | |
 | Reports | | everyone | own departments | self |
+| Read the audit log | | ✓ | | |
 | Check in / out, request leave, missed punch, overtime | | ✓ | ✓ | ✓ |
-
-### HR on the phone
-
-Admins and supervisors get a **Manage** tab in the same phone app: today's head count (in,
-late, on leave, absent, not yet), requests waiting for them, attendance day by day,
-the employee list with each person's last 7 days, an invite QR to connect a new phone,
-password resets, and (admins) announcements to everyone or chosen units.
 
 ## Try the demo without a server
 

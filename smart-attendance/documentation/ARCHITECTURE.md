@@ -148,6 +148,21 @@ The approver is notified; their decision (with an optional reply) notifies the r
 Approved leave uses the balance; approved missed punches become punches with an audit record;
 cancelling or revoking returns the balance. Decisions run in database transactions.
 
+## Audit and history
+
+Three append-only records answer "who changed what, and what was it before":
+
+- **Audit log** (`audit_logs` per company, `platform_audit_logs` centrally). Models that hold
+  configuration or people use the `Audited` trait, so every create, update and delete by a
+  signed-in person is recorded with the changed fields before and after (`AuditTrail`).
+  Actions that are not a single record change (password resets, holiday imports,
+  announcements, site assignments, balance adjustments) are recorded explicitly. Only actions
+  by a signed-in person are logged: background jobs and company setup add nothing.
+- **Leave ledger** (`leave_balance_transactions`). `LeaveLedger` is the only code that changes a
+  balance; each change adds a row and updates the totals in one transaction.
+- **Job history** (`employment_history`). The User model's events keep it in step with every
+  change of unit, position, role, shift or status, with the effective date and reason HR gives.
+
 ## Notifications
 
 Laravel notifications are stored in each company's `notifications` table (history, read /
