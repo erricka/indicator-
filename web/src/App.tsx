@@ -5,6 +5,7 @@ import { Spinner } from './components/ui';
 import { useAuth } from './lib/auth';
 import type { Permission } from './lib/types';
 import { AccountPage } from './pages/Account';
+import { AuditLogPage } from './pages/AuditLog';
 import { AnnouncementsPage } from './pages/Announcements';
 import { AttendancePage } from './pages/Attendance';
 import { CalendarPage } from './pages/Calendar';
@@ -79,6 +80,7 @@ export function App() {
         <Route path="company/schedules" element={<Gate perms={['settings.manage']}><SchedulesPage /></Gate>} />
         <Route path="company/roster" element={<Gate perms={['checkin.control']}><RosterPage /></Gate>} />
         <Route path="company/holidays" element={<Gate perms={['settings.manage']}><HolidaysPage /></Gate>} />
+        <Route path="company/audit-log" element={<Gate perms={['settings.manage']}><AuditLogPage /></Gate>} />
         <Route path="activities/attendance" element={<Gate perms={['reports.department', 'reports.all']}><AttendancePage /></Gate>} />
         <Route path="activities/leave" element={<Gate perms={['requests.approve', 'leave.manage']}><LeavePage /></Gate>} />
         <Route path="activities/missed" element={<Gate perms={['requests.approve']}><MissedPage /></Gate>} />

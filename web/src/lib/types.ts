@@ -39,7 +39,7 @@ export type Location = {
 
 export type Punch = { type: 'in' | 'out'; time: string; status: string; timetable_id: number | null; site: string | null; source: string };
 export type DayStatus =
-  | 'present' | 'late' | 'early' | 'incomplete' | 'in_progress' | 'absent' | 'not_yet' | 'leave' | 'holiday' | 'weekend' | 'day_off' | 'rest_day_work' | 'upcoming';
+  | 'present' | 'late' | 'early' | 'incomplete' | 'in_progress' | 'absent' | 'not_yet' | 'leave' | 'holiday' | 'weekend' | 'day_off' | 'rest_day_work' | 'upcoming' | 'not_started';
 export type Day = {
   date: string; status: DayStatus; scheduled: boolean; holiday: string | null; shift: string | null;
   leave: { code: string; name: string; color: string | null; part: string; days_on_date: number } | null;
@@ -94,3 +94,20 @@ export type AdminPunch = {
   accuracy: number | null; ip: string | null; has_selfie: boolean; note: string | null;
 };
 export type Notice = { id: string; kind: string; data: { title: string; body: string; screen?: string; [k: string]: unknown }; read: boolean; created_at: string };
+
+/** One row of a leave balance's ledger (`GET /leave/balances/{id}/history`). */
+export type LeaveLedgerRow = {
+  id: number; at: string; kind: 'grant' | 'adjustment' | 'policy' | 'use' | 'return' | 'opening' | 'opening_use'; days: number; remaining_after: number;
+  reason: string | null; actor: { id: number; name: string } | null; request: { id: number; start_date: string; end_date: string; part: string } | null;
+};
+export type LeaveHistory = {
+  id: number; leave_type: { id: number; name: string; color: string | null } | null; period_start: string; period_end: string;
+  entitled: number; used: number; transactions: LeaveLedgerRow[];
+};
+
+/** One period of a person's job (`GET /employees/{id}/history`), newest first. */
+export type JobPeriod = {
+  id: number; effective_from: string; effective_to: string | null; department: { id: number | null; name: string } | null; position: string | null;
+  role: 'admin' | 'supervisor' | 'staff'; shift: { id: number | null; name: string } | null; status: 'active' | 'inactive'; reason: string | null;
+  changed_by: { id: number; name: string } | null; recorded_at: string;
+};

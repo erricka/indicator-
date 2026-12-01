@@ -17,7 +17,7 @@ function load(): State {
     const raw = localStorage.getItem(STATE_KEY);
     if (raw) {
       const s = JSON.parse(raw) as State;
-      if (s.version === 2 && s.generatedFor === today()) return s;
+      if (s.version === 3 && s.generatedFor === today()) return s;
     }
   } catch {
     /* storage unavailable: fall back to memory */

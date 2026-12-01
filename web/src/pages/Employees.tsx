@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { JobHistory, RecordChanges } from '@/components/JobHistory';
 import { Copy, KeyRound, Pencil, QrCode, Search, UserPlus, Users } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
@@ -6,7 +7,7 @@ import { useSearchParams } from 'react-router';
 import { Avatar, Button, Card, Checkbox, Chip, cx, Drawer, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Toggle, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth, useTenantUser } from '@/lib/auth';
-import { fmt } from '@/lib/format';
+import { fmt, iso } from '@/lib/format';
 import { errorText, fieldError, useAction, useDebounced, useDepartments, useShifts, useSites } from '@/lib/hooks';
 import type { Employee, Role } from '@/lib/types';
 import { tr } from '@/lib/i18n';
@@ -146,16 +147,25 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
     });
   }, [full.data, employee]);
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // Changing unit, position, role, shift or status starts a new job period: ask when and why.
+  const today = iso(new Date());
+  const [effective, setEffective] = useState({ from: today, reason: '' });
+  const original = full.data ?? employee;
+  const jobChanged = !!original && (
+    form.department_id !== (original.department_id ? String(original.department_id) : '') || form.position !== (original.position ?? '')
+    || form.role !== original.role || form.shift_id !== (original.shift_id ? String(original.shift_id) : '') || form.status !== original.status
+  );
 
   const payload = () => ({
     employee_code: form.employee_code, name: form.name, email: form.email || null, phone: form.phone || null, password: form.password || null, role: form.role,
     department_id: form.department_id ? Number(form.department_id) : null, position: form.position || null, shift_id: form.shift_id ? Number(form.shift_id) : null,
     hire_date: form.hire_date || null, status: form.status, language: form.language, location_ids: form.location_ids,
     attendance_rules: { allowed_modes: form.custom_modes ? form.allowed_modes : null, location_exempt: form.location_exempt, require_selfie: form.require_selfie },
+    ...(employee && jobChanged ? { effective_from: effective.from || null, change_reason: effective.reason || null } : {}),
   });
   const save = useAction(
     () => (employee ? api<{ data: Employee }>(`/employees/${employee.id}`, { method: 'PATCH', body: payload() }).then((r) => ({ data: r.data, password: null })) : api<{ data: Employee; password: string | null }>('/employees', { method: 'POST', body: payload() })),
-    { invalidate: [['employees'], ['employee'], ['departments']], success: employee ? tr('Changes saved.') : undefined, onSuccess: (r) => (employee ? onClose() : onCreated(r.data, r.password)) },
+    { invalidate: [['employees'], ['employee'], ['departments'], ['job-history'], ['audit-log']], success: employee ? tr('Changes saved.') : undefined, onSuccess: (r) => (employee ? onClose() : onCreated(r.data, r.password)) },
   );
   const reset = useAction(() => api<{ password: string | null }>(`/employees/${employee!.id}/reset-password`, { method: 'POST' }), {
     onSuccess: (r) => {
@@ -261,6 +271,30 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
         {employee && isManager && (
           <section className="rounded-2xl border border-line p-4">
             <Toggle checked={form.status === 'active'} onChange={(v) => set('status', v ? 'active' : 'inactive')} label={tr('Account active')} description={tr("Inactive accounts can't sign in and don't count towards your plan. History is kept.")} />
+          </section>
+        )}
+
+        {employee && jobChanged && (
+          <section className="grid gap-4 rounded-2xl border border-brand-500/40 bg-brand-50/40 p-4 sm:grid-cols-2 dark:bg-brand-500/5">
+            <div className="sm:col-span-2">
+              <div className="text-[15px] font-semibold text-ink">{tr('This is a job change')}</div>
+              <div className="mt-0.5 text-[13px] text-muted">{tr('Unit, position, role, shift or status changed. It starts a new period in the job history.')}</div>
+            </div>
+            <Field label={tr('Takes effect on')} error={err('effective_from')}><Input type="date" max={today} value={effective.from} onChange={(e) => setEffective({ ...effective, from: e.target.value })} /></Field>
+            <Field label={tr('Reason')} error={err('change_reason')}><Input value={effective.reason} maxLength={255} onChange={(e) => setEffective({ ...effective, reason: e.target.value })} placeholder={tr('e.g. Promotion')} /></Field>
+          </section>
+        )}
+
+        {employee && (
+          <section className="space-y-3 rounded-2xl border border-line p-4">
+            <div className="text-[15px] font-semibold text-ink">{tr('Job history')}</div>
+            <JobHistory userId={employee.id} />
+          </section>
+        )}
+        {employee && can('settings.manage') && (
+          <section className="space-y-3 rounded-2xl border border-line p-4">
+            <div className="text-[15px] font-semibold text-ink">{tr('Changes to this record')}</div>
+            <RecordChanges userId={employee.id} timeZone={me.tenant.timezone} />
           </section>
         )}
       </div>

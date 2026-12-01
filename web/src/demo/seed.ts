@@ -92,7 +92,7 @@ export function demoState(): State {
   ]);
   c.users.forEach((u, i) => Object.assign(u, { must_change_password: false, position: ['HR Manager', 'Finance Director', 'General Manager'][i], hire_date: '2021-03-01', last_login_at: isoNow() }));
   c.sites = [
-    { id: 1, name: 'Phnom Penh Head Office', code: 'PP', address: 'St. 271, Toul Kork, Phnom Penh', kind: 'circle', latitude: 11.5564, longitude: 104.9282, radius_meters: 150, polygon: null, ip_ranges: ['203.0.113.0/24'], active: true, qr: 'khatt:1:7f3a91c2b4d05e6f8a9b0c1d' },
+    { id: 1, name: 'KHCOLO Office', code: 'KHC', address: 'Phnom Penh', kind: 'circle', latitude: 11.5991759, longitude: 104.8754808, radius_meters: 150, polygon: null, ip_ranges: ['203.0.113.0/24'], active: true, qr: 'khatt:1:7f3a91c2b4d05e6f8a9b0c1d' },
     { id: 2, name: 'Siem Reap Branch', code: 'SR', address: 'Sivatha Blvd, Siem Reap', kind: 'circle', latitude: 13.3633, longitude: 103.8564, radius_meters: 120, polygon: null, ip_ranges: [], active: true, qr: 'khatt:2:a1b2c3d4e5f60718293a4b5c' },
   ];
   c.departments = [
@@ -205,6 +205,31 @@ export function demoState(): State {
   notify(byName('Dara Chan').id, 'leave.submitted', 'New leave request', 'Sokha Kim: annual leave, 3 days', 'leave');
   notify(byName('Dara Chan').id, 'leave.submitted', 'New leave request', 'Vibol Phan: unpaid leave, 1 day', 'leave');
   notify(1, 'corrections.submitted', 'Missed punch to review', 'Dara Chan forgot to clock in', 'corrections');
+  // Earlier admin changes, so the audit log has history.
+  const admin = c.users[0];
+  const who = (u: { id: number; name: string }) => ({ id: u.id, name: u.name });
+  const person = (n: string) => { const u = byName(n); return { type: 'employee', id: String(u.id), label: `${u.name} (${u.employee_code})` }; };
+  const yearHolidays = c.holidays.filter((h) => h.date.startsWith(now.slice(0, 4))).length;
+  c.changes = ([
+    [-9, 580, admin, 'announcement.sent', null, null, { title: 'Office closed for Water Festival', body: 'Enjoy the holiday! The office reopens on Thursday.', department_ids: null, sent_to: c.users.length }],
+    [-6, 605, admin, 'holidays.imported', null, null, { year: Number(now.slice(0, 4)), country_code: 'KH', imported: yearHolidays }],
+    [-4, 860, admin, 'setting.updated', { type: 'setting', id: 'max_gps_accuracy_meters', label: 'max_gps_accuracy_meters' }, { value: 100 }, { value: 50 }],
+    [-3, 670, admin, 'employee.updated', person('Sokha Kim'), { position: 'Operations Assistant' }, { position: 'Operations Officer' }],
+    [-2, 1005, byName('Dara Chan'), 'employee.updated', person('Sreymom Heng'), { phone: null }, { phone: '+855 12 345 678' }],
+    [-1, 510, admin, 'site.updated', { type: 'site', id: '1', label: 'KHCOLO Office' }, { radius_meters: 200 }, { radius_meters: 150 }],
+  ] as const).map(([d, min, actor, action, subject, before, after], i) => ({
+    id: i + 1, at: isoAt(addDays(now, d), min), actor: who(actor), action, subject: subject ? { ...subject } : null,
+    before: before ? { ...before } : null, after: after ? { ...after } : null, ip: '203.0.113.24',
+  })).reverse();
+  // Job history: everyone from their hire date; Sokha was promoted three days ago.
+  c.jobs = c.users.map((u, i) => ({
+    id: i + 1, user_id: u.id, department_id: u.department_id, department_name: c.departments.find((d) => d.id === u.department_id)?.name ?? null,
+    position: u.position, role: u.role, shift_id: u.shift_id, shift_name: null, status: u.status, effective_from: u.hire_date ?? now, effective_to: null,
+    reason: null, changed_by: null, recorded_at: `${u.hire_date ?? now}T09:00:00+07:00`,
+  }));
+  const sokhaJob = c.jobs.find((j) => j.user_id === sokha)!;
+  c.jobs.push({ ...sokhaJob, id: c.jobs.length + 1, effective_from: addDays(now, -3), reason: 'Promotion after the yearly review', changed_by: { id: admin.id, name: admin.name }, recorded_at: isoAt(addDays(now, -3), 670) });
+  Object.assign(sokhaJob, { position: 'Operations Assistant', effective_to: addDays(now, -4) });
   c.seq = 5000;
 
   const year = new Date().getUTCFullYear();
@@ -213,7 +238,7 @@ export function demoState(): State {
     max_employees: plan === 'starter' ? 25 : plan === 'business' ? 100 : null, max_admins: 3, expires_at: `${year + 1}-06-30`, created_at: isoAt(addDays(now, -created), 600), ...extra,
   });
   return {
-    version: 2,
+    version: 3,
     generatedFor: now,
     owner: { id: 1, name: 'Platform Owner', email: 'owner@khcolo.app', password: 'demo1234' },
     tenants: [
@@ -222,6 +247,17 @@ export function demoState(): State {
       tenant('bayon-hotel', 'Bayon Boutique Hotel', 'enterprise', 12, { contact_name: 'Rotha Prak' }),
       tenant('lotus-cafe', 'Lotus Café Group', 'starter', 200, { status: 'suspended', expires_at: addDays(now, -5) }),
     ],
+    platformLog: [
+      ['lotus-cafe', 'company.updated', -5, { status: 'active' }, { status: 'suspended' }],
+      ['bayon-hotel', 'company.created', -12, null, { name: 'Bayon Boutique Hotel', code: 'bayon-hotel', plan: 'enterprise', admins: ['ADMIN1', 'ADMIN2', 'ADMIN3'] }],
+      ['mekong', 'company.created', -40, null, { name: 'Mekong Logistics', code: 'mekong', plan: 'starter', admins: ['ADMIN1', 'ADMIN2', 'ADMIN3'] }],
+      ['demo', 'company.created', -120, null, { name: 'Angkor Trading Co., Ltd.', code: 'demo', plan: 'business', admins: ['ADMIN1', 'ADMIN2', 'ADMIN3'] }],
+      ['lotus-cafe', 'company.created', -200, null, { name: 'Lotus Café Group', code: 'lotus-cafe', plan: 'starter', admins: ['ADMIN1', 'ADMIN2', 'ADMIN3'] }],
+    ].map(([code, action, d, before, after], i) => ({
+      id: 5 - i, at: isoAt(addDays(now, d as number), 600), actor: { id: 1, name: 'Platform Owner' }, tenant_id: `t-${code}`, action: action as string,
+      subject: { type: 'company', id: `t-${code}`, label: `${String((after as { name?: string } | null)?.name ?? 'Lotus Café Group')} (${code})` },
+      before: before as Record<string, unknown> | null, after: after as Record<string, unknown> | null, ip: '203.0.113.24',
+    })),
     companies: {
       demo: c,
       mekong: blankCompany([0, 1, 2].map((i) => ({ name: `Mekong Admin ${i + 1}`, employee_code: `ADMIN${i + 1}`, email: null, password: 'demo1234' }))),

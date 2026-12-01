@@ -7,7 +7,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { AppText } from '@/components/ui/AppText';
 import { Avatar, Banner, Button, Card, Chip, IconTile, Screen, SectionTitle, Sheet, TONE, type IconName, type Tone } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
-import { errorMessage, useEmployee, usePersonDays } from '@/lib/api/queries';
+import { errorMessage, useEmployee, useJobHistory, usePersonDays } from '@/lib/api/queries';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { confirmAction, showMessage } from '@/lib/dialog';
 import { STATUS, companyToday, fmt, isoDate, parseDate } from '@/lib/format';
@@ -28,6 +28,7 @@ export default function EmployeeScreen() {
   const today = companyToday();
   const person = useEmployee(id);
   const days = usePersonDays(id, daysBefore(today, 6), today);
+  const jobs = useJobHistory(id);
   const [invite, setInvite] = useState<{ payload: string; company: string; employee_code: string } | null>(null);
   const [password, setPassword] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -121,6 +122,24 @@ export default function EmployeeScreen() {
             })}
           </View>
 
+          <SectionTitle title={tr('Job history')} />
+          <Card style={{ gap: 12 }}>
+            {(jobs.data ?? []).length === 0 && <AppText variant="caption" muted>{jobs.isLoading ? tr('Loading…') : tr('No job history yet.')}</AppText>}
+            {jobs.data?.map((j, i) => (
+              <View key={j.id} style={styles.job}>
+                <View style={[styles.jobDot, { backgroundColor: i === 0 ? colors.primary : colors.borderStrong }]} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <AppText variant="caption" muted>
+                    {j.effective_to ? `${fmt.day(j.effective_from)} ${j.effective_from.slice(0, 4)} – ${fmt.day(j.effective_to)} ${j.effective_to.slice(0, 4)}` : tr('Since {date}', { date: `${fmt.day(j.effective_from)} ${j.effective_from.slice(0, 4)}` })}
+                  </AppText>
+                  <AppText weight="semibold">{j.position || tr('No position')}{j.department ? <AppText muted weight="regular"> · {j.department.name}</AppText> : null}</AppText>
+                  <AppText variant="caption" muted>{tr(j.role === 'admin' ? 'Admin' : j.role === 'supervisor' ? 'Supervisor' : 'Staff')}{j.shift ? ` · ${j.shift.name}` : ''}{j.status === 'inactive' ? ` · ${tr('Inactive')}` : ''}</AppText>
+                  {!!j.reason && <AppText variant="caption">“{j.reason}”</AppText>}
+                </View>
+              </View>
+            ))}
+          </Card>
+
           <SectionTitle title={tr('Account')} />
           <Card style={{ padding: 0 }}>
             {actions.filter((a) => a.show).map((a, i) => (
@@ -171,5 +190,7 @@ const styles = StyleSheet.create({
   action: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   actionBorder: { borderTopWidth: 1, borderTopColor: colors.border },
   qr: { padding: 16, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border },
+  job: { flexDirection: 'row', gap: 10 },
+  jobDot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
   password: { alignItems: 'center', paddingVertical: 18, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
 });

@@ -84,6 +84,7 @@ export const STATUS: Record<DayStatus, { label: string; tone: Tone }> = {
   day_off: { label: 'Day off', tone: 'gray' },
   rest_day_work: { label: 'Rest-day work', tone: 'blue' },
   upcoming: { label: 'Upcoming', tone: 'gray' },
+  not_started: { label: 'Not started yet', tone: 'gray' },
 };
 
 export const REQUEST_TONE = { pending: 'amber', approved: 'green', rejected: 'red', cancelled: 'gray' } as const;

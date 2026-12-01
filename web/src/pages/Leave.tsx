@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Pencil } from 'lucide-react';
+import { History, Pencil } from 'lucide-react';
 import { useState } from 'react';
+import { LeaveHistoryDrawer } from '@/components/LeaveHistory';
 import { RequestsBoard } from '@/components/Requests';
 import { Avatar, Button, Card, Chip, Empty, Field, Input, Modal, PageHeader, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmt } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { fieldError, useAction } from '@/lib/hooks';
 import type { Balance, Employee, LeaveRequest } from '@/lib/types';
 import { tr } from '@/lib/i18n';
 
@@ -48,7 +49,11 @@ function Balances() {
   const balances = useQuery({ queryKey: ['balances', id], enabled: !!id, queryFn: () => api<{ data: Balance[] }>('/leave/balances', { query: { user_id: id } }).then((r) => r.data) });
   const [edit, setEdit] = useState<Balance | null>(null);
   const [days, setDays] = useState('');
-  const save = useAction(() => api(`/leave/balances/${edit!.balance_id}`, { method: 'PATCH', body: { entitled_days: Number(days) } }), { success: tr('Entitlement updated.'), invalidate: [['balances']], onSuccess: () => setEdit(null) });
+  const [reason, setReason] = useState('');
+  const [history, setHistory] = useState<Balance | null>(null);
+  const save = useAction(() => api(`/leave/balances/${edit!.balance_id}`, { method: 'PATCH', body: { entitled_days: Number(days), reason } }), {
+    success: tr('Entitlement updated.'), invalidate: [['balances'], ['leave-history']], onSuccess: () => setEdit(null),
+  });
   const person = people.data?.find((p) => String(p.id) === id);
 
   return (
@@ -68,7 +73,7 @@ function Balances() {
             </div>
           </div>
         )}
-        <p className="mt-5 text-[13px] leading-relaxed text-muted">Each year a new balance row is created for every leave type; past years stay on record for reporting.</p>
+        <p className="mt-5 text-[13px] leading-relaxed text-muted">{tr('Each year a new balance is opened for every leave type. Every change (yearly days, leave taken or given back, adjustments) is kept in the history.')}</p>
       </Card>
       <Card className="overflow-hidden">
         {balances.data?.length === 0 && <Empty title={tr('No leave types')} body={tr('Add leave types in Settings.')} />}
@@ -82,11 +87,16 @@ function Balances() {
                     <div className="flex items-center gap-2 text-[15px] font-semibold text-ink"><span className="size-2.5 rounded-full" style={{ background: b.color ?? '#8b5cf6' }} />{tr(b.name)}</div>
                     <div className="mt-0.5 text-xs text-muted">{fmt.day(b.period_start)} {b.period_start.slice(0, 4)} – {fmt.day(b.period_end)} {b.period_end.slice(0, 4)} · {b.is_paid ? tr('Paid') : tr('Unpaid')}</div>
                   </div>
-                  {can('leave.manage') && (
-                    <button className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink" aria-label={`Edit ${tr(b.name)} entitlement`} onClick={() => (setEdit(b), setDays(String(b.entitled)))}>
-                      <Pencil className="size-4" />
+                  <div className="flex gap-1">
+                    <button className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink" aria-label={tr('History of {name}', { name: tr(b.name) })} title={tr('History')} onClick={() => setHistory(b)}>
+                      <History className="size-4" />
                     </button>
-                  )}
+                    {can('leave.manage') && (
+                      <button className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink" aria-label={`Edit ${tr(b.name)} entitlement`} onClick={() => (setEdit(b), setDays(String(b.entitled)), setReason(''))}>
+                        <Pencil className="size-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="mt-4 flex items-end gap-2">
                   <span className="text-3xl font-semibold text-ink tabular-nums">{b.remaining}</span>
@@ -104,11 +114,17 @@ function Balances() {
           })}
         </div>
       </Card>
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={`Adjust ${edit?.name ?? ''}`} description={`${person?.name} · this period only`} footer={<><Button onClick={() => setEdit(null)}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
-        <Field label={tr('Entitled days')} hint={tr('Used days are kept; the remaining balance updates right away.')}>
-          <Input type="number" step="0.5" min="0" value={days} onChange={(e) => setDays(e.target.value)} />
-        </Field>
+      <Modal open={!!edit} onClose={() => setEdit(null)} title={`Adjust ${edit?.name ?? ''}`} description={`${person?.name} · this period only`} footer={<><Button onClick={() => setEdit(null)}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} disabled={!reason.trim()} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
+        <div className="space-y-4">
+          <Field label={tr('Entitled days')} hint={tr('Used days are kept; the remaining balance updates right away.')}>
+            <Input type="number" step="0.5" min="0" value={days} onChange={(e) => setDays(e.target.value)} />
+          </Field>
+          <Field label={tr('Reason')} hint={tr('Kept in the leave history and the audit log.')} error={fieldError(save.error, 'reason')}>
+            <Input value={reason} maxLength={255} onChange={(e) => setReason(e.target.value)} placeholder={tr('e.g. 2 days carried over from last year')} />
+          </Field>
+        </div>
       </Modal>
+      <LeaveHistoryDrawer balanceId={history?.balance_id ?? null} title={history ? `${person?.name ?? ''} · ${tr(history.name)}` : ''} onClose={() => setHistory(null)} />
     </div>
   );
 }

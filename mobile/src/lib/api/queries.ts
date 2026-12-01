@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
 import { api, ApiError } from './client';
-import type { Balance, CorrectionType, Dashboard, Day, Employee, GridRow, LeaveType, MonthSummary, Notice, Paged, TeamMember, Timetable, Today } from './types';
+import type { Balance, CorrectionType, Dashboard, JobPeriod, LeaveHistory, Day, Employee, GridRow, LeaveType, MonthSummary, Notice, Paged, TeamMember, Timetable, Today } from './types';
 
 export const keys = {
   today: ['today'] as const,
@@ -16,6 +16,8 @@ export const useHistory = (month: string) =>
 export const useNotifications = () =>
   useQuery({ queryKey: keys.notifications, queryFn: () => api<{ data: Notice[]; unread: number }>('/notifications'), refetchInterval: 90_000 });
 export const useBalances = () => useQuery({ queryKey: keys.balances, queryFn: () => api<{ data: Balance[] }>('/leave/balances').then((r) => r.data) });
+export const useLeaveHistory = (balanceId: number | null) =>
+  useQuery({ queryKey: ['leave-history', balanceId], enabled: balanceId !== null, queryFn: () => api<{ data: LeaveHistory }>(`/leave/balances/${balanceId}/history`).then((r) => r.data) });
 export const useLeaveTypes = () => useQuery({ queryKey: ['leave-types'], queryFn: () => api<{ data: LeaveType[] }>('/leave/types').then((r) => r.data.filter((t) => t.active)) });
 export const useCorrectionTypes = () =>
   useQuery({ queryKey: ['correction-types'], queryFn: () => api<{ data: CorrectionType[] }>('/corrections/types').then((r) => r.data.filter((t) => t.active)) });
@@ -33,6 +35,7 @@ export const useDashboard = (date: string, enabled = true) =>
 export const useEmployees = (search: string, enabled = true) =>
   useQuery({ queryKey: ['employees', search], enabled, queryFn: () => api<{ data: Employee[]; meta: { total: number } }>('/employees', { query: { search: search || undefined, per_page: 200 } }) });
 export const useEmployee = (id: number) => useQuery({ queryKey: ['employee', id], queryFn: () => api<{ data: Employee }>(`/employees/${id}`).then((r) => r.data) });
+export const useJobHistory = (id: number) => useQuery({ queryKey: ['job-history', id], queryFn: () => api<{ data: JobPeriod[] }>(`/employees/${id}/history`).then((r) => r.data) });
 export const usePersonDays = (userId: number, from: string, to: string) =>
   useQuery({ queryKey: ['grid', userId, from, to], queryFn: () => api<{ data: GridRow[] }>('/reports/grid', { query: { user_id: userId, from, to } }).then((r) => r.data[0]?.days ?? []) });
 /** Requests waiting for this person's decision, across leave, missed punches and overtime. */

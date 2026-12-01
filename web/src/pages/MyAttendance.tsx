@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { LeaveHistoryDrawer } from '@/components/LeaveHistory';
 import { ChevronLeft, ChevronRight, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { DayChip, DayDetail, isRestDay } from '@/components/attendance';
@@ -18,6 +19,7 @@ export function MyAttendancePage() {
   const to = iso(new Date(parse(from).getFullYear(), parse(from).getMonth() + 1, 0));
   const grid = useQuery({ queryKey: ['my-grid', month], queryFn: () => api<{ data: GridRow[] }>('/reports/grid', { query: { from, to, user_id: me.user.id } }).then((r) => r.data[0]) });
   const summary = useQuery({ queryKey: ['my-monthly', month], queryFn: () => api<{ data: MonthlyRow[] }>('/reports/monthly', { query: { month, user_id: me.user.id } }).then((r) => r.data[0]) });
+  const [history, setHistory] = useState<Balance | null>(null);
   const balances = useQuery({ queryKey: ['balances', 'me'], queryFn: () => api<{ data: Balance[] }>('/leave/balances').then((r) => r.data) });
   const shift = (n: number) => { const d = parse(from); setMonth(monthKey(new Date(d.getFullYear(), d.getMonth() + n, 1))); };
   const s = summary.data;
@@ -46,10 +48,10 @@ export function MyAttendancePage() {
             <div className="text-[15px] font-semibold text-ink">{tr('Leave balance')}</div>
             <div className="mt-4 space-y-4">
               {balances.data?.map((b) => (
-                <div key={b.leave_type_id}>
+                <button key={b.leave_type_id} type="button" className="block w-full rounded-lg text-left hover:bg-subtle/60" title={tr('History')} onClick={() => setHistory(b)}>
                   <div className="flex justify-between text-sm"><span className="font-medium text-ink">{tr(b.name)}</span><span className="text-muted"><b className="text-ink">{b.remaining}</b> / {b.entitled}</span></div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full" style={{ width: `${b.entitled ? (b.remaining / b.entitled) * 100 : 0}%`, background: b.color ?? '#8b5cf6' }} /></div>
-                </div>
+                </button>
               ))}
             </div>
           </Card>
@@ -57,6 +59,7 @@ export function MyAttendancePage() {
         </div>
       </div>
       <Drawer open={!!open} onClose={() => setOpen(null)} title={open ? fmt.dayLong(open.date) : ''}>{open && <DayDetail day={open} />}</Drawer>
+      <LeaveHistoryDrawer balanceId={history?.balance_id ?? null} title={history ? tr(history.name) : ''} onClose={() => setHistory(null)} />
     </div>
   );
 }

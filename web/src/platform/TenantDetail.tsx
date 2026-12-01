@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, KeyRound, PauseCircle, PlayCircle, Save, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { AuditList, type AuditEntry } from '@/components/AuditTrail';
 import { Avatar, Button, Card, Chip, Field, Input, KeyValue, Modal, PageHeader, Section, Select, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmt } from '@/lib/format';
 import { fieldError, useAction } from '@/lib/hooks';
-import type { Tenant } from '@/lib/types';
+import type { Paged, Tenant } from '@/lib/types';
 import { PLANS, tenantTone } from './Tenants';
 import { tr } from '@/lib/i18n';
 
@@ -17,13 +18,15 @@ export function TenantDetailPage() {
   const q = useQuery({ queryKey: ['tenant', id], queryFn: () => api<Detail>(`/central/tenants/${id}`) });
   const [f, setF] = useState({ name: '', contact_name: '', contact_email: '', plan: '', max_employees: '', max_admins: 3, expires_at: '', timezone: '' });
   const [reset, setReset] = useState<{ name: string; code: string; password: string } | null>(null);
+  const activity = useQuery({ queryKey: ['tenant-activity', id], queryFn: () => api<Paged<AuditEntry>>('/central/audit-log', { query: { tenant_id: id, per_page: 30 } }).then((r) => r.data) });
   useEffect(() => {
     const t = q.data?.data;
     if (t) setF({ name: t.name, contact_name: t.contact_name ?? '', contact_email: t.contact_email ?? '', plan: t.plan ?? '', max_employees: t.max_employees ? String(t.max_employees) : '', max_admins: t.max_admins, expires_at: t.expires_at ?? '', timezone: t.timezone });
   }, [q.data]);
-  const save = useAction(() => api(`/central/tenants/${id}`, { method: 'PATCH', body: { ...f, max_employees: f.max_employees ? Number(f.max_employees) : null, expires_at: f.expires_at || null, plan: f.plan || null, contact_email: f.contact_email || null } }), { success: tr('Company updated.'), invalidate: [['tenant', id], ['tenants']] });
-  const toggle = useAction((suspend: boolean) => api(`/central/tenants/${id}/${suspend ? 'suspend' : 'activate'}`, { method: 'POST' }), { success: tr('Status changed.'), invalidate: [['tenant', id], ['tenants']] });
+  const save = useAction(() => api(`/central/tenants/${id}`, { method: 'PATCH', body: { ...f, max_employees: f.max_employees ? Number(f.max_employees) : null, expires_at: f.expires_at || null, plan: f.plan || null, contact_email: f.contact_email || null } }), { success: tr('Company updated.'), invalidate: [['tenant', id], ['tenants'], ['tenant-activity', id]] });
+  const toggle = useAction((suspend: boolean) => api(`/central/tenants/${id}/${suspend ? 'suspend' : 'activate'}`, { method: 'POST' }), { success: tr('Status changed.'), invalidate: [['tenant', id], ['tenants'], ['tenant-activity', id]] });
   const resetPw = useAction((admin: { id: number; name: string; employee_code: string }) => api<{ admin: { name: string; employee_code: string }; password: string }>(`/central/tenants/${id}/reset-admin-password`, { method: 'POST', body: { user_id: admin.id } }), {
+    invalidate: [['tenant-activity', id]],
     onSuccess: (r) => setReset({ name: r.admin.name, code: r.admin.employee_code, password: r.password }),
   });
 
@@ -71,6 +74,11 @@ export function TenantDetailPage() {
             </div>
           </Card>
         </div>
+      </div>
+      <div className="px-4 pt-4 sm:px-6">
+        <Section title={tr('Activity')} description={tr('What platform owners changed for this company.')}>
+          <AuditList entries={activity.data ?? []} />
+        </Section>
       </div>
       <Modal open={!!reset} onClose={() => setReset(null)} title={tr('Temporary password')} description={reset ? `${reset.name} · ${reset.code}` : ''} footer={<Button variant="primary" onClick={() => setReset(null)}>{tr('Done')}</Button>}>
         <div className="rounded-2xl border border-line bg-subtle p-5 text-center font-mono text-2xl font-semibold tracking-wider text-ink">{reset?.password}</div>

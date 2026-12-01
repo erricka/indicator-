@@ -37,6 +37,7 @@ export function useNav(): Group[] {
         { to: '/company/schedules', label: tr('Working Hours'), perms: ['settings.manage'] },
         { to: '/company/roster', label: tr('Roster'), perms: ['checkin.control'] },
         { to: '/company/holidays', label: tr('Public Holidays'), perms: ['settings.manage'] },
+        { to: '/company/audit-log', label: tr('Audit Log'), perms: ['settings.manage'] },
       ],
     },
     {
