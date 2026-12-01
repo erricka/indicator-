@@ -35,8 +35,8 @@ What the plan asks for that is **not built yet**, most important first:
    they see balances and their history but cannot apply.
 8. **Frontend and performance tests** (§14 phase 9).
 
-The [roadmap](#roadmap) orders these, and [open decisions](#open-decisions-17) lists the
-twelve questions from §17 with what the system does today.
+The [roadmap](#roadmap) orders these, and [open decisions](#open-decisions) lists the
+twelve business questions still to confirm, with what the system does today.
 
 > **Process note (rule 18).** The plan asks for phase-by-phase delivery, each phase gated by
 > its acceptance tests. This codebase was built before the plan arrived, with the phases
@@ -240,7 +240,7 @@ database credentials, database TLS between servers (configuration), automated se
 | | Totals match records | 🟡 covered indirectly by the monthly tests; leave totals are checked against their ledger (`LeaveLedger::consistent`) |
 | Permissions | Super admin manages companies; admin limited to own company; supervisor to own units; staff to own records | ✅ `test_super_admin_resets_the_company_admin_password`, `test_company_users_cannot_use_platform_routes`, `test_supervisors_add_staff_to_their_own_department_only`, `test_staff_cannot_manage_people_and_invite_codes_link_the_app`, `test_reports_are_scoped_by_role` |
 
-## §16 Development rules
+## Development rules (from the first version of the plan)
 
 | Rule | Status |
 |---|---|
@@ -261,7 +261,7 @@ database credentials, database TLS between servers (configuration), automated se
 
 ---
 
-## Open decisions (§17)
+## Open decisions
 
 What the system does today for each question, and what changes if the answer differs.
 
