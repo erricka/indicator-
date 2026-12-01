@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-demo
+dist-demo-api
+.env
+.env.*
+!.env.example
+.git

@@ -1,4 +1,4 @@
-# KHCOLO Atten — staff mobile app
+# KHCOLO Atten — phone app (staff and HR)
 
 Expo SDK 58 / React Native 0.88 with Expo Router. Styled after the *Employee Attendance
 Tracker* design: a big round **Clock In / Clock Out** button per session with a progress ring,
@@ -22,6 +22,21 @@ It talks to the Laravel API in [`../backend`](../backend).
 - **Notifications** — push and in-app: decisions, reminders, announcements.
 - **English / ខ្មែរ (Khmer)** — switch on the sign-in screen or Profile; Khmer uses the Kantumruy Pro font.
 - **My Team** (supervisors) — who's in today and one-tap approve / reject with a note.
+
+## HR mode (admins and supervisors)
+
+The same app shows a fifth tab, **Manage**, to anyone whose role can see other people
+(`staff.create`, `staff.manage`, `checkin.control` or `reports.department`):
+
+- **Team today** — checked in out of expected, late / on leave / absent / not yet, who has not
+  checked in, latest check-ins.
+- **Approvals** — leave, missed punches and overtime waiting for you (the My Team screen).
+- **Attendance** — everyone's day, step back day by day, filter by status.
+- **Employees** — search, then a person's last 7 days, call / email, an **invite QR** that
+  fills in their sign-in, and a password reset.
+- **Announce** (admins) — a push message to everyone or chosen units, with a preview.
+
+Supervisors only see the people in the units they head.
 
 ## Run it
 
@@ -91,13 +106,15 @@ but the server's answer is final.
 ```
 src/app/                    screens (Expo Router)
   sign-in, unlock, scan     signed-out screens and the QR scanner
-  (app)/(tabs)/             Home, Notifications, History, Profile
+  (app)/(tabs)/             Home, Manage (HR only), Notifications, History, Profile
   (app)/check-in            map + clock in/out
   (app)/leave, missed, overtime, team, password
-src/components/             ClockButton, map, pickers, UI kit
+  (app)/hr/                 attendance by day, employees, employee profile, announcements
+src/components/             ClockButton, map, pickers, HR rows, UI kit
 src/lib/api/                API client (tokens, refresh), types, React Query hooks
 src/lib/auth/               session, biometric lock
 src/lib/push.ts             push registration
+src/lib/dialog.tsx          alerts / confirmations that also work in the browser
 src/lib/geo/, location/     geofence maths, live GPS
 ```
 
