@@ -1,10 +1,11 @@
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Card, Chip } from '@/components/ui/kit';
 import { REQUEST_TONE, fmt } from '@/lib/format';
 import type { RequestStatus } from '@/lib/api/types';
 import { colors } from '@/theme';
+import { confirmAction } from '@/lib/dialog';
 import { tr } from '@/lib/i18n';
 
 /** One request in a list: title, details, status and the reply from the approver. */
@@ -13,7 +14,7 @@ export function RequestRow({ title, detail, reason, status, approver, decidedBy,
   createdAt: string; accent?: string | null; onCancel?: () => void;
 }) {
   return (
-    <Card style={{ gap: 6 }} onPress={onCancel && status === 'pending' ? () => Alert.alert(tr('Cancel this request?'), title, [{ text: tr('Keep'), style: 'cancel' }, { text: tr('Cancel request'), style: 'destructive', onPress: onCancel }]) : undefined}>
+    <Card style={{ gap: 6 }} onPress={onCancel && status === 'pending' ? () => confirmAction(tr('Cancel this request?'), title, tr('Cancel request'), onCancel, true) : undefined}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         {accent && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: accent }} />}
         <AppText weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{title}</AppText>

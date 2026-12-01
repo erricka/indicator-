@@ -48,7 +48,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     favicon: './assets/images/favicon.png',
   },
   plugins: [
-    'expo-router',
+    // The browser demo ships as one bundle so it runs from any folder of any static host.
+    ['expo-router', process.env.EXPO_DEMO ? { asyncRoutes: { web: false } } : {}],
     [
       'expo-splash-screen',
       {
@@ -99,7 +100,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     googleMapsAndroid: Boolean(GOOGLE_MAPS_ANDROID_API_KEY),
   },
   experiments: {
-    // Set when the web build is served from a sub-path (the browser demo serves it at /phone).
+    // Set when the web build is served from a fixed sub-path, e.g. /attendance.
     baseUrl: process.env.EXPO_BASE_URL || undefined,
     typedRoutes: true,
     reactCompiler: true,

@@ -1,5 +1,5 @@
 import type { DayStatus } from '@/lib/api/types';
-import { getLang, locale, tr, formatDate } from '@/lib/i18n';
+import { getLang, tr, formatDate } from '@/lib/i18n';
 import type { Tone } from '@/components/ui/kit';
 
 const pad = (n: number) => String(n).padStart(2, '0');

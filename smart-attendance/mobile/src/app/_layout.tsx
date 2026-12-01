@@ -10,7 +10,9 @@ import { Platform } from 'react-native';
 
 import { ApiError } from '@/lib/api/client';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthProvider';
+import { DialogHost } from '@/lib/dialog';
 import { loadLang, useLang } from '@/lib/i18n';
+import { useInviteScanAllowed } from '@/lib/scan';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -40,6 +42,7 @@ export default function RootLayout() {
       <AuthProvider>
         <StatusBar style="dark" />
         <RootNavigator fontsReady={(fontsLoaded || fontError != null) && langReady} />
+        <DialogHost />
       </AuthProvider>
     </QueryClientProvider>
   );
@@ -50,6 +53,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { status } = useAuth();
   // Changing the language re-mounts the screens so every label is re-rendered.
   const lang = useLang();
+  const inviteScan = useInviteScanAllowed();
   const ready = fontsReady && status !== 'loading';
 
   useEffect(() => {
@@ -80,7 +84,10 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       <Stack.Protected guard={status === 'locked'}>
         <Stack.Screen name="unlock" />
       </Stack.Protected>
-      <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+      {/* Entrance QR on check-in; invite QR on sign-in once asked for (see openInviteScan). */}
+      <Stack.Protected guard={status === 'signedIn' || inviteScan}>
+        <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+      </Stack.Protected>
     </Stack>
   );
 }

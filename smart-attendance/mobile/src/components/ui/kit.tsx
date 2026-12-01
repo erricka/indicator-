@@ -7,11 +7,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getLang } from '@/lib/i18n';
+import { getLang, tr } from '@/lib/i18n';
 import { colors, font, fontKm, radius, shadow } from '@/theme';
 
 import { AppText } from './AppText';
-import { tr } from '@/lib/i18n';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export type Tone = 'blue' | 'green' | 'amber' | 'red' | 'purple' | 'orange' | 'gray';

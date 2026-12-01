@@ -5,12 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/AppText';
 import type { IconName } from '@/components/ui/kit';
-import { useNotifications } from '@/lib/api/queries';
+import { HR_PERMISSIONS, useNotifications } from '@/lib/api/queries';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { colors } from '@/theme';
 import { tr } from '@/lib/i18n';
 
 const ICONS: Record<string, [IconName, IconName]> = {
   index: ['home-outline', 'home'],
+  manage: ['briefcase-outline', 'briefcase'],
   notifications: ['notifications-outline', 'notifications'],
   history: ['time-outline', 'time'],
   profile: ['person-outline', 'person'],
@@ -26,9 +28,12 @@ type BarProps = {
 function TabBar({ state, descriptors, emitter, navigateToTab }: BarProps) {
   const insets = useSafeAreaInsets();
   const unread = useNotifications().data?.unread ?? 0;
+  // The Manage tab is for admins and supervisors only.
+  const isHr = useAuth().can(...HR_PERMISSIONS);
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
       {state.routes.map((route, i) => {
+        if (route.name === 'manage' && !isHr) return null;
         const focused = state.index === i;
         const [idle, active] = ICONS[route.name] ?? ['ellipse-outline', 'ellipse'];
         return (
@@ -62,6 +67,7 @@ export default function TabsLayout() {
   return (
     <Tabs tabBar={(props) => <TabBar {...(props as unknown as BarProps)} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}>
       <Tabs.Screen name="index" options={{ title: tr('Home') }} />
+      <Tabs.Screen name="manage" options={{ title: tr('Manage') }} />
       <Tabs.Screen name="notifications" options={{ title: tr('Notifications') }} />
       <Tabs.Screen name="history" options={{ title: tr('History') }} />
       <Tabs.Screen name="profile" options={{ title: tr('Profile') }} />

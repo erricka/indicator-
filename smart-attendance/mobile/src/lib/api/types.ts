@@ -90,3 +90,18 @@ export type TeamMember = {
   id: number; name: string; employee_code: string; position: string | null; department: string | null;
   today: { status?: DayStatus; punches?: DayPunch[]; worked_minutes?: number; leave?: Day['leave']; holiday?: string | null };
 };
+
+// --- HR (admins and supervisors) -------------------------------------------
+export type PersonRef = { id: number; name: string; employee_code: string; position: string | null; department: string | null };
+export type DayRow = { user: PersonRef; status: DayStatus; punches: DayPunch[]; holiday: string | null; leave: Day['leave']; worked_minutes: number };
+export type Dashboard = {
+  date: string;
+  totals: { active_employees: number; attended: number; late: number; on_leave: number; absent: number; not_yet: number; holiday: number; day_off: number };
+  attendance: DayRow[];
+  away: DayRow[];
+};
+export type Employee = Omit<Me, 'department'> & {
+  department: { id: number; name: string } | null; department_id: number | null; shift_id: number | null;
+  status: 'active' | 'inactive'; last_login_at: string | null;
+};
+export type GridRow = { user: PersonRef; days: Day[] };
