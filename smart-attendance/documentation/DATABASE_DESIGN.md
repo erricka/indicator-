@@ -1,0 +1,187 @@
+# Database design
+
+PostgreSQL 16. One **central** database for the platform and one **company** database per
+company (`tenant_<code>`), created when the platform owner adds the company. This document
+describes the schema as it is in the migrations today, how it maps to the entities suggested
+in the [master plan §11](MASTER_PLAN.md#11-database-design), and the tables still to add.
+
+- Central migrations: `backend/database/migrations/*.php`
+- Company migrations: `backend/database/migrations/tenant/*.php` (run on every company by
+  `php artisan tenants:migrate`)
+
+Conventions: `bigint` identity keys, `timestamps` (`created_at`, `updated_at`) on every
+table, all times stored in UTC and shown in the company's time zone, JSON as `jsonb`,
+foreign keys declared in the database.
+
+## Central database
+
+| Table | Purpose | Key columns |
+|---|---|---|
+| `tenants` | One row per company. | `id` uuid · `name` · `code` unique (sign-in company code) · `database` unique · `status` (`provisioning`, `active`, `suspended`) · `timezone` (default Asia/Phnom_Penh) · `country_code` · `contact_name`, `contact_email` · `plan` · `max_employees` · `max_admins` (3) · `expires_at` · `settings` jsonb |
+| `super_admins` | Platform owners. | `name` · `email` unique · `password` (bcrypt) · `last_login_at` |
+| `refresh_tokens` | Platform owners' refresh tokens. | `user_id` · `token_hash` unique (SHA-256) · `family_id` · `expires_at` · `revoked_at` · `client`, `ip`, `user_agent` |
+| `jobs`, `job_batches`, `failed_jobs` | Laravel queue tables (unused until queued jobs are added). | |
+| `cache`, `cache_locks` | Database cache fallback (Redis is used in production). | |
+
+## Company database
+
+### People and structure
+
+| Table | Purpose | Key columns |
+|---|---|---|
+| `users` | Employees and their accounts (one table: every account is an employee). | `employee_code` unique (sign-in ID) · `name` · `email` unique, nullable · `phone` · `password` · `role` (`admin`, `supervisor`, `staff`) · `department_id` → departments · `position` · `shift_id` · `hire_date` · `status` (`active`, `inactive`) · `language` (`en`, `km`) · `attendance_rules` jsonb (per-person overrides, e.g. allowed modes) · `avatar_path` · `must_change_password` · `last_login_at` · `deleted_at` (soft delete) |
+| `departments` | The company tree: branches, departments, teams. | `name` · `code` unique · `kind` · `parent_id` → departments · `head_user_id` · `default_shift_id` |
+| `settings` | Company rules as key / value. | `key` · `value` jsonb. Keys: `weekend_days`, `checkin_verification`, `max_gps_accuracy_meters`, `leave_reset_basis`, `require_selfie`, `allowed_modes`, Telegram options |
+| `refresh_tokens` | Employees' refresh tokens. | as in central, `user_id` → users |
+| `device_tokens` | Phones registered for push, several per person. | `user_id` → users · `token` unique · `platform` · `last_seen_at` |
+| `notifications` | Notification history, read / unread. | `id` uuid · `type` · `notifiable` (morph) · `data` jsonb · `read_at` |
+
+### Working time
+
+| Table | Purpose | Key columns |
+|---|---|---|
+| `timetables` | A working period (session), e.g. Morning 08:00–12:00. | `name` · `start_time`, `end_time` · `checkin_opens_before` (60 min) · `late_grace_minutes` (10) · `checkout_closes_after` (240) · `require_checkout` |
+| `shifts` | A set of timetables worked on a day. | `name` · `color` · `is_default` |
+| `shift_timetable` | Which timetables a shift has, in order. | `shift_id`, `timetable_id` (primary key together) · `position` |
+| `holidays` | Public and company holidays. | `date` · `name` · `local_name` (Khmer) · `type` · `source` (`manual`, `import`) · unique (`date`, `name`) |
+| `schedule_overrides` | Roster: date ranges where a person or unit is off or works another shift. | `user_id` or `department_id` · `start_date`, `end_date` · `kind` · `shift_id` · `note` · `created_by` |
+| `locations` | Work sites. | `name` · `code` · `address` · `kind` (`circle`, `polygon`) · `latitude`, `longitude`, `radius_meters` (150) · `polygon` jsonb · `ip_ranges` jsonb (office Wi-Fi) · `qr_secret` (entrance QR) · `active` |
+| `department_location`, `location_user` | Which sites a unit or a person may use. | composite primary keys |
+
+Which shift applies on a date: a roster override for the person, else one for their own
+unit, else the person's `shift_id`, else their unit's `default_shift_id`, else the company
+default shift. Weekends come from `settings.weekend_days`, holidays from `holidays`.
+
+### Attendance
+
+| Table | Purpose | Key columns |
+|---|---|---|
+| `attendance_punches` | Every clock-in and clock-out. | `user_id` · `work_date` · `timetable_id` (session) · `type` (`in`, `out`) · `punched_at` · `status` (`normal`, `late`, `early`, `rest_day`) · `offset_minutes` · `mode` (`office`, `remote`, `field`) · `source` (`app`, `admin`, `correction`) · `verified_by` (`gps`, `ip`, `qr`) · `latitude`, `longitude`, `accuracy`, `mocked` · `ip` (server-observed) · `device` · `location_id`, `distance_meters` · `selfie_path` · `note` · `created_by` |
+| `attendance_audits` | Before / after of every manual change or approved correction. | `punch_id` · `employee_id` · `actor_id` · `action` (`create`, `update`, `delete`, `correction`) · `before`, `after` jsonb · `reason` |
+| `correction_types` | Missed-punch categories. | `name` · `code` unique · `requires_attachment` · `active` |
+| `attendance_corrections` | Missed-punch requests. | `user_id` · `work_date` · `timetable_id` · `punch_type` · `requested_time` · `correction_type_id` · `reason` · `attachment_path` · `status` (`pending`, `approved`, `rejected`, `cancelled`) · `approver_id` · `decided_by`, `decided_at`, `response_note` · `punch_id` (the punch it created) |
+| `overtime_requests` | Overtime requests (beyond the plan). | `user_id` · `work_date` · `start_time`, `end_time`, `minutes` · `reason` · status and decision columns as above |
+
+Key constraints and indexes on punches: unique (`user_id`, `work_date`, `timetable_id`,
+`type`) so a session cannot be clocked into twice, and an index on (`work_date`, `user_id`)
+for daily reports.
+
+### Leave
+
+| Table | Purpose | Key columns |
+|---|---|---|
+| `leave_types` | Configurable leave types. | `name` · `code` unique · `days_per_year` · `is_paid` · `requires_attachment` · `color` · `active` · `position` |
+| `leave_balances` | One row per person, type and leave year. | `user_id` · `leave_type_id` · `period_start`, `period_end` · `entitled_days` · `used_days` · unique (`user_id`, `leave_type_id`, `period_start`) |
+| `leave_requests` | Leave applications. | `user_id` · `leave_type_id` · `start_date`, `end_date` · `part` (`full`, `am`, `pm`, `time`) · `start_time`, `end_time` · `days` (working days) · `reason` · `attachment_path` · status and decision columns as above · index (`user_id`, `start_date`, `end_date`) |
+
+Pending days are computed from pending requests; remaining = entitled − used − pending.
+The yearly renewal adds a new `leave_balances` row and never changes older ones.
+
+## Mapping to the plan's suggested entities
+
+| Plan entity | Today | Notes |
+|---|---|---|
+| tenants | `tenants` | |
+| tenant_database_connections | `tenants.database` | One database user for all; per-company credentials are open decision 1. |
+| platform_users | `super_admins` | |
+| authentication_clients | `refresh_tokens.client` | Clients are `web` / `mobile`; no third-party client registry. |
+| roles, permissions, role_permissions, user_roles | `users.role` + code (`Role::permissions()`) | Three fixed roles. Tables are needed only for custom roles. |
+| tenant_provisioning_logs | — | **To add** (roadmap 11). |
+| platform_audit_logs | — | **To add** (roadmap 1). |
+| company_settings | `settings` | |
+| departments, organizational_units, branches | `departments` with `kind` and `parent_id` | One tree for all three. |
+| employees, employee_profiles | `users` | One table; profile fields on the row. |
+| employee_employment_history | — | **To add** (roadmap 3). |
+| public_holidays | `holidays` | Needs an `active` flag (roadmap 9). |
+| working_days | `settings.weekend_days` + `schedule_overrides` | Weekly pattern per shift **to add** (roadmap 4). |
+| working_hours, timetables | `timetables` | |
+| break_periods | gaps between timetables | Explicit breaks **to add** (roadmap 4). |
+| shifts | `shifts`, `shift_timetable` | |
+| shift_assignments | `users.shift_id`, `departments.default_shift_id`, `schedule_overrides` | Effective-dated assignments **to add** (roadmap 4). |
+| work_locations | `locations`, `department_location`, `location_user` | |
+| nfc_tags | — | **To add** (roadmap 6). |
+| attendance_records, attendance_events | `attendance_punches` | Day records are computed, not stored. |
+| attendance_corrections, missed_attendance_requests, missed_attendance_approvals | `attendance_corrections` (+ `attendance_audits`) | Decision columns on the request row (one approval step). |
+| leave_types, leave_policies | `leave_types` + `settings.leave_reset_basis` | Eligibility rules **to add** (roadmap 8). |
+| employee_leave_balances | `leave_balances` | |
+| leave_balance_transactions | — | **To add** (roadmap 2). |
+| leave_requests, leave_approvals | `leave_requests` | Decision columns on the request row. |
+| notifications | `notifications` | |
+| user_devices | `device_tokens` | |
+| notification_logs | — | Delivery log **to add** if needed. |
+| audit_logs | `attendance_audits` (attendance only) | General `audit_logs` **to add** (roadmap 1). |
+
+## Data retention
+
+- People are deactivated (`status = inactive`) or soft-deleted, never removed through the
+  API; their punches, requests and balances stay.
+- Requests are cancelled or rejected, never deleted.
+- Old leave years are kept as separate balance rows.
+- An admin can delete a wrong punch; its previous state stays in `attendance_audits`.
+- Departments and holidays can still be deleted outright; departments with sub-units
+  cannot. Deactivation flags are on the roadmap.
+- Foreign keys from history tables to `users` cascade on delete. Because people are never
+  hard-deleted this does not lose data today; when `audit_logs` arrives these will change to
+  `restrict` so a hard delete is impossible by mistake.
+
+## Tables to add (sketch)
+
+```sql
+-- Roadmap 1: who changed what (company database; platform_audit_logs is the same in central).
+create table audit_logs (
+  id bigint generated always as identity primary key,
+  actor_id bigint references users(id),
+  action text not null,                 -- e.g. employee.updated, settings.updated
+  subject_type text not null, subject_id bigint,
+  before jsonb, after jsonb,
+  ip inet, user_agent text,
+  created_at timestamptz not null default now()
+);
+create index on audit_logs (subject_type, subject_id);
+create index on audit_logs (created_at);
+
+-- Roadmap 2: leave as a ledger; balances become sums of entries.
+create table leave_balance_transactions (
+  id bigint generated always as identity primary key,
+  user_id bigint not null references users(id),
+  leave_type_id bigint not null references leave_types(id),
+  period_start date not null,
+  kind text not null,                   -- grant, use, return, adjustment, carry_over, expiry
+  days numeric(6,2) not null,           -- + adds, - takes
+  leave_request_id bigint references leave_requests(id),
+  reason text, actor_id bigint references users(id),
+  created_at timestamptz not null default now()
+);
+
+-- Roadmap 3: employment history.
+create table employment_history (
+  id bigint generated always as identity primary key,
+  user_id bigint not null references users(id),
+  department_id bigint references departments(id),
+  position text, role text, shift_id bigint references shifts(id),
+  effective_from date not null, effective_to date,
+  changed_by bigint references users(id),
+  created_at timestamptz not null default now()
+);
+
+-- Roadmap 4: effective-dated shift assignment with a weekly pattern.
+create table shift_assignments (
+  id bigint generated always as identity primary key,
+  user_id bigint references users(id),
+  department_id bigint references departments(id),
+  effective_from date not null, effective_to date,
+  pattern jsonb not null,               -- {"1": shift_id, ..., "7": null} by ISO weekday
+  check (user_id is not null or department_id is not null)
+);
+
+-- Roadmap 6: NFC tags.
+create table nfc_tags (
+  id bigint generated always as identity primary key,
+  location_id bigint not null references locations(id),
+  uid text not null unique,             -- tag serial, informational only
+  secret text not null,                 -- signs the rotating payload written to the tag
+  active boolean not null default true,
+  last_counter bigint not null default 0,  -- replay protection
+  created_at timestamptz not null default now()
+);
+```

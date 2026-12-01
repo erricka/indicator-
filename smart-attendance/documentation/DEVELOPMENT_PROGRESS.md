@@ -1,0 +1,309 @@
+# Development progress
+
+Status of KHCOLO Atten against the [master plan](MASTER_PLAN.md), checked against the code
+and tests on **1 December 2026**. Every line says what exists, where to find it, and what is
+missing. Update this file whenever a gap is closed.
+
+Legend: ✅ built and tested · 🟡 partly built (the gap is described) · ❌ not built ·
+➕ built beyond the plan.
+
+## Summary
+
+The platform runs end to end: the platform owner creates a company, which gets its own
+PostgreSQL database and admin accounts; staff check in on the phone with GPS, Wi-Fi IP or a
+site QR code; leave, missed-punch and overtime requests go to the department head and back
+with push notifications; HR sees live attendance and monthly reports on the web and on the
+phone. All three apps use one API, in English and Khmer.
+
+What the plan asks for that is **not built yet**, most important first:
+
+1. **NFC attendance** (§8.4). QR entrance codes exist as an alternative. Needs decision 8.
+2. **Overnight shifts** (§5.3, §9.2): sessions that cross midnight are not supported.
+3. **Effective-dated schedules and history** (§5.2–5.4): changing a shift or timetable
+   applies to the past as well; there are date-ranged roster overrides, but no versioned
+   assignments, weekly patterns per weekday, or explicit break periods.
+4. **Leave balance ledger** (§6.3, §11.2): balances are stored per leave year (history is
+   kept), but individual grants, uses and adjustments are not recorded as transactions.
+5. **General audit log** (§7.4, §13, rule 12): attendance changes are audited; other
+   admin actions (employees, settings, structure, leave types, companies) are not.
+6. **Employment history** (§4, §11.2): department, position and shift changes are not kept.
+7. **Excel and PDF exports**, and report filters by status, leave type and shift (§9.3–9.4).
+   CSV export exists.
+8. **Leave eligibility rules** and a company-defined leave year (§6.1, §6.3).
+9. **Self-service password reset** (§2.2): admins and the platform owner can reset passwords;
+   people cannot reset their own.
+10. **Staff web portal requests** (§12.1): staff apply for leave and see balances in the phone
+    app only.
+11. **Frontend and performance tests** (§14 phase 9).
+
+The [roadmap](#roadmap) orders these, and [open decisions](#open-decisions-17) lists the
+twelve questions from §17 with what the system does today.
+
+> **Process note (rule 18).** The plan asks for phase-by-phase delivery, each phase gated by
+> its acceptance tests. This codebase was built before the plan arrived, with the phases
+> developed side by side. From now on, the roadmap below is worked through in that gated way.
+
+---
+
+## §2 System architecture
+
+### 2.1 Multi-tenancy
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| One central database for the platform | ✅ | `tenants`, `super_admins`, platform refresh tokens, queue tables. |
+| New PostgreSQL database per company, created automatically | ✅ | `app/Tenancy/TenantProvisioner.php`, `TenantDatabase.php`. Test: `test_super_admin_creates_a_company_with_its_own_database`. |
+| Migrations and default configuration on creation | ✅ | Settings, timetables, default shift, leave types (18/7/90/30), missed-punch types, head-office unit. |
+| First admin account(s) created | ✅ | Three admin accounts by default (`tenancy.default_admin_count`), one-time passwords returned once. |
+| Tenant data isolated | ✅ | Separate databases; tokens carry the company id and only open that database. Test: `test_companies_are_isolated_from_each_other`. |
+| Each company has its own policies | ✅ | `settings` table in each company database. |
+| Failure recovery during provisioning | ✅ | A failure drops the half-made database and removes the company record; the code can be reused. Test: `test_a_failed_database_setup_leaves_no_half_made_company_and_can_be_retried`. |
+| Provisioning log | ❌ | No `tenant_provisioning_logs`; the error is returned to the platform owner and logged. |
+| Separate database credentials per company | ❌ | One database user creates and uses all company databases. See decision 1. |
+
+### 2.2 Authentication and SSO
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| JWT access tokens | ✅ | RS256, 15 minutes (`JWT_ACCESS_TTL`), public key at `/.well-known/jwks.json`. |
+| Refresh tokens with rotation | ✅ | 30 days, stored hashed, rotated on each use; reusing an old one revokes the whole family. Test: `test_refresh_tokens_rotate_and_reuse_revokes_the_family`. |
+| Tenant-aware, role-based tokens | ✅ | Claims `typ`, `tid`, `tcode`, `role`. Suspended or expired companies stop working at once. Tests: `test_suspended_companies_…`, `test_expired_subscriptions_block_sign_in`. |
+| Session expiry and logout | ✅ | `POST /auth/logout` revokes the refresh token family. |
+| Single sign-on | 🟡 | One token service for web and phone, and other services can verify tokens with the JWKS. No external identity provider (Google, Microsoft, SAML/OIDC). See decision 2. |
+| Password reset | 🟡 | Admins reset employees' passwords (temporary password, must change on sign-in); the platform owner resets company admins; everyone can change their own. No "forgot password" flow by email or SMS. |
+
+## §3 Roles and permissions
+
+Roles are `admin`, `supervisor`, `staff` inside a company, and the platform owner (super
+admin) in the central database. Each role maps to a fixed set of permissions
+(`app/Enums/Role.php`, `Permission.php`), checked by route middleware and, for supervisors,
+by department scope (`User::manages()`).
+
+| Role | Status | Gaps |
+|---|---|---|
+| Super admin | ✅ create, view, edit, suspend / activate companies, reset admin passwords, plan limits (admin and employee seats), expiry date. | 🟡 *Platform monitoring*: the company list shows status and the detail shows employee counts; there is no system health or usage dashboard. |
+| Tenant admin | ✅ all listed permissions except the gap. | 🟡 *Company information*: name, code and timezone are set by the platform owner; admins manage settings, not the company name. |
+| Supervisor | ✅ department reports (read-only), live check-in monitoring, edit punches of their own people (audited), add staff to their own departments, approve / reject with a reply. Test: `test_supervisors_add_staff_to_their_own_department_only`, `test_reports_are_scoped_by_role`. | — |
+| Staff | ✅ own attendance, reports, check-in / out, schedule, balances, requests and status, notifications. | 🟡 *Profile*: staff can change language and password; name, phone and photo are edited by HR. |
+| Custom roles | ❌ | Not in the plan's must-haves, but the suggested `roles` / `permissions` tables would allow them. Today the three role sets are defined in code. |
+
+## §4 Company structure
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| Create, edit, delete departments | ✅ | A unit with sub-units cannot be deleted. Test: `test_admins_build_their_own_company_structure`. |
+| Organisational units, branches | ✅ | One tree of units, each with a kind (branch, department, team…). |
+| Department heads, supervisors | ✅ | `head_user_id`; requests go to the nearest head up the tree, else an admin. |
+| Assign and transfer employees | ✅ | Editing an employee's unit. |
+| Reporting relationships | ✅ | Through the unit tree and heads. |
+| Deactivate departments | ❌ | Delete only. |
+| History intact after changes | 🟡 | Attendance stays with the person, so it is unaffected. Past assignments themselves are not recorded (no employment history). |
+
+## §5 Attendance configuration
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| Public holidays: import | 🟡 | Imported per year from the Nager.Date public holiday service (Cambodia), not an official government source. See decision 6. |
+| Holidays on the calendar, manual add / edit | ✅ | Web *Holidays* and *Calendar*; phone calendar. |
+| Deactivate holidays | ❌ | Delete only. |
+| Yearly updates | 🟡 | Admin imports a year on demand; no automatic yearly sync. |
+| Holidays excluded from working days and reports | ✅ | Test: `test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent`. |
+| Different calendars per company | ✅ | Holidays live in each company database. |
+| Working hours, multiple periods | ✅ | Timetables (e.g. Morning 08:00–12:00, Afternoon 13:00–17:00), each with check-in window, late grace and check-out window. |
+| Break periods | 🟡 | A break is the gap between timetables; there is no break object (paid / unpaid, flexible breaks). |
+| Schedules per department / employee | ✅ | Department default shift, employee shift, date-ranged roster overrides (day off, other shift). |
+| Effective dates, future schedules | 🟡 | Roster overrides can be future-dated. Changing a shift or timetable changes the past too; there are no versioned assignments. |
+| Weekends | ✅ | Configurable weekend days per company. |
+| Shifts: create, edit, assign | ✅ | Shifts are ordered sets of timetables. |
+| Different shifts on different weekdays | 🟡 | Only through roster overrides; no weekly pattern. |
+| Shifts that cross midnight | ❌ | Not supported. |
+| Historical timetable configurations | ❌ | Edits overwrite. |
+| Work locations | ✅ ➕ | Circle or polygon geofences, Wi-Fi IP ranges, rotating entrance QR codes; assigned to units or people. |
+
+## §6 Leave
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| Default types 18 / 7 / 90 / 30 days | ✅ | Seeded per company, editable. See decisions 4 and 5. |
+| Create, edit, activate / deactivate types, paid / unpaid, attachment required | ✅ | |
+| Change entitlements | ✅ | Per type and per person (balance adjustment). |
+| Eligibility rules | ❌ | No minimum service, probation or other rules. |
+| Workflow steps 1–10 | ✅ | Counted in working days; half-day and hourly leave. Tests: `test_leave_is_counted_in_working_days_and_routed_to_the_department_head`, `test_head_approves_balance_is_used_and_the_staff_member_gets_a_push`, `test_hourly_and_half_day_leave_count_a_share_of_the_day`. |
+| Balances checked | ✅ | Test: `test_leave_beyond_the_balance_is_refused`; cancelling or revoking restores it (`test_cancelling_pending_leave_…`). |
+| Automatic yearly renewal, history kept | ✅ | `leave:rollover` daily; one balance row per person, type and leave year. Tests: `test_balances_renew_every_year_and_old_years_are_kept`, `test_leave_can_renew_on_the_hire_anniversary_instead`. |
+| Reset basis configurable | 🟡 | Calendar year or hire anniversary; no company-defined leave year. See decision 3. |
+| Transaction-based balance history, audit trail of adjustments | ❌ | Balances store entitled and used days per year; grants and adjustments are not recorded one by one. |
+
+## §7 Missed attendance
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| Request: in / out, date, session, time, reason, optional photo | ✅ | Test: `test_missed_attendance_with_a_photo_is_approved_into_a_punch`. |
+| Dynamic types (Normal on site, Forget) | ✅ | `correction_types`; per type: active, attachment required. |
+| Per-type business rules | 🟡 | Only "attachment required" is configurable. |
+| Head notified, decides with a reply, staff notified | ✅ | Test: `test_rejected_requests_tell_the_staff_member_why`. |
+| Approved → attendance corrected, original state and history kept | ✅ | Creates a punch with source `correction` and an audit record (before / after). |
+| Admin: view all, edit records, history, pending / decided | ✅ | Web *Missed punches*, *Check-ins* (edit with reason, audit trail). |
+| Repeated missed-attendance cases | 🟡 | Monthly report shows missing punches per person; no report of repeat requests. |
+| All manual attendance changes audited | ✅ | `attendance_audits`. |
+
+## §8 Check-in / check-out
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| Simple DingTalk-style screen | ✅ | One big button per session, live map, status, today's schedule, history. |
+| GPS: coordinates, accuracy, timestamp, geofence, stored | ✅ | Also refuses mock locations, poor accuracy and stale fixes. Tests in `AttendancePunchTest`. |
+| IP: server-observed, stored, supplementary | ✅ | `$request->ip()` (with `TRUSTED_PROXIES`); an IP the phone sends is ignored. Office Wi-Fi ranges can verify on their own only if the company chooses `gps_or_ip`. Test: `test_the_same_punch_cannot_be_recorded_twice_and_the_server_seen_ip_is_stored`. |
+| Duplicate punches prevented | ✅ | Client state check plus a unique index. Same test. |
+| NFC attendance | ❌ | See decision 8 and roadmap item 6. |
+| ➕ | | Remote and field work modes, entrance QR codes, optional selfie, biometric unlock, check-in reminders. |
+
+## §9 Reporting
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| Company, department, employee reports | ✅ | Monthly report and weekly grid, scoped by role; HR on the phone sees any employee's last 7 days. |
+| Late, early, absence, leave, missed | 🟡 | Counted per person in the monthly report and dashboard; leave and missed requests have their own lists. No separate late-arrival or absence report listing each event. |
+| Check-in / check-out history | ✅ | Web *Check-ins* by date range; phone history. |
+| Supervisor and staff scopes | ✅ | Test: `test_reports_are_scoped_by_role`. |
+| Calculation rules | ✅ except overnight | Holidays, weekends, schedules, late, early, missing punches, approved leave vs absence, part-day leave, several sessions, rest days. Tests: `test_monthly_summary_counts_only_working_days` and others. Overnight shifts ❌. |
+| Filters: date range, department, employee, location | 🟡 | API supports them all (`from`, `to`, `month`, `department_id`, `user_id`, `location_id`, `search`); the web report screen offers month and department. |
+| Filters: status, leave type, shift | ❌ | |
+| Export CSV | ✅ | Monthly summary and daily timesheet; opens correctly in Excel; formula injection blocked. Test: `test_csv_export_is_excel_friendly_and_safe`. |
+| Export Excel (.xlsx), PDF | ❌ | |
+| Same numbers on screen and in files | ✅ | Both come from `ReportService`. |
+
+## §10 Notifications
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| Leave / missed-punch submitted, approved, rejected | ✅ | To the approver, then to the staff member, in each person's language. |
+| Check-in and check-out reminders | ✅ | `attendance:remind` every 5 minutes, once per session (no duplicates). |
+| Admin announcements | ✅ | To everyone or chosen units; on the web and now on the phone. |
+| History, read / unread | ✅ | Stored per company. |
+| Device registration, several devices | ✅ | `device_tokens`; tokens a phone no longer accepts are removed. Test: `test_devices_expo_reports_as_gone_are_removed`. |
+| Failed delivery | 🟡 | Sent right after the response with two retries; failures are logged and dead tokens removed. No delivery log and no later retry (a queue would add both). |
+| Push to the web app | 🟡 | The web shows notifications in-app (bell); no browser push. See decision 12. |
+
+## §11 Database
+
+Current schema and how it maps to the suggested entities: [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
+Missing tables for the plan: `leave_balance_transactions`, `audit_logs`, `platform_audit_logs`,
+`tenant_provisioning_logs`, `employee_employment_history`, `nfc_tags`, shift assignments with
+effective dates, break periods, notification delivery log.
+
+Retention: people are deactivated, never deleted (there is no delete endpoint); requests are
+cancelled, never deleted; punches deleted by an admin keep their previous state in the audit
+trail. Departments and holidays can be deleted outright (🟡).
+
+## §12 Applications
+
+| Application | Status | Gaps |
+|---|---|---|
+| Super admin web | ✅ companies, creation, status, suspend / activate, admin password reset. | 🟡 monitoring (see §3). |
+| Tenant admin web | ✅ dashboard, employees, structure, sites, schedules, roster, holidays, attendance, leave, missed punches, overtime, check-ins, reports, announcements, settings. | — |
+| Supervisor web | ✅ same app, limited by permissions and department scope. | — |
+| Staff web portal | 🟡 personal dashboard, attendance, calendar, account. | Leave application, balances and request history are phone-only. |
+| Phone app | ✅ sign-in (with invite QR), home, check-in / out, GPS map, schedule, history, monthly report, balances, leave, missed punch, overtime, request status, notifications, profile, English / Khmer. ➕ HR mode for admins and supervisors (team today, approvals, employees, announcements). | ❌ NFC. |
+
+## §13 Security
+
+See [SECURITY.md](SECURITY.md). Built: JWT with rotation, RBAC and department scope,
+database-per-company isolation, permission middleware, bcrypt hashing, validation on every
+input, upload type and size limits, rate limits on sign-in and the API, attendance audit,
+parameterised queries, cross-company tests, push tokens kept per company, server-side checks
+of GPS, IP and punch state. Gaps: general audit log, per-company database credentials,
+database TLS between servers (configuration), automated security scanning.
+
+## §15 Acceptance tests
+
+49 backend feature tests (295 assertions) run against real PostgreSQL databases
+(`php artisan test`). Phone app: 18 unit tests (`npm test`). Web: type checks only.
+
+| Area | Criterion | Test / status |
+|---|---|---|
+| Multi-tenant | Creating a company provisions a database | ✅ `test_super_admin_creates_a_company_with_its_own_database` |
+| | A cannot access B | ✅ `test_companies_are_isolated_from_each_other` |
+| | Provisioning failures are recoverable | ✅ `test_a_failed_database_setup_leaves_no_half_made_company_and_can_be_retried` |
+| | Sign-in resolves the right database | ✅ `test_staff_sign_in_with_company_code_and_employee_id_and_get_a_tenant_token` |
+| Attendance | Check in and out | ✅ `test_a_full_day_is_four_punches_graded_against_the_timetables` |
+| | Duplicates prevented, GPS and IP recorded | ✅ `test_the_same_punch_cannot_be_recorded_twice_and_the_server_seen_ip_is_stored` |
+| | Respects shifts | ✅ `test_clock_in_opens_one_hour_before_the_session`, `test_missing_the_morning_still_lets_you_clock_in_for_the_afternoon` |
+| | NFC tags validated | ❌ not built |
+| | Overnight shifts | ❌ not built |
+| Leave | Balances, approval uses balance, rejection does not | ✅ `test_head_approves_balance_is_used_…`, `test_rejected_requests_tell_the_staff_member_why`, `test_leave_beyond_the_balance_is_refused` |
+| | Yearly reset keeps history | ✅ `test_balances_renew_every_year_and_old_years_are_kept` |
+| | Ineligible employees refused | 🟡 balance and active-type checks only; no eligibility rules |
+| Missed attendance | Submit, approve / reject, notify, corrects attendance, audited | ✅ `test_missed_attendance_with_a_photo_is_approved_into_a_punch`, `test_rejected_requests_tell_the_staff_member_why`, `test_only_the_requesters_managers_can_decide` |
+| Reporting | Holidays, weekends, leave vs absence | ✅ `test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent`, `test_monthly_summary_counts_only_working_days` |
+| | Totals match records | 🟡 covered indirectly by the monthly tests; no dedicated reconciliation test |
+| Permissions | Super admin manages companies; admin limited to own company; supervisor to own units; staff to own records | ✅ `test_super_admin_resets_the_company_admin_password`, `test_company_users_cannot_use_platform_routes`, `test_supervisors_add_staff_to_their_own_department_only`, `test_staff_cannot_manage_people_and_invite_codes_link_the_app`, `test_reports_are_scoped_by_role` |
+
+## §16 Development rules
+
+| Rule | Status |
+|---|---|
+| 1 Production-oriented | ✅ The browser demo is a separate build (`web/src/demo`, `demo/`) and never runs in production. |
+| 2–5 Clean architecture, logic in the backend, reusable components | ✅ Services in `backend/app/Services`; shared UI kits in `web/src/components` and `mobile/src/components/ui`. |
+| 6 Migrations and seeders | ✅ Central and company migrations; company defaults seeded at creation; `demo:seed`, `platform:owner`. |
+| 7–8 Nothing hardcoded, all rules in the admin portal | ✅ for hours, holidays, leave types, shifts, units, rules. 🟡 role permission sets are fixed in code. |
+| 9 Preserve history | 🟡 see §11 retention. |
+| 10 Transactions for critical operations | ✅ provisioning seed, leave decisions, approvals. |
+| 11 Validation and error handling | ✅ consistent JSON errors with codes, translated. |
+| 12 Audit logging of admin actions | 🟡 attendance only. |
+| 13 API documentation | ✅ [API_DESIGN.md](API_DESIGN.md). No OpenAPI file yet. |
+| 14 Tests per module | 🟡 backend yes; web and phone UI tests missing. |
+| 15–17 README, progress document, environment and deployment docs | ✅ README files, this document, [infrastructure/deployment](../infrastructure/deployment/README.md). |
+| 18 Phase gating | ❌ so far (see process note). |
+| 19 No invented business rules | 🟡 assumptions were made to ship a working system; they are listed under open decisions for confirmation. |
+| 20 One API for all apps | ✅ |
+
+---
+
+## Open decisions (§17)
+
+What the system does today for each question, and what changes if the answer differs.
+
+| # | Question | Today (assumption) | If decided otherwise |
+|---|---|---|---|
+| 1 | Separate database per company, with separate credentials? | Separate database per company ✅; one database user for all of them. | Per-company PostgreSQL roles with access to their own database only, credentials stored encrypted in `tenants`. Medium effort. |
+| 2 | JWT SSO or an external identity provider? | Built-in OAuth2-style token endpoint with RS256 JWTs; JWKS published so other systems can trust the tokens. | Add "Sign in with Microsoft / Google" (OIDC) per company as another way to get the same tokens. Medium. |
+| 3 | Leave year: 1 January, hire anniversary or company date? | Per company: calendar year (default) or hire anniversary. | Company-defined start date: small change in `LeaveService` periods. |
+| 4 | Special leave 90 days: per year or per application? | 90 days **per year**, attachment required. | A per-request maximum needs a new field on leave types. Small. |
+| 5 | Unpaid leave 30 days: entitlement or limit? | 30 days **per year**, counted like other balances. | A soft limit (warning, admin override). Small. |
+| 6 | Official holiday source? | Nager.Date public API (Cambodia), imported per year by the admin, then editable. | An official source (e.g. the yearly Royal Government sub-decree) has no API we know of: a curated yearly file maintained by the platform owner, imported by each company. Small. |
+| 7 | GPS radius? | Per site, default 150 m (circle) or a polygon; GPS accuracy must be 50 m or better (company setting). | Change the defaults. |
+| 8 | NFC hardware? | Not built. QR posters at entrances (rotating code) serve the same purpose today. | Recommended: NTAG213/215 stickers at each site holding a signed, rotating code, checked by the server together with GPS (a tag ID alone can be copied). Needs a native phone build (not Expo Go). Medium. |
+| 9 | Leave approval: supervisor only, or supervisor and admin? | One step: the head of the requester's unit (nearest head up the tree), or an admin if there is none; admins can also decide. | Two-step approval needs a step table and UI. Medium. |
+| 10 | Corrections only after approval? | Yes: a missed-punch request changes attendance only once approved. Admins can edit punches directly, with a reason, audited. | — |
+| 11 | Several branches and locations per company? | Yes: units can be branches, and any number of sites. | — |
+| 12 | Push service? | Expo push (delivers through FCM on Android and APNs on iOS). Web: in-app notifications. | FCM directly, or OneSignal; browser push for the web app. Small to medium. |
+
+---
+
+## Roadmap
+
+Ordered by dependency and value. Each step is finished only when its acceptance tests pass
+(rule 18). Sizes: S ≈ 1–2 days, M ≈ 3–5 days, L ≈ 1–2 weeks.
+
+| Step | Work | Plan | Size | Depends on |
+|---|---|---|---|---|
+| 1 | **Audit log**: tenant `audit_logs` and central `platform_audit_logs` for admin actions (people, structure, schedules, leave types, settings, holidays, companies), with viewers on the web. | §7.4, §13, rule 12 | M | — |
+| 2 | **Leave ledger**: `leave_balance_transactions` (grant, use, return, adjustment with reason and actor); balances derived from it; existing balances migrated as opening entries. | §6.3, §11.2 | M | 1 |
+| 3 | **Employment history**: unit, position, shift and role changes with dates. | §4, §11.2 | S | 1 |
+| 4 | **Effective-dated schedules**: shift assignments with start / end dates for people and units, weekly patterns per weekday, timetable versions so past reports keep the rules then in force, explicit break periods. | §5.2–5.4 | L | 3 |
+| 5 | **Overnight shifts**: work date anchored to the session start, punch windows across midnight, reports. | §5.3, §9.2 | M | 4 |
+| 6 | **NFC attendance**: `nfc_tags` per site, admin registration, phone reading (react-native-nfc-manager), signed rotating payloads, replay protection, tests. | §8.4 | M | decision 8 |
+| 7 | **Reports**: Excel and PDF exports; filters by status, leave type, shift, location and employee on the web; late, early, absence and repeat missed-punch reports. | §9 | M | 4 |
+| 8 | **Leave rules**: eligibility (minimum service, probation), company-defined leave year, per-request limits (decisions 3–5). | §6.1, §6.3 | M | 2 |
+| 9 | **Holidays**: deactivate flag, yearly automatic import, curated source (decision 6). | §5.1 | S | decision 6 |
+| 10 | **Accounts**: self-service password reset (email or SMS code, or request to HR), staff profile edits (phone, photo), staff leave requests and balances on the web portal. | §2.2, §3.4, §12.1 | M | — |
+| 11 | **Platform monitoring and provisioning log**: company sizes, database sizes, failed jobs and push failures in the platform owner's dashboard. | §3.1, §11.1 | M | 1 |
+| 12 | **Tests**: web component tests (Vitest), phone screen tests, committed browser end-to-end tests, load test of the 08:00 check-in peak. | §14 phase 9 | M | — |
+| 13 | **Hardening**: per-company database credentials (decision 1), database TLS, OpenAPI file, dependency and container scanning in CI. | §13, rule 13 | M | decision 1 |
+
+## Change log
+
+| Date | Change |
+|---|---|
+| 2026-12-01 | Audit against the master plan; documentation folder; Docker and deployment files (tested end to end); backup and restore scripts; `platform:owner` command; tests for duplicate punches, server-side IP and provisioning recovery; HR mode in the phone app. |

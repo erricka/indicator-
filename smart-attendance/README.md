@@ -5,8 +5,34 @@ Three apps on one API:
 | Folder | What | Who uses it |
 | --- | --- | --- |
 | [`backend/`](backend) | Laravel 13 API, PostgreSQL, Redis, JWT (OAuth2 password + refresh) | everything below |
-| [`web/`](web) | React + Vite HR-admin web app (Sage HR style) and the platform-owner portal | platform owner, company admins, supervisors |
-| [`mobile/`](mobile) | Expo / React Native staff app (Employee Attendance Tracker style) | every employee, supervisors on the go |
+| [`web/`](web) | React + Vite HR-admin web app (Sage HR style) and the platform-owner portal | platform owner, company admins, supervisors, staff |
+| [`mobile/`](mobile) | Expo / React Native phone app (Employee Attendance Tracker style), with an HR mode | every employee; admins and supervisors on the go |
+| [`documentation/`](documentation) | Master plan, architecture, database, API, security, development progress | everyone working on the project |
+| [`infrastructure/`](infrastructure) | Docker images, docker compose stack, deployment guide, backup and restore | whoever runs the servers |
+
+```
+smart-attendance/
+├── backend/            Laravel API
+├── web/                React HR web app
+├── mobile/             React Native (Expo) phone app
+├── documentation/
+│   ├── MASTER_PLAN.md          requirements baseline
+│   ├── ARCHITECTURE.md
+│   ├── DATABASE_DESIGN.md
+│   ├── API_DESIGN.md
+│   ├── SECURITY.md
+│   └── DEVELOPMENT_PROGRESS.md status against the plan, open decisions, roadmap
+├── infrastructure/
+│   ├── docker/                 Dockerfiles, nginx, docker-compose.yml
+│   └── deployment/             production guide, backup.sh, restore.sh
+├── demo/               builds the in-browser demo
+└── README.md
+```
+
+**Where things stand:** [documentation/DEVELOPMENT_PROGRESS.md](documentation/DEVELOPMENT_PROGRESS.md)
+checks every section of the master plan against the code, lists what is still missing (NFC,
+overnight shifts, effective-dated schedules, leave ledger, general audit log, Excel / PDF
+exports…) and the twelve business decisions still to confirm.
 
 ## How it works
 
@@ -36,8 +62,8 @@ The owner can later edit the plan, extend the paid-until date, suspend/reactivat
 - **Working hours** — sessions with check-in window, late grace and check-out window,
   combined into shifts; set per company, department or person.
 - **Roster** — one-off changes: a day off, an extra working day, a different shift.
-- **Public holidays** — one-click import of the official list (KH and other countries),
-  plus company days. **Weekend days** are a setting.
+- **Public holidays** — one-click import of the public holiday list for the year (KH and
+  other countries, from the Nager.Date service), editable, plus company days. **Weekend days** are a setting.
 - **Settings** — how check-in is verified (GPS, office Wi-Fi/IP, both, either, or QR),
   GPS accuracy limit, selfie, allowed work modes (office / remote / field), whether leave
   renews on 1 January or on each hire anniversary, leave and missed-punch types, Telegram alerts.
@@ -96,12 +122,20 @@ string by wrapping it in `tr('…')` and adding its Khmer line.
 | Reports | | everyone | own departments | self |
 | Check in / out, request leave, missed punch, overtime | | ✓ | ✓ | ✓ |
 
+### HR on the phone
+
+Admins and supervisors get a **Manage** tab in the same phone app: today's head count (in,
+late, on leave, absent, not yet), requests waiting for them, attendance day by day,
+the employee list with each person's last 7 days, an invite QR to connect a new phone,
+password resets, and (admins) announcements to everyone or chosen units.
+
 ## Try the demo without a server
 
-`demo/build.sh` builds a self-contained demo into `demo/dist`: a landing page with the staff
-phone app and the HR-admin web app side by side, both talking to an in-browser copy of the API
-(`web/src/demo/`) with a generated company and a month of history ending today. Serve the folder
-from the root of any static host:
+`demo/build.sh` builds a self-contained demo into `demo/dist`: a landing page with the
+phone app (as staff or as HR) and the HR-admin web app side by side, both talking to an
+in-browser copy of the API (`web/src/demo/`) with a generated company and a month of history
+ending today. On a phone-sized screen the phone app fills the page. Serve the folder from any
+static host or sub-folder:
 
 ```bash
 ./demo/build.sh
@@ -110,6 +144,27 @@ from the root of any static host:
 ```bash
 npx serve demo/dist
 ```
+
+## Run with Docker
+
+The whole stack (API, scheduler, PostgreSQL, Redis, web app behind nginx) on one machine:
+
+```bash
+cd infrastructure/docker && cp .env.example .env
+```
+
+Fill in `APP_KEY` and `DB_PASSWORD` in `.env` (instructions inside), then:
+
+```bash
+docker compose up -d --build
+```
+
+```bash
+docker compose exec api su-exec www-data php artisan platform:owner you@example.com
+```
+
+Open http://localhost:8080. Production setup, HTTPS, backups and the phone app release:
+[infrastructure/deployment/README.md](infrastructure/deployment/README.md).
 
 ## Run everything locally
 
@@ -153,9 +208,13 @@ Demo sign-ins (password `demo1234`):
 
 ## Production notes
 
+The full guide is [infrastructure/deployment/README.md](infrastructure/deployment/README.md). In short:
+
+- Create the first platform owner with `php artisan platform:owner <email>`.
 - Run `php artisan schedule:work` (or cron `schedule:run`) for leave renewal and check-in
-  reminders, and a queue worker if you move notifications to the queue.
+  reminders. Push messages are sent right after each response; no queue worker is needed.
 - Set `TRUSTED_PROXIES` only to your load balancer, or IP-based check-in can be spoofed.
 - Set `EXPO_ACCESS_TOKEN` (optional) and `EAS_PROJECT_ID` for push notifications;
   Google Maps keys for the native maps (see `mobile/README.md`).
 - `php artisan tenants:migrate` runs new company migrations against every company database.
+- Back up the central and every company database daily: `infrastructure/deployment/backup.sh`.
