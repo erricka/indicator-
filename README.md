@@ -31,8 +31,8 @@ smart-attendance/
 
 **Where things stand:** [documentation/DEVELOPMENT_PROGRESS.md](documentation/DEVELOPMENT_PROGRESS.md)
 checks every section of the master plan against the code, lists what is still missing (NFC,
-overnight shifts, effective-dated schedules, leave ledger, general audit log, Excel / PDF
-exports…) and the twelve business decisions still to confirm.
+overnight shifts, effective-dated schedules, leave eligibility rules, self-service password
+reset…) and the twelve business decisions still to confirm.
 
 ## How it works, in pictures
 
@@ -135,8 +135,10 @@ Sunday off.
 - **Working hours**: sessions with check-in window, late grace and check-out window, combined
   into shifts; set per company, department or person. **Roster** handles one-off changes (a day
   off, an extra working day, a different shift).
-- **Public holidays**: one-click import of the year's public holidays (from the Nager.Date
-  service), editable, plus company days. **Weekend days** are a setting.
+- **Public holidays**: the year's public holidays (from the Nager.Date service) are added
+  **automatically every year** (or with one click), editable, plus company days. A holiday the
+  company works on can be **switched off** without deleting it, and stays off when the list is
+  imported again. **Weekend days** are a setting.
 - **Employees**: create accounts (or let supervisors add staff to their own department); each new
   person gets a temporary password and an **invite QR** for the app. Changing someone's unit,
   position, role, shift or status asks when it takes effect and why, and goes into their
@@ -170,11 +172,11 @@ Sunday off.
 <table>
 <tr>
 <td width="50%"><img src="documentation/screenshots/setup-05-qr-poster.jpg" alt="The QR poster for the entrance (can be rotated)"></td>
-<td width="50%"><img src="documentation/screenshots/setup-06-holidays.jpg" alt="Public holidays: imported for the year, editable"></td>
+<td width="50%"><img src="documentation/screenshots/setup-06-holidays.jpg" alt="Public holidays: added every year, editable, switch off a day you work"></td>
 </tr>
 <tr>
 <td><sub>The QR poster for the entrance (can be rotated)</sub></td>
-<td><sub>Public holidays: imported for the year, editable</sub></td>
+<td><sub>Public holidays: added every year, editable, switch off a day you work</sub></td>
 </tr>
 </table>
 
@@ -213,6 +215,11 @@ Sunday off.
 | Missed punch (with reason and optional photo) | Fix punch → + | head of department | the punch is added, with an audit entry |
 | Overtime | Overtime → + | head of department | counted in reports |
 
+Staff can also ask for leave **on the web** (My Attendance → Request leave), see who it goes to,
+follow their requests and withdraw one that is still pending.
+
+![Requesting leave on the web](documentation/screenshots/staff-01-web-leave.jpg)
+
 The approver gets a **push notification** and decides on the phone (Manage → Approvals) or on
 the web, with an optional message. The requester gets a push with the answer. Every change to a
 leave balance (the yearly days, leave taken or given back, HR adjustments with a reason) is kept
@@ -248,20 +255,29 @@ the people in the units they head.
 
 The weekly attendance grid, dashboard and monthly report treat **weekends, public holidays,
 approved leave, rostered days off and days before someone started as non-working**, never as
-absences. Admins see everyone, supervisors their departments (read-only), staff themselves. CSV
-exports (summary and daily timesheet) open correctly in Excel, including Khmer names.
+absences. Admins see everyone, supervisors their departments (read-only), staff themselves.
+
+- **Monthly summary** per person, and a **daily report** that lists each late arrival, early
+  departure, absence, missing punch or leave day, with counts you can click to filter.
+- **Filters**: department, site, shift, status (late, left early, absent, missing punch, on
+  leave, present), leave type and name or employee ID.
+- **Downloads**: **Excel** (.xlsx), CSV, and **Print / Save as PDF** (an A4 landscape layout with
+  the company name, period and filters). Khmer names come out correctly in all three.
 **Check-in control** lists every punch with how it was verified; corrections need a reason.
 
 <table>
 <tr>
 <td width="50%"><img src="documentation/screenshots/reports-01-attendance.jpg" alt="Attendance: everyone, day by day"></td>
-<td width="50%"><img src="documentation/screenshots/reports-02-monthly.jpg" alt="Monthly report with CSV export"></td>
+<td width="50%"><img src="documentation/screenshots/reports-02-monthly.jpg" alt="Monthly summary with filters, Excel, CSV and PDF"></td>
 </tr>
 <tr>
 <td><sub>Attendance: everyone, day by day</sub></td>
-<td><sub>Monthly report with CSV export</sub></td>
+<td><sub>Monthly summary with filters, Excel, CSV and PDF</sub></td>
 </tr>
 </table>
+
+![Daily report: the late arrivals of the last two weeks](documentation/screenshots/reports-04-daily.jpg)
+<sub>Daily report: the late arrivals of the last two weeks</sub>
 
 ![Check-in control: every punch, how it was verified, where](documentation/screenshots/reports-03-check-ins.jpg)
 <sub>Check-in control: every punch, how it was verified, where</sub>

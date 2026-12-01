@@ -16,7 +16,7 @@ export type User = {
 export type Department = { id: number; name: string; code: string | null; kind: string | null; parent_id: number | null; head_user_id: number | null; default_shift_id: number | null; location_ids: number[] };
 export type Timetable = { id: number; name: string; start_time: string; end_time: string; checkin_opens_before: number; late_grace_minutes: number; checkout_closes_after: number; require_checkout: boolean };
 export type Shift = { id: number; name: string; color: string | null; is_default: boolean; timetable_ids: number[] };
-export type Holiday = { id: number; date: string; name: string; local_name: string | null; type: string; source: string };
+export type Holiday = { id: number; date: string; name: string; local_name: string | null; type: string; source: string; active?: boolean };
 export type Site = {
   id: number; name: string; code: string | null; address: string | null; kind: 'circle' | 'polygon'; latitude: number | null; longitude: number | null;
   radius_meters: number; polygon: null; ip_ranges: string[]; active: boolean; qr: string;
@@ -38,7 +38,7 @@ export type Notice = { id: string; user_id: number; kind: string; data: { title:
 export type Audit = { id: number; employee_id: number; actor_id: number | null; action: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason: string | null; created_at: string };
 export type Settings = {
   weekend_days: number[]; checkin_verification: string; max_gps_accuracy_meters: number; leave_reset_basis: string; require_selfie: boolean;
-  allowed_modes: string[]; telegram_bot_token: string | null; telegram_chat_id: string | null; telegram_events: string[];
+  allowed_modes: string[]; telegram_bot_token: string | null; telegram_chat_id: string | null; telegram_events: string[]; holidays_auto_import?: boolean;
 };
 
 export type Company = {

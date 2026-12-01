@@ -28,5 +28,8 @@ return [
         'leave_reset_basis' => 'calendar_year',
         'require_selfie' => false,
         'allowed_modes' => ['office', 'remote', 'field'],
+        // Add public holidays every year (this year if missing, next year from November).
+        'holidays_auto_import' => true,
+        'holidays_imported_years' => [],
     ],
 ];

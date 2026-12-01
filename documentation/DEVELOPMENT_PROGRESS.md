@@ -17,7 +17,10 @@ phone. All three apps use one API, in English and Khmer.
 
 Since the first audit, roadmap steps 1–3 are done: an **audit log** of admin actions
 (company and platform), a **leave ledger** (every balance change kept), and **job history**
-(unit, position, role, shift and status per period). See the [change log](#change-log).
+(unit, position, role, shift and status per period). Also done: **reports** (step 7: daily
+report, Excel and PDF, filters by status, leave type and shift), **holidays** (step 9: switch a
+holiday off, automatic yearly import) and **leave requests on the staff web portal** (part of
+step 10). See the [change log](#change-log).
 
 What the plan asks for that is **not built yet**, most important first:
 
@@ -26,14 +29,11 @@ What the plan asks for that is **not built yet**, most important first:
 3. **Effective-dated schedules** (§5.2–5.4): changing a shift or timetable applies to the past
    as well; there are date-ranged roster overrides, but no versioned assignments, weekly
    patterns per weekday, or explicit break periods.
-4. **Excel and PDF exports**, and report filters by status, leave type and shift (§9.3–9.4).
-   CSV export exists.
-5. **Leave eligibility rules** and a company-defined leave year (§6.1, §6.3).
-6. **Self-service password reset** (§2.2): admins and the platform owner can reset passwords;
+4. **Leave eligibility rules** and a company-defined leave year (§6.1, §6.3).
+5. **Self-service password reset** (§2.2): admins and the platform owner can reset passwords;
    people cannot reset their own.
-7. **Staff web portal requests** (§12.1): staff apply for leave in the phone app; on the web
-   they see balances and their history but cannot apply.
-8. **Frontend and performance tests** (§14 phase 9).
+6. **Frontend and performance tests** (§14 phase 9).
+7. **An official holiday source** (decision 6): holidays come from the Nager.Date service.
 
 The [roadmap](#roadmap) orders these, and [open decisions](#open-decisions) lists the
 twelve business questions still to confirm, with what the system does today.
@@ -104,8 +104,8 @@ by department scope (`User::manages()`).
 |---|---|---|
 | Public holidays: import | 🟡 | Imported per year from the Nager.Date public holiday service (Cambodia), not an official government source. See decision 6. |
 | Holidays on the calendar, manual add / edit | ✅ | Web *Holidays* and *Calendar*; phone calendar. |
-| Deactivate holidays | ❌ | Delete only. |
-| Yearly updates | 🟡 | Admin imports a year on demand; no automatic yearly sync. |
+| Deactivate holidays | ✅ | A switch per holiday (`active`): a switched-off holiday is an ordinary working day, stays listed, and is not brought back by a later import. Test: `test_a_switched_off_holiday_is_an_ordinary_working_day`. |
+| Yearly updates | ✅ | `holidays:import` runs daily: adds this year if missing and next year from November, once per year, for companies with *Add public holidays automatically* on (the default). Dates the company changed or switched off are kept; admins get a notification to check the new dates; a failed download is retried the next day. Tests: `test_public_holidays_are_added_every_year_without_anyone_asking`, `test_importing_again_keeps_the_companys_own_changes`, `test_a_failed_download_is_tried_again_the_next_day`. |
 | Holidays excluded from working days and reports | ✅ | Test: `test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent`. |
 | Different calendars per company | ✅ | Holidays live in each company database. |
 | Working hours, multiple periods | ✅ | Timetables (e.g. Morning 08:00–12:00, Afternoon 13:00–17:00), each with check-in window, late grace and check-out window. |
@@ -162,14 +162,14 @@ by department scope (`User::manages()`).
 | Requirement | Status | Where / gap |
 |---|---|---|
 | Company, department, employee reports | ✅ | Monthly report and weekly grid, scoped by role; HR on the phone sees any employee's last 7 days. |
-| Late, early, absence, leave, missed | 🟡 | Counted per person in the monthly report and dashboard; leave and missed requests have their own lists. No separate late-arrival or absence report listing each event. |
+| Late, early, absence, leave, missed | ✅ | Counted per person in the monthly summary and dashboard; the **daily report** (`GET /reports/daily`) lists each late arrival, early departure, absence, missing punch and leave day, with totals per kind. Test: `test_the_daily_report_lists_late_absent_and_leave_days_with_filters`. |
 | Check-in / check-out history | ✅ | Web *Check-ins* by date range; phone history. |
 | Supervisor and staff scopes | ✅ | Test: `test_reports_are_scoped_by_role`. |
 | Calculation rules | ✅ except overnight | Holidays, weekends, schedules, late, early, missing punches, approved leave vs absence, part-day leave, several sessions, rest days, and days before someone started (hire date, or account creation) are never absences. Tests: `test_monthly_summary_counts_only_working_days`, `test_nobody_is_absent_before_their_first_day` and others. Overnight shifts ❌. |
-| Filters: date range, department, employee, location | 🟡 | API supports them all (`from`, `to`, `month`, `department_id`, `user_id`, `location_id`, `search`); the web report screen offers month and department. |
-| Filters: status, leave type, shift | ❌ | |
+| Filters: date range, department, employee, location | ✅ | `from`, `to`, `month`, `department_id`, `user_id`, `location_id`, `search`, all on the web report screen. |
+| Filters: status, leave type, shift | ✅ | `status` (late, early, absent, missing, leave, present, rest-day work), `leave_type_id`, `shift_id` (own shift, else the unit's, else the company default). Test: `test_monthly_filters_and_excel_export`. |
 | Export CSV | ✅ | Monthly summary and daily timesheet; opens correctly in Excel; formula injection blocked. Test: `test_csv_export_is_excel_friendly_and_safe`. |
-| Export Excel (.xlsx), PDF | ❌ | |
+| Export Excel (.xlsx), PDF | ✅ | `format=xlsx`: a real workbook (bold frozen header, numbers as numbers, text never run as a formula), written without a library (`App\Support\XlsxWriter`). PDF: *Print / Save as PDF* on the web, an A4 landscape layout with company, period and filters; the browser shapes Khmer text correctly, which server-side PDF libraries do poorly. Test: `test_monthly_filters_and_excel_export`. |
 | Same numbers on screen and in files | ✅ | Both come from `ReportService`. |
 
 ## §10 Notifications
@@ -204,7 +204,7 @@ but the audit log keeps what they were (🟡).
 | Super admin web | ✅ companies, creation, status, suspend / activate, admin password reset. | 🟡 monitoring (see §3). |
 | Tenant admin web | ✅ dashboard, employees, structure, sites, schedules, roster, holidays, attendance, leave, missed punches, overtime, check-ins, reports, announcements, settings. | — |
 | Supervisor web | ✅ same app, limited by permissions and department scope. | — |
-| Staff web portal | 🟡 personal dashboard, attendance, calendar, account. | Leave application, balances and request history are phone-only. |
+| Staff web portal | ✅ personal dashboard, attendance, calendar, leave balances with history, **leave requests** (apply with the approver shown, follow, withdraw while pending), account. | 🟡 Missed-punch and overtime requests are phone-only. |
 | Phone app | ✅ sign-in (with invite QR), home, check-in / out, GPS map, schedule, history, monthly report, balances, leave, missed punch, overtime, request status, notifications, profile, English / Khmer. ➕ HR mode for admins and supervisors (team today, approvals, employees, announcements). | ❌ NFC. |
 
 ## §13 Security
@@ -218,7 +218,7 @@ database credentials, database TLS between servers (configuration), automated se
 
 ## §15 Acceptance tests
 
-70 backend feature tests (455 assertions) run against real PostgreSQL databases
+76 backend feature tests (522 assertions) run against real PostgreSQL databases
 (`php artisan test`). Phone app: 18 unit tests (`npm test`). Web: type checks only.
 
 | Area | Criterion | Test / status |
@@ -236,7 +236,8 @@ database credentials, database TLS between servers (configuration), automated se
 | | Yearly reset keeps history | ✅ `test_balances_renew_every_year_and_old_years_are_kept`, `test_a_new_leave_year_opens_with_its_own_grant_and_old_rows_stay`, `test_every_change_is_a_ledger_row_and_the_balance_always_matches_it` |
 | | Ineligible employees refused | 🟡 balance and active-type checks only; no eligibility rules |
 | Missed attendance | Submit, approve / reject, notify, corrects attendance, audited | ✅ `test_missed_attendance_with_a_photo_is_approved_into_a_punch`, `test_rejected_requests_tell_the_staff_member_why`, `test_only_the_requesters_managers_can_decide` |
-| Reporting | Holidays, weekends, leave vs absence | ✅ `test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent`, `test_monthly_summary_counts_only_working_days` |
+| Reporting | Holidays, weekends, leave vs absence | ✅ `test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent`, `test_monthly_summary_counts_only_working_days`, `test_a_switched_off_holiday_is_an_ordinary_working_day` |
+| | Filters and exports | ✅ `test_the_daily_report_lists_late_absent_and_leave_days_with_filters`, `test_monthly_filters_and_excel_export`, `test_csv_export_is_excel_friendly_and_safe` |
 | | Totals match records | 🟡 covered indirectly by the monthly tests; leave totals are checked against their ledger (`LeaveLedger::consistent`) |
 | Permissions | Super admin manages companies; admin limited to own company; supervisor to own units; staff to own records | ✅ `test_super_admin_resets_the_company_admin_password`, `test_company_users_cannot_use_platform_routes`, `test_supervisors_add_staff_to_their_own_department_only`, `test_staff_cannot_manage_people_and_invite_codes_link_the_app`, `test_reports_are_scoped_by_role` |
 
@@ -272,7 +273,7 @@ What the system does today for each question, and what changes if the answer dif
 | 3 | Leave year: 1 January, hire anniversary or company date? | Per company: calendar year (default) or hire anniversary. | Company-defined start date: small change in `LeaveService` periods. |
 | 4 | Special leave 90 days: per year or per application? | 90 days **per year**, attachment required. | A per-request maximum needs a new field on leave types. Small. |
 | 5 | Unpaid leave 30 days: entitlement or limit? | 30 days **per year**, counted like other balances. | A soft limit (warning, admin override). Small. |
-| 6 | Official holiday source? | Nager.Date public API (Cambodia), imported per year by the admin, then editable. | An official source (e.g. the yearly Royal Government sub-decree) has no API we know of: a curated yearly file maintained by the platform owner, imported by each company. Small. |
+| 6 | Official holiday source? | Nager.Date public API (Cambodia), added automatically every year (and on demand), then editable; a day can be switched off. | An official source (e.g. the yearly Royal Government sub-decree) has no API we know of: a curated yearly file maintained by the platform owner, imported by each company. Small. |
 | 7 | GPS radius? | Per site, default 150 m (circle) or a polygon; GPS accuracy must be 50 m or better (company setting). | Change the defaults. |
 | 8 | NFC hardware? | Not built. QR posters at entrances (rotating code) serve the same purpose today. | Recommended: NTAG213/215 stickers at each site holding a signed, rotating code, checked by the server together with GPS (a tag ID alone can be copied). Needs a native phone build (not Expo Go). Medium. |
 | 9 | Leave approval: supervisor only, or supervisor and admin? | One step: the head of the requester's unit (nearest head up the tree), or an admin if there is none; admins can also decide. | Two-step approval needs a step table and UI. Medium. |
@@ -295,10 +296,10 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 | 4 | **Effective-dated schedules**: shift assignments with start / end dates for people and units, weekly patterns per weekday, timetable versions so past reports keep the rules then in force, explicit break periods. | §5.2–5.4 | L | 3 |
 | 5 | **Overnight shifts**: work date anchored to the session start, punch windows across midnight, reports. | §5.3, §9.2 | M | 4 |
 | 6 | **NFC attendance**: `nfc_tags` per site, admin registration, phone reading (react-native-nfc-manager), signed rotating payloads, replay protection, tests. | §8.4 | M | decision 8 |
-| 7 | **Reports**: Excel and PDF exports; filters by status, leave type, shift, location and employee on the web; late, early, absence and repeat missed-punch reports. | §9 | M | 4 |
+| 7 | ✅ **Reports** (done 1 Dec 2026): daily report of late, early, absent, missing-punch and leave days; Excel and print/PDF; filters by status, leave type, shift, site and employee on the web. Still open: a repeat-missed-punch report. | §9 | M | 4 |
 | 8 | **Leave rules**: eligibility (minimum service, probation), company-defined leave year, per-request limits (decisions 3–5). | §6.1, §6.3 | M | 2 |
-| 9 | **Holidays**: deactivate flag, yearly automatic import, curated source (decision 6). | §5.1 | S | decision 6 |
-| 10 | **Accounts**: self-service password reset (email or SMS code, or request to HR), staff profile edits (phone, photo), staff leave requests and balances on the web portal. | §2.2, §3.4, §12.1 | M | — |
+| 9 | ✅ **Holidays** (done 1 Dec 2026): switch off, automatic yearly import with admin notification. Still open: a curated official source (decision 6). | §5.1 | S | decision 6 |
+| 10 | **Accounts**: self-service password reset (email or SMS code, or request to HR), staff profile edits (phone, photo). (Done 1 Dec 2026: staff leave requests and balances on the web portal.) | §2.2, §3.4, §12.1 | M | — |
 | 11 | **Platform monitoring**: company sizes, database sizes, push failures and failed company setups in the platform owner's dashboard. | §3.1, §11.1 | M | — |
 | 12 | **Tests**: web component tests (Vitest), phone screen tests, committed browser end-to-end tests, load test of the 08:00 check-in peak. | §14 phase 9 | M | — |
 | 13 | **Hardening**: per-company database credentials (decision 1), database TLS, OpenAPI file, dependency and container scanning in CI. | §13, rule 13 | M | decision 1 |
@@ -309,3 +310,4 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 |---|---|
 | 2026-12-01 | Audit against the master plan; documentation folder; Docker and deployment files (tested end to end); backup and restore scripts; `platform:owner` command; tests for duplicate punches, server-side IP and provisioning recovery; HR mode in the phone app. |
 | 2026-12-01 | Roadmap 1–3: audit log (company and platform), leave ledger, job history, each with API, web, phone and demo, and tests. Work sites from a Google Maps link; the demo company's head office is the KHCOLO office. Fix: nobody is counted absent before their first day. README walkthrough with screenshots. |
+| 2026-12-01 | Roadmap 7 and 9, part of 10: daily report, Excel and print/PDF, report filters (status, leave type, shift, site, employee); holidays can be switched off and are imported automatically every year; staff request and withdraw leave on the web. Fix: the work calendar no longer keeps stale holidays and rosters in long-running workers. |

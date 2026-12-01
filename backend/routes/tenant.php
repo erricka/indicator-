@@ -57,6 +57,7 @@ Route::delete('devices', [NotificationController::class, 'unregisterDevice'])->n
 
 Route::get('reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
 Route::get('reports/grid', [ReportController::class, 'grid'])->name('reports.grid');
+Route::get('reports/daily', [ReportController::class, 'daily'])->name('reports.daily');
 Route::get('reports/export', [ReportController::class, 'export'])->name('reports.export');
 
 // Read-only reference data used by every screen.

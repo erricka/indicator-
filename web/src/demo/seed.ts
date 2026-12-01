@@ -18,7 +18,7 @@ const KH_FIXED: [string, string, string][] = KH_2026.filter(([d, n]) => !['Khmer
 
 export function holidaysFor(year: number, startId = 1): Holiday[] {
   const rows = year === 2026 ? KH_2026 : KH_FIXED.map(([md, n, l]) => [`${year}-${md}`, n, l] as [string, string, string]);
-  return rows.map(([date, name, local_name], i) => ({ id: startId + i, date, name, local_name, type: 'public', source: 'import' }));
+  return rows.map(([date, name, local_name], i) => ({ id: startId + i, date, name, local_name, type: 'public', source: 'import', active: true }));
 }
 
 function rng(seed: number) {
@@ -33,7 +33,7 @@ function rng(seed: number) {
 
 export const DEFAULT_SETTINGS: Settings = {
   weekend_days: [0, 6], checkin_verification: 'gps_or_ip', max_gps_accuracy_meters: 50, leave_reset_basis: 'calendar_year', require_selfie: false,
-  allowed_modes: ['office', 'remote', 'field'], telegram_bot_token: null, telegram_chat_id: null, telegram_events: [],
+  allowed_modes: ['office', 'remote', 'field'], telegram_bot_token: null, telegram_chat_id: null, telegram_events: [], holidays_auto_import: true,
 };
 
 /** A new company the way the API provisions one: defaults plus admin accounts. */

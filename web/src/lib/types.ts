@@ -31,7 +31,7 @@ export type Timetable = {
   checkout_closes_after: number; require_checkout: boolean;
 };
 export type Shift = { id: number; name: string; color: string | null; is_default: boolean; timetables: Timetable[] };
-export type Holiday = { id: number; date: string; name: string; local_name: string | null; type: string; source: string };
+export type Holiday = { id: number; date: string; name: string; local_name: string | null; type: string; source: string; active: boolean };
 export type Location = {
   id: number; name: string; code: string | null; address: string | null; kind: 'circle' | 'polygon'; latitude: number | null; longitude: number | null;
   radius_meters: number; ip_ranges: string[]; active: boolean;

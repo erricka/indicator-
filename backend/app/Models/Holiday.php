@@ -3,18 +3,19 @@
 namespace App\Models;
 
 use App\Models\Concerns\Audited;
+use App\Models\Concerns\ShapesCalendar;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A public (government) or company holiday; excluded from working days.
+ * A public (government) or company holiday; excluded from working days while active.
  */
 #[Connection('tenant')]
-#[Fillable(['date', 'name', 'local_name', 'type', 'source'])]
+#[Fillable(['date', 'name', 'local_name', 'type', 'source', 'active'])]
 class Holiday extends Model
 {
-    use Audited;
+    use Audited, ShapesCalendar;
 
     public function auditName(): string
     {
@@ -33,6 +34,7 @@ class Holiday extends Model
     {
         return [
             'date' => 'date',
+            'active' => 'boolean',
         ];
     }
 }

@@ -78,5 +78,7 @@
     "Paste a Google Maps link, e.g. from Share → Copy link.": "សូមបិទភ្ជាប់តំណ Google Maps ឧ. ពី ចែករំលែក → ចម្លងតំណ។",
     "That link has no map position. Open the place in Google Maps, tap Share and copy the link again.": "តំណនោះគ្មានទីតាំងលើផែនទីទេ។ សូមបើកទីកន្លែងក្នុង Google Maps ចុច ចែករំលែក ហើយចម្លងតំណម្តងទៀត។",
     "A change can take effect today at the latest.": "ការផ្លាស់ប្តូរអាចមានប្រសិទ្ធភាពយ៉ាងយូរត្រឹមថ្ងៃនេះ។",
-    "A change cannot take effect before :date, when the current job period began.": "ការផ្លាស់ប្តូរមិនអាចមានប្រសិទ្ធភាពមុនថ្ងៃ :date ដែលជាថ្ងៃចាប់ផ្តើមដំណាក់កាលការងារបច្ចុប្បន្នបានទេ។"
+    "A change cannot take effect before :date, when the current job period began.": "ការផ្លាស់ប្តូរមិនអាចមានប្រសិទ្ធភាពមុនថ្ងៃ :date ដែលជាថ្ងៃចាប់ផ្តើមដំណាក់កាលការងារបច្ចុប្បន្នបានទេ។",
+    ":year public holidays added": "បានបន្ថែមថ្ងៃឈប់សម្រាកសាធារណៈឆ្នាំ :year",
+    ":count public holidays for :year were added to the calendar. Check the dates and switch off any your company works on.": "ថ្ងៃឈប់សម្រាកសាធារណៈ :count ថ្ងៃសម្រាប់ឆ្នាំ :year ត្រូវបានបន្ថែមទៅប្រតិទិន។ សូមពិនិត្យកាលបរិច្ឆេទ ហើយបិទថ្ងៃណាដែលក្រុមហ៊ុនរបស់អ្នកនៅតែធ្វើការ។"
 }

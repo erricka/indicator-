@@ -36,7 +36,7 @@ to the maintainers rather than in a public issue.
 | Attendance transaction validation | ✅ | Server-side session windows, geofence distance, GPS accuracy and freshness limits, mock-location refusal, office IP ranges, rotating entrance QR codes, optional selfie, expected-state check against double submission, unique index per session. |
 | HTTPS in production | ✅ | Required by the deployment guide (TLS proxy in front of nginx); the phone app is configured with an `https://` API address. |
 | Server-side requests | ✅ | The only outbound request an admin can trigger (resolving a Google Maps link) follows https redirects to Google Maps addresses only, at most three, with a short timeout; anything else is refused before it is fetched (`WorkSiteMapLinkTest`). |
-| Other | ✅ | Security headers from nginx (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`); CSV exports escape formula-like cells (test); sign-in errors do not reveal which part was wrong (test); `APP_DEBUG=false` in production. |
+| Other | ✅ | Security headers from nginx (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`); CSV exports escape formula-like cells and Excel exports store text as plain strings, never formulas (tests); sign-in errors do not reveal which part was wrong (test); `APP_DEBUG=false` in production. |
 
 ## Known gaps and decisions
 

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { DayChip, DayDetail, isRestDay } from '@/components/attendance';
 import { MonthGrid } from '@/components/MonthGrid';
+import { MyLeaveCard } from '@/components/MyLeave';
 import { Button, Card, Drawer, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useTenantUser } from '@/lib/auth';
@@ -27,7 +28,7 @@ export function MyAttendancePage() {
 
   return (
     <div className="pb-10">
-      <PageHeader title={tr('My Attendance')} subtitle={tr('Your days, hours and leave. Check in with the mobile app.')} actions={
+      <PageHeader title={tr('My Attendance')} subtitle={tr('Your days, hours and leave. Request leave here; check in with the mobile app.')} actions={
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" onClick={() => shift(-1)} aria-label={tr('Previous month')}><ChevronLeft className="size-4" /></Button>
           <div className="min-w-40 text-center text-[15px] font-semibold text-ink">{fmt.month(month)}</div>
@@ -39,7 +40,7 @@ export function MyAttendancePage() {
           <Card key={l as string} className="p-4"><div className="text-[13px] text-muted">{l}</div><div className="mt-1 text-2xl font-semibold text-ink tabular-nums">{v}</div></Card>
         ))}
       </div>
-      <div className="grid gap-4 px-4 sm:px-6 xl:grid-cols-[1fr_300px]">
+      <div className="grid gap-4 px-4 sm:px-6 xl:grid-cols-[1fr_340px]">
         <div className="overflow-x-auto"><div className="min-w-[720px]">
           <MonthGrid month={month} isRest={(k) => { const d = dayOf(k); return d ? isRestDay(d) : false; }} render={(k) => { const d = dayOf(k); return d && d.status !== 'upcoming' ? <button onClick={() => setOpen(d)} className="block text-left"><DayChip day={d} /></button> : null; }} />
         </div></div>
@@ -55,7 +56,8 @@ export function MyAttendancePage() {
               ))}
             </div>
           </Card>
-          <Card className="flex items-center gap-3 p-5"><Smartphone className="size-8 text-brand-500" /><div className="text-sm text-muted">{tr('Request leave, overtime or fix a missed punch from the')} <b className="text-ink">{tr('KHCOLO Atten')}</b> {tr('app.')}</div></Card>
+          <MyLeaveCard balances={balances.data} />
+          <Card className="flex items-center gap-3 p-5"><Smartphone className="size-8 shrink-0 text-brand-500" /><div className="text-sm text-muted">{tr('Check in, ask for overtime or fix a missed punch in the')} <b className="text-ink">{tr('KHCOLO Atten')}</b> {tr('app.')}</div></Card>
         </div>
       </div>
       <Drawer open={!!open} onClose={() => setOpen(null)} title={open ? fmt.dayLong(open.date) : ''}>{open && <DayDetail day={open} />}</Drawer>

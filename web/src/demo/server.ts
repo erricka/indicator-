@@ -3,16 +3,17 @@ import { jobStart, jobsOf, trackJob } from './jobs';
 import { listChanges, trackCompany, trackPlatform } from './changes';
 import {
   approverFor, balances, classify, countDays, dayInfo, descendants, fail, HttpError, invalid, isAdmin, managedDepartmentIds, manages, monthly,
-  nextAction, nextId, notify, personRef, punchesOn, timetablesOf, visibleUsers, workedMinutes,
+  nextAction, nextId, notify, personRef, PRESENT, punchesOn, shiftFor, timetablesOf, visibleUsers, workedMinutes, type DayRow,
 } from './domain';
 import type { Company, Correction, Leave, Overtime, Role, State, Tenant, User } from './model';
 import { PERMISSIONS } from './model';
 import { blankCompany, holidaysFor } from './seed';
+import { xlsx } from './xlsx';
 
 type Body = Record<string, unknown>;
 type Ctx = { state: State; q: URLSearchParams; body: Body; p: string[]; actor: User; c: Company; tenant: Tenant; can: (...x: string[]) => boolean };
 type CentralCtx = { state: State; q: URLSearchParams; body: Body; p: string[] };
-type Result = { status?: number; json?: unknown; text?: string; headers?: Record<string, string> };
+type Result = { status?: number; json?: unknown; text?: string; bytes?: Uint8Array; headers?: Record<string, string> };
 
 const ok = (json: unknown, status = 200): Result => ({ json, status });
 const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
@@ -199,10 +200,49 @@ function reportPeople(x: Ctx) {
   if (site) users = users.filter((u) => u.location_ids.includes(site) || x.c.departments.find((d) => d.id === u.department_id)?.location_ids.includes(site));
   const uid = num(x.q.get('user_id'));
   if (uid) users = users.filter((u) => u.id === uid);
+  const shift = num(x.q.get('shift_id'));
+  if (shift) users = users.filter((u) => shiftFor(x.c, u)?.id === shift);
   const s = str(x.q.get('search')).toLowerCase();
   if (s) users = users.filter((u) => u.name.toLowerCase().includes(s) || u.employee_code.toLowerCase().includes(s));
   return [...users].sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/* Report filters, as in the API's ReportService. */
+const ISSUES = ['late', 'early', 'absent', 'missing', 'leave', 'present', 'rest_day_work'];
+function issues(x: Ctx) {
+  const list = str(x.q.get('status')).split(',').filter(Boolean);
+  if (list.some((i) => !ISSUES.includes(i))) fail(422, 'BAD_FILTER', 'Unknown status filter.');
+  return list;
+}
+const leaveCode = (x: Ctx) => { const id = num(x.q.get('leave_type_id')); return id ? (x.c.leaveTypes.find((t) => t.id === id)?.code ?? '-') : null; };
+const dayMatches = (d: DayRow, list: string[]) => list.some((i) => ({
+  late: d.late_count > 0, early: d.early_count > 0, absent: d.status === 'absent', missing: d.missing_punches > 0 || d.status === 'incomplete',
+  leave: d.leave !== null, present: PRESENT.includes(d.status), rest_day_work: d.status === 'rest_day_work',
+})[i]);
+type MonthRow = ReturnType<typeof monthly>;
+const monthMatches = (r: MonthRow, list: string[]) => list.some((i) => ({
+  late: r.late_count > 0, early: r.early_count > 0, absent: r.absent_days > 0, missing: r.missing_punches > 0, leave: r.leave_days > 0, present: r.present_days > 0,
+} as Record<string, boolean>)[i]);
+function monthlyRows(x: Ctx, month: string) {
+  const list = issues(x);
+  const code = leaveCode(x);
+  return reportPeople(x).map((u) => monthly(x.c, u, month))
+    .filter((r) => (!list.length || monthMatches(r, list)) && (code === null || (r.leave_by_type[code] ?? 0) > 0));
+}
+function reportRange(x: Ctx) {
+  const from = x.q.get('from') ?? `${today().slice(0, 7)}-01`;
+  const to = x.q.get('to') ?? today();
+  if (to < from || range(from, to).length > 63) fail(422, 'BAD_RANGE', 'Choose at most two months.');
+  return [from, to] as const;
+}
+/** Working days (or the days matching the issue filter) per person, for the daily report. */
+function dailyRows(x: Ctx, from: string, to: string, list: string[]) {
+  const code = leaveCode(x);
+  const users = reportPeople(x);
+  return range(from, to).flatMap((d) => users.map((u) => ({ u, r: classify(x.c, u, d) })))
+    .filter(({ r }) => (list.length ? dayMatches(r, list) : !['weekend', 'holiday', 'day_off', 'not_started', 'upcoming'].includes(r.status)) && (code === null || r.leave?.code === code));
+}
+const hmm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 function csv(lines: (string | number | null)[][]) {
   const cell = (v: string | number | null) => {
     let s = v === null ? '' : String(v);
@@ -385,19 +425,56 @@ const tenantRoutes: Route[] = [
     const item = (r: (typeof rows)[number]) => ({ user: personRef(x.c, r.u), status: r.d.status, punches: r.d.punches, holiday: r.d.holiday, leave: r.d.leave, worked_minutes: r.d.worked_minutes });
     return ok({ data: { date, totals: { active_employees: rows.length, attended: count(['present', 'late', 'early', 'incomplete', 'in_progress']), late: rows.filter((r) => r.d.late_count > 0).length, on_leave: count(['leave']), absent: count(['absent']), not_yet: count(['not_yet']), holiday: count(['holiday']), day_off: count(['day_off', 'weekend', 'not_started']) }, attendance: rows.filter((r) => ['present', 'late', 'early', 'incomplete', 'in_progress'].includes(r.d.status)).map(item), away: rows.filter((r) => ['absent', 'not_yet', 'holiday', 'day_off', 'weekend', 'leave', 'not_started'].includes(r.d.status)).map(item) } });
   }),
-  R('GET', '/reports/monthly', (x) => ok({ data: reportPeople(x).map((u) => monthly(x.c, u, x.q.get('month') ?? today().slice(0, 7))) })),
+  R('GET', '/reports/monthly', (x) => ok({ data: monthlyRows(x, x.q.get('month') ?? today().slice(0, 7)) })),
+  R('GET', '/reports/daily', (x) => {
+    const [from, to] = reportRange(x);
+    const list = issues(x);
+    const all = dailyRows(x, from, to, []);
+    const only = (l: string[]) => all.filter(({ r }) => dayMatches(r, l));
+    const rows = list.length ? only(list) : all;
+    const per = Math.min(Math.max(num(x.q.get('per_page')) || 100, 1), 500);
+    const last = Math.max(1, Math.ceil(rows.length / per));
+    const page = Math.min(Math.max(num(x.q.get('page')) || 1, 1), last);
+    return ok({
+      data: rows.slice((page - 1) * per, page * per).map(({ u, r }) => ({ user: personRef(x.c, u), ...r })),
+      meta: { from, to, total: rows.length, current_page: page, last_page: last },
+      totals: { late: only(['late']).length, early: only(['early']).length, absent: only(['absent']).length, missing: only(['missing']).length, leave: only(['leave']).length, days: all.length },
+    });
+  }),
   R('GET', '/reports/grid', (x) => {
     const to = x.q.get('to') ?? today();
     const from = x.q.get('from') ?? addDays(to, -6);
     return ok({ data: reportPeople(x).map((u) => ({ user: personRef(x.c, u), days: range(from, to).map((d) => classify(x.c, u, d)) })) });
   }),
   R('GET', '/reports/export', (x) => {
-    const month = x.q.get('month') ?? today().slice(0, 7);
-    const users = reportPeople(x);
-    const body = x.q.get('type') === 'daily'
-      ? csv([['Date', 'Employee ID', 'Name', 'Department', 'Status', 'Punches', 'Worked (min)'], ...range(`${month}-01`, monthEnd(month)).flatMap((d) => users.map((u) => { const r = classify(x.c, u, d); return [d, u.employee_code, u.name, personRef(x.c, u).department, r.status, r.punches.map((p) => `${p.type.toUpperCase()} ${p.time}`).join(' | '), r.worked_minutes]; }))])
-      : csv([['Employee ID', 'Name', 'Department', 'Present', 'Absent', 'Late', 'Leave days', 'Worked (min)'], ...users.map((u) => { const m = monthly(x.c, u, month); return [u.employee_code, u.name, m.user.department, m.present_days, m.absent_days, m.late_count, m.leave_days, m.worked_minutes]; })]);
-    return { status: 200, text: body, headers: { 'Content-Type': 'text/csv; charset=UTF-8', 'Content-Disposition': `attachment; filename="${x.tenant.code}-attendance-${month}.csv"` } };
+    const format = x.q.get('format') ?? 'csv';
+    if (!['csv', 'xlsx'].includes(format)) fail(422, 'BAD_FORMAT', 'Choose CSV or Excel.');
+    const daily = x.q.get('type') === 'daily';
+    let table: (string | number | null)[][];
+    let period: string;
+    if (daily) {
+      const month = x.q.get('month');
+      const [from, to] = month && !x.q.get('from') ? [`${month}-01`, monthEnd(month)] : reportRange(x);
+      period = `${from}_${to}`;
+      const list = issues(x);
+      const code = leaveCode(x);
+      const users = reportPeople(x);
+      table = [['Date', 'Employee ID', 'Name', 'Department', 'Status', 'Holiday / leave', 'Punches', 'Late (min)', 'Early (min)', 'Worked (h:mm)', 'Overtime (h:mm)'],
+        ...range(from, to).flatMap((d) => users.map((u) => ({ u, r: classify(x.c, u, d) })))
+          .filter(({ r }) => (!list.length || dayMatches(r, list)) && (code === null || r.leave?.code === code))
+          .map(({ u, r }) => [r.date, u.employee_code, u.name, personRef(x.c, u).department, r.status, r.holiday ?? r.leave?.name ?? '',
+            r.punches.map((p) => `${p.type.toUpperCase()} ${p.time}${p.status !== 'normal' ? ` (${p.status})` : ''}`).join(' | '), r.late_minutes, r.early_minutes, hmm(r.worked_minutes), hmm(r.overtime_minutes)])];
+    } else {
+      const month = x.q.get('month') ?? today().slice(0, 7);
+      period = month;
+      table = [['Employee ID', 'Name', 'Department', 'Position', 'Scheduled days', 'Working days to date', 'Present', 'Absent', 'Late (times)', 'Late (min)', 'Early leave (times)', 'Early leave (min)', 'Missing punches', 'Leave days', 'Holidays', 'Worked (h:mm)', 'Overtime (h:mm)', 'Attendance %'],
+        ...monthlyRows(x, month).map((m) => [m.user.employee_code, m.user.name, m.user.department, m.user.position, m.scheduled_days, m.working_days_to_date, m.present_days, m.absent_days, m.late_count, m.late_minutes, m.early_count, m.early_minutes, m.missing_punches, m.leave_days, m.holidays, hmm(m.worked_minutes), hmm(m.overtime_minutes), m.attendance_rate === null ? null : Math.round(m.attendance_rate * 1000) / 10])];
+    }
+    const name = `${x.tenant.code}-attendance-${daily ? 'daily' : 'monthly'}-${period}.${format}`;
+    const disposition = `attachment; filename="${name}"`;
+    return format === 'xlsx'
+      ? { status: 200, bytes: xlsx(table, daily ? 'Timesheet' : 'Monthly summary'), headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': disposition } }
+      : { status: 200, text: csv(table), headers: { 'Content-Type': 'text/csv; charset=UTF-8', 'Content-Disposition': disposition } };
   }),
 
   R('GET', '/employees', (x) => {
@@ -466,7 +543,7 @@ const tenantRoutes: Route[] = [
   R('PATCH', '/shifts/:id', (x) => { need(x, 'settings.manage'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); return ok({ data: Object.assign(find(x.c.shifts, x.p[0]), x.body) }); }),
   R('DELETE', '/shifts/:id', (x) => (need(x, 'settings.manage'), (x.c.shifts = x.c.shifts.filter((s) => s.id !== Number(x.p[0]))), { status: 204 })),
 
-  R('GET', '/holidays', (x) => { const y = x.q.get('year') ?? today().slice(0, 4); return ok({ data: x.c.holidays.filter((h) => h.date.startsWith(y)).sort((a, b) => a.date.localeCompare(b.date)) }); }),
+  R('GET', '/holidays', (x) => { const y = x.q.get('year') ?? today().slice(0, 4); return ok({ data: x.c.holidays.filter((h) => h.date.startsWith(y)).map((h) => ({ ...h, active: h.active !== false })).sort((a, b) => a.date.localeCompare(b.date)) }); }),
   R('POST', '/holidays/import', (x) => {
     need(x, 'settings.manage');
     const year = Number(x.body.year);
@@ -475,7 +552,7 @@ const tenantRoutes: Route[] = [
     x.c.holidays.push(...add);
     return ok({ imported: add.length, data: x.c.holidays.filter((h) => h.date.startsWith(String(year))) });
   }),
-  R('POST', '/holidays', (x) => (need(x, 'settings.manage'), required(x.body, 'date', 'name'), x.c.holidays.push({ id: nextId(x.c), date: str(x.body.date), name: str(x.body.name), local_name: str(x.body.local_name) || null, type: str(x.body.type) || 'company', source: 'manual' }), ok({ data: x.c.holidays.at(-1) }, 201))),
+  R('POST', '/holidays', (x) => (need(x, 'settings.manage'), required(x.body, 'date', 'name'), x.c.holidays.push({ id: nextId(x.c), date: str(x.body.date), name: str(x.body.name), local_name: str(x.body.local_name) || null, type: str(x.body.type) || 'company', source: 'manual', active: x.body.active !== false }), ok({ data: x.c.holidays.at(-1) }, 201))),
   R('PATCH', '/holidays/:id', (x) => (need(x, 'settings.manage'), ok({ data: Object.assign(find(x.c.holidays, x.p[0]), x.body) }))),
   R('DELETE', '/holidays/:id', (x) => (need(x, 'settings.manage'), (x.c.holidays = x.c.holidays.filter((h) => h.id !== Number(x.p[0]))), { status: 204 })),
 
