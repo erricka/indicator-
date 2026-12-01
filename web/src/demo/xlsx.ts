@@ -51,8 +51,13 @@ function zip(files: [string, string][]): Uint8Array {
   return out;
 }
 
+// Characters XML 1.0 cannot carry are dropped; compared as numbers so no odd literal characters end up in the bundle.
+const xmlChar = (ch: string) => {
+  const c = ch.codePointAt(0) ?? 0;
+  return c === 9 || c === 10 || c === 13 || (c >= 0x20 && c <= 0xd7ff) || (c >= 0xe000 && c <= 0xfffd) || c >= 0x10000;
+};
 const esc = (s: string) =>
-  s.replace(/[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu, '')
+  Array.from(s).filter(xmlChar).join('')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const column = (i: number) => {
   let name = '';
