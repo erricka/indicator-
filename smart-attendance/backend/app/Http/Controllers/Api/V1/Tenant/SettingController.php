@@ -41,6 +41,7 @@ class SettingController extends Controller
             'telegram_chat_id' => ['sometimes', 'nullable', 'string', 'max:50'],
             'telegram_events' => ['sometimes', 'array'],
             'telegram_events.*' => [Rule::in(['punch', 'request'])],
+            'holidays_auto_import' => ['sometimes', 'boolean'],
         ]);
         if (($data['telegram_bot_token'] ?? null) === '••••••') {
             unset($data['telegram_bot_token']);

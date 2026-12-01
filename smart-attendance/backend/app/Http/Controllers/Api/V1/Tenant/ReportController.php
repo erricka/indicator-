@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
+use App\Models\LeaveType;
+use App\Models\Shift;
 use App\Models\User;
 use App\Services\ReportService;
 use App\Services\TenantSettings;
+use App\Support\XlsxWriter;
 use App\Tenancy\TenantManager;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -31,9 +34,36 @@ class ReportController extends Controller
         return response()->json(['data' => $data]);
     }
 
+    /**
+     * Monthly figures per person. `status` (late, early, absent, missing, leave, present)
+     * keeps only people with at least one such day; `leave_type_id` only people who took that leave.
+     */
     public function monthly(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->reports->monthly($this->people($request), $this->month($request))]);
+        return response()->json(['data' => $this->monthlyRows($request)]);
+    }
+
+    /**
+     * Person × day rows for a date range (at most two months), e.g. the late-arrival,
+     * early-leave, absence, missing-punch and leave reports via `status`.
+     */
+    public function daily(Request $request): JsonResponse
+    {
+        [$from, $to] = $this->range($request);
+        $issues = $this->issues($request);
+        // Every working day in range; the issue filter is applied after, so the totals stay whole.
+        $all = $this->reports->dailyReport($this->people($request), $from, $to, [], $this->leaveCode($request));
+        $count = fn (array $only) => array_values(array_filter($all, fn (array $r) => $this->reports->dayMatches($r, $only)));
+        $rows = $issues === [] ? $all : $count($issues);
+        $perPage = min(max($request->integer('per_page', 100), 1), 500);
+        $last = max(1, (int) ceil(count($rows) / $perPage));
+        $page = min(max($request->integer('page', 1), 1), $last);
+
+        return response()->json([
+            'data' => array_slice($rows, ($page - 1) * $perPage, $perPage),
+            'meta' => ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'total' => count($rows), 'current_page' => $page, 'last_page' => $last],
+            'totals' => collect(['late', 'early', 'absent', 'missing', 'leave'])->mapWithKeys(fn ($i) => [$i => count($count([$i]))])->put('days', count($all)),
+        ]);
     }
 
     /**
@@ -55,22 +85,72 @@ class ReportController extends Controller
     }
 
     /**
-     * CSV download: `type=monthly` (one line per person) or `type=daily` (timesheet).
+     * Download: `type=monthly` (one line per person) or `type=daily` (timesheet, a month or
+     * `from`–`to`), as `format=csv` (default) or `xlsx`. Takes the same filters as the screens,
+     * and the figures come from the same code, so files and screens always agree.
      */
     public function export(Request $request, TenantManager $tenancy): Response
     {
-        $people = $this->people($request);
-        $month = $this->month($request);
+        $request->validate(['format' => ['nullable', 'in:csv,xlsx'], 'type' => ['nullable', 'in:monthly,daily']]);
         $daily = $request->string('type')->toString() === 'daily';
-        $csv = $daily
-            ? $this->reports->dailyCsv($people, $month->startOfMonth(), $month->endOfMonth()->startOfDay())
-            : $this->reports->monthlyCsv($people, $month);
-        $name = sprintf('%s-attendance-%s-%s.csv', $tenancy->tenant()->code, $daily ? 'daily' : 'monthly', $month->format('Y-m'));
+        $xlsx = $request->string('format')->toString() === 'xlsx';
+        if ($daily) {
+            [$from, $to] = $request->filled('from') ? $this->range($request) : [$this->month($request)->startOfMonth(), $this->month($request)->endOfMonth()->startOfDay()];
+            $table = $this->reports->dailyTable($this->people($request), $from, $to, $this->issues($request), $this->leaveCode($request));
+            $period = $from->format('Y-m') === $to->format('Y-m') && $from->day === 1 && $to->isLastOfMonth() ? $from->format('Y-m') : $from->toDateString().'_'.$to->toDateString();
+        } else {
+            $table = $this->reports->monthlyTable($this->monthlyRows($request));
+            $period = $this->month($request)->format('Y-m');
+        }
+        $name = sprintf('%s-attendance-%s-%s.%s', $tenancy->tenant()->code, $daily ? 'daily' : 'monthly', $period, $xlsx ? 'xlsx' : 'csv');
 
-        return response($csv, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+        return response($xlsx ? XlsxWriter::build($table, $daily ? 'Timesheet' : 'Monthly summary') : $this->reports->csv($table), 200, [
+            'Content-Type' => $xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$name.'"',
         ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function monthlyRows(Request $request): array
+    {
+        $rows = $this->reports->monthly($this->people($request), $this->month($request));
+        $issues = $this->issues($request);
+        $leave = $this->leaveCode($request);
+
+        return array_values(array_filter($rows, fn (array $r) => ($issues === [] || $this->reports->monthMatches($r, $issues))
+            && ($leave === null || ($r['leave_by_type'][$leave] ?? 0) > 0)));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function issues(Request $request): array
+    {
+        $issues = array_values(array_filter(explode(',', $request->string('status')->toString())));
+        abort_if(array_diff($issues, ReportService::ISSUES) !== [], 422, 'Unknown status filter.');
+
+        return $issues;
+    }
+
+    private function leaveCode(Request $request): ?string
+    {
+        return $request->integer('leave_type_id') ? (LeaveType::query()->whereKey($request->integer('leave_type_id'))->value('code') ?? '-') : null;
+    }
+
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function range(Request $request): array
+    {
+        $tz = $this->settings->timezone();
+        $today = CarbonImmutable::now($tz)->startOfDay();
+        $from = $request->date('from') ? CarbonImmutable::parse($request->date('from')->toDateString(), $tz) : $today->startOfMonth();
+        $to = $request->date('to') ? CarbonImmutable::parse($request->date('to')->toDateString(), $tz) : $today;
+        abort_if($to->lessThan($from) || $from->diffInDays($to) > 62, 422, 'Choose at most two months.');
+
+        return [$from, $to];
     }
 
     /**
@@ -92,6 +172,14 @@ class ReportController extends Controller
             ->when($request->integer('department_id'), fn ($q, $d) => $q->whereIn('department_id', Department::descendantIdsOf([$d])))
             ->when($request->integer('location_id'), fn ($q, $l) => $q->where(fn ($w) => $w->whereHas('locations', fn ($x) => $x->whereKey($l))->orWhereHas('department.locations', fn ($x) => $x->whereKey($l))))
             ->when($request->integer('user_id'), fn ($q, $id) => $q->whereKey($id))
+            // Shift: the person's own, else their unit's default, else the company default.
+            ->when($request->integer('shift_id'), function ($q, int $shift) {
+                $companyDefault = Shift::query()->whereKey($shift)->value('is_default');
+                $q->where(fn ($w) => $w->where('shift_id', $shift)->orWhere(fn ($x) => $x->whereNull('shift_id')->where(
+                    fn ($y) => $y->whereHas('department', fn ($d) => $d->where('default_shift_id', $shift))
+                        ->when($companyDefault, fn ($z) => $z->orWhereDoesntHave('department')->orWhereHas('department', fn ($d) => $d->whereNull('default_shift_id'))),
+                )));
+            })
             ->when($request->string('search')->toString(), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'ilike', "%{$s}%")->orWhere('employee_code', 'ilike', "%{$s}%")))
             ->orderBy('name')
             ->get();

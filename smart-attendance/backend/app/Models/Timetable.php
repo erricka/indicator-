@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Audited;
+use App\Models\Concerns\ShapesCalendar;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -23,7 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['name', 'start_time', 'end_time', 'checkin_opens_before', 'late_grace_minutes', 'checkout_closes_after', 'require_checkout'])]
 class Timetable extends Model
 {
-    use Audited;
+    use Audited, ShapesCalendar;
 
     public function auditName(): string
     {

@@ -145,37 +145,137 @@ class ReportService
      *
      * @param  Collection<int, User>  $users
      */
-    public function monthlyCsv(Collection $users, CarbonImmutable $month): string
+    /** Issue filters for reports: what a day (or a month) must contain to be listed. */
+    public const ISSUES = ['late', 'early', 'absent', 'missing', 'leave', 'present', 'rest_day_work'];
+
+    /**
+     * Whether one day matches any of the issue filters.
+     *
+     * @param  array<string, mixed>  $day
+     * @param  list<string>  $issues
+     */
+    public function dayMatches(array $day, array $issues): bool
     {
-        $header = ['Employee ID', 'Name', 'Department', 'Position', 'Scheduled days', 'Working days to date', 'Present', 'Absent',
+        foreach ($issues as $issue) {
+            $hit = match ($issue) {
+                'late' => $day['late_count'] > 0,
+                'early' => $day['early_count'] > 0,
+                'absent' => $day['status'] === 'absent',
+                'missing' => $day['missing_punches'] > 0 || $day['status'] === 'incomplete',
+                'leave' => $day['leave'] !== null,
+                'present' => in_array($day['status'], self::PRESENT, true),
+                'rest_day_work' => $day['status'] === 'rest_day_work',
+                default => false,
+            };
+            if ($hit) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a month's figures match any of the issue filters.
+     *
+     * @param  array<string, mixed>  $row  One row of monthly().
+     * @param  list<string>  $issues
+     */
+    public function monthMatches(array $row, array $issues): bool
+    {
+        foreach ($issues as $issue) {
+            $hit = match ($issue) {
+                'late' => $row['late_count'] > 0,
+                'early' => $row['early_count'] > 0,
+                'absent' => $row['absent_days'] > 0,
+                'missing' => $row['missing_punches'] > 0,
+                'leave' => $row['leave_days'] > 0,
+                'present' => $row['present_days'] > 0,
+                default => false,
+            };
+            if ($hit) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Person × day rows for a date range: the late, early-leave, absence,
+     * missing-punch and leave reports are this list filtered by issue.
+     * Without filters, rest days (weekends, holidays, days off, days before
+     * someone started) and days still to come are left out.
+     *
+     * @param  Collection<int, User>  $users
+     * @param  list<string>  $issues
+     * @return list<array<string, mixed>>
+     */
+    public function dailyReport(Collection $users, CarbonImmutable $from, CarbonImmutable $to, array $issues = [], ?string $leaveCode = null): array
+    {
+        $days = $this->days($users, $from, $to);
+        $rows = [];
+        foreach (CarbonPeriod::create($from->toDateString(), $to->toDateString()) as $date) {
+            foreach ($users as $user) {
+                $d = $days[$user->id][$date->toDateString()];
+                if ($issues !== [] ? ! $this->dayMatches($d, $issues) : in_array($d['status'], ['weekend', 'holiday', 'day_off', 'not_started', 'upcoming'], true)) {
+                    continue;
+                }
+                if ($leaveCode !== null && ($d['leave']['code'] ?? null) !== $leaveCode) {
+                    continue;
+                }
+                $rows[] = $this->row($user, $d) + [
+                    'date' => $d['date'], 'late_count' => $d['late_count'], 'late_minutes' => $d['late_minutes'],
+                    'early_count' => $d['early_count'], 'early_minutes' => $d['early_minutes'],
+                    'missing_punches' => $d['missing_punches'], 'overtime_minutes' => $d['overtime_minutes'],
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The monthly summary as a table (header row first), for CSV and Excel.
+     *
+     * @param  list<array<string, mixed>>  $monthly  Rows of monthly(), already filtered.
+     * @return list<list<scalar|null>>
+     */
+    public function monthlyTable(array $monthly): array
+    {
+        $lines = [['Employee ID', 'Name', 'Department', 'Position', 'Scheduled days', 'Working days to date', 'Present', 'Absent',
             'Late (times)', 'Late (min)', 'Early leave (times)', 'Early leave (min)', 'Missing punches', 'Leave days', 'Holidays',
-            'Worked (h:mm)', 'Overtime (h:mm)', 'Attendance %'];
-        $lines = [$header];
-        foreach ($this->monthly($users, $month) as $r) {
+            'Worked (h:mm)', 'Overtime (h:mm)', 'Attendance %']];
+        foreach ($monthly as $r) {
             $lines[] = [
                 $r['user']['employee_code'], $r['user']['name'], $r['user']['department'], $r['user']['position'],
                 $r['scheduled_days'], $r['working_days_to_date'], $r['present_days'], $r['absent_days'],
                 $r['late_count'], $r['late_minutes'], $r['early_count'], $r['early_minutes'], $r['missing_punches'],
                 $r['leave_days'], $r['holidays'], $this->hm($r['worked_minutes']), $this->hm($r['overtime_minutes']),
-                $r['attendance_rate'] === null ? '' : round($r['attendance_rate'] * 100, 1),
+                $r['attendance_rate'] === null ? null : round($r['attendance_rate'] * 100, 1),
             ];
         }
 
-        return $this->csv($lines);
+        return $lines;
     }
 
     /**
-     * CSV with every day for every person (the detailed timesheet).
+     * The daily timesheet as a table (header row first), for CSV and Excel.
      *
      * @param  Collection<int, User>  $users
+     * @param  list<string>  $issues
+     * @return list<list<scalar|null>>
      */
-    public function dailyCsv(Collection $users, CarbonImmutable $from, CarbonImmutable $to): string
+    public function dailyTable(Collection $users, CarbonImmutable $from, CarbonImmutable $to, array $issues = [], ?string $leaveCode = null): array
     {
         $lines = [['Date', 'Employee ID', 'Name', 'Department', 'Status', 'Holiday / leave', 'Punches', 'Late (min)', 'Early (min)', 'Worked (h:mm)', 'Overtime (h:mm)']];
         $days = $this->days($users, $from, $to);
         foreach (CarbonPeriod::create($from->toDateString(), $to->toDateString()) as $date) {
             foreach ($users as $user) {
                 $d = $days[$user->id][$date->toDateString()];
+                if (($issues !== [] && ! $this->dayMatches($d, $issues)) || ($leaveCode !== null && ($d['leave']['code'] ?? null) !== $leaveCode)) {
+                    continue;
+                }
                 $lines[] = [
                     $d['date'], $user->employee_code, $user->name, $user->department?->name, $d['status'],
                     $d['holiday'] ?? ($d['leave']['name'] ?? ''),
@@ -185,13 +285,24 @@ class ReportService
             }
         }
 
-        return $this->csv($lines);
+        return $lines;
     }
 
     /**
-     * @param  Collection<int, AttendancePunch>  $punches
-     * @return array<string, mixed>
+     * @param  list<list<scalar|null>>  $lines
      */
+    public function csv(array $lines): string
+    {
+        $handle = fopen('php://temp', 'r+');
+        fwrite($handle, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows Khmer names correctly
+        foreach ($lines as $line) {
+            fputcsv($handle, array_map(fn ($v) => is_string($v) && preg_match('/^[=+\-@]/', $v) ? "'".$v : $v, $line), escape: '');
+        }
+        rewind($handle);
+
+        return (string) stream_get_contents($handle);
+    }
+
     private function classify(User $user, CarbonImmutable $date, Collection $punches, ?LeaveRequest $leave, int $overtime, CarbonImmutable $now): array
     {
         $key = $date->toDateString();
@@ -302,20 +413,5 @@ class ReportService
     private function hm(int $minutes): string
     {
         return intdiv($minutes, 60).':'.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT);
-    }
-
-    /**
-     * @param  list<list<mixed>>  $lines
-     */
-    private function csv(array $lines): string
-    {
-        $handle = fopen('php://temp', 'r+');
-        fwrite($handle, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows Khmer names correctly
-        foreach ($lines as $line) {
-            fputcsv($handle, array_map(fn ($v) => is_string($v) && preg_match('/^[=+\-@]/', $v) ? "'".$v : $v, $line), escape: '');
-        }
-        rewind($handle);
-
-        return (string) stream_get_contents($handle);
     }
 }

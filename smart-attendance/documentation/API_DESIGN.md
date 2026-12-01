@@ -166,9 +166,10 @@ records, or to their departments for supervisors.
 |---|---|---|---|
 | GET | `/reports/monthly?month=` | any (scoped) | Per person: scheduled and present days, absences, late and early counts and minutes, missing punches, leave by type, worked and overtime minutes, attendance rate. Staff see themselves, supervisors their units, admins everyone. |
 | GET | `/reports/grid?from=&to=` | any (scoped) | Person × day statuses (up to two months). |
-| GET | `/reports/export?type=monthly\|daily&month=` | any (scoped) | CSV download (UTF-8 with BOM for Excel; cells that start like formulas are escaped). |
+| GET | `/reports/daily?from=&to=&page=&per_page=` | any (scoped) | One row per person per working day (or per day matching `status`): status, punches, late, early and missing counts and minutes, leave, worked minutes. Paged (100 by default, 500 at most); `totals` gives the number of late, early, absent, missing and leave days and working days in the whole range, whatever `status` is. Up to two months. |
+| GET | `/reports/export?type=monthly\|daily&format=csv\|xlsx&month=` (or `from=&to=` for daily) | any (scoped) | Download. CSV: UTF-8 with BOM for Excel, cells that start like formulas escaped. Excel: one sheet, bold frozen header, numbers as numbers, text as plain strings (never formulas). Named `{company}-attendance-{type}-{period}.{ext}`. |
 
-All three accept `department_id`, `location_id`, `user_id` and `search`.
+All of them accept `department_id`, `location_id`, `shift_id` (own shift, else the unit's default, else the company default), `user_id` and `search`. `monthly`, `daily` and `export` also accept `status` (comma-separated: `late`, `early`, `absent`, `missing`, `leave`, `present`, `rest_day_work`; an unknown value is a 422) and `leave_type_id`.
 
 ### Company setup
 
@@ -176,12 +177,13 @@ All three accept `department_id`, `location_id`, `user_id` and `search`.
 |---|---|---|---|
 | GET | `/departments`, `/timetables`, `/shifts`, `/holidays?year=` | any | Reference data. |
 | POST · PUT/PATCH · DELETE | `/departments`, `/timetables`, `/shifts`, `/holidays` (`/{id}`) | `settings.manage` | Manage the structure, working periods, shifts and holidays. |
-| POST | `/holidays/import` | `settings.manage` | Import a year's public holidays (`year`). |
+| POST | `/holidays/import` | `settings.manage` | Import a year's public holidays (`year`). Dates the company already has a holiday on are left alone (renamed or switched off); returns `imported` (the number added). |
+| PATCH | `/holidays/{id}` with `active` | `settings.manage` | Switch a holiday off (an ordinary working day) or back on. |
 | GET · POST · PUT/PATCH · DELETE | `/locations` (`/{id}`) | `settings.manage` | Sites: geofence, Wi-Fi IP ranges, active. |
 | GET | `/locations/{id}/qr?rotate=1` | `settings.manage` | Entrance QR payload (rotate to invalidate printed ones). |
 | POST | `/locations/map-link` | `settings.manage` | `url`: a Google Maps link (short links followed, Google Maps addresses only). Returns `latitude`, `longitude`, `name`. |
 | GET | `/audit-log?action=&type=&subject_id=&search=&from=&to=` | `settings.manage` | The company audit log, newest first (paged): `actor`, `action`, `subject`, `before`, `after`, `ip`. |
-| GET · PUT | `/settings` | `settings.manage` | Company rules: weekend days, check-in verification, GPS accuracy, leave year basis, selfie, work modes, Telegram. |
+| GET · PUT | `/settings` | `settings.manage` | Company rules: weekend days, check-in verification, GPS accuracy, leave year basis, selfie, work modes, Telegram, `holidays_auto_import` (add each year's public holidays automatically; on by default). |
 
 ### Notifications
 
@@ -200,6 +202,5 @@ All three accept `department_id`, `location_id`, `user_id` and `search`.
 
 Endpoints the master plan implies, to be added with the roadmap in
 [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md#roadmap): NFC tag registration and
-NFC punches, effective-dated shift assignments, Excel / PDF exports and report filters by
-status, leave type and shift, self-service password reset, and an OpenAPI description
-generated from the routes.
+NFC punches, effective-dated shift assignments, self-service password reset, and an OpenAPI
+description generated from the routes.

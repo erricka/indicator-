@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Holiday;
 use App\Services\AuditTrail;
 use App\Services\HolidayImporter;
+use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,7 +49,7 @@ class HolidayController extends Controller
     /**
      * Imports the government's public holidays for a year (country from the company profile).
      */
-    public function import(Request $request, HolidayImporter $importer, TenantManager $tenancy, AuditTrail $audit): JsonResponse
+    public function import(Request $request, HolidayImporter $importer, TenantManager $tenancy, AuditTrail $audit, TenantSettings $settings): JsonResponse
     {
         $data = $request->validate(['year' => ['required', 'integer', 'min:2000', 'max:2100'], 'country_code' => ['nullable', 'string', 'size:2']]);
         $country = $data['country_code'] ?? $tenancy->tenant()->country_code;
@@ -58,6 +59,7 @@ class HolidayController extends Controller
         } catch (Throwable $e) {
             throw new ApiException('IMPORT_FAILED', 'Public holidays could not be downloaded right now. Add them manually or try again later.', 502);
         }
+        $audit->quietly(fn () => $settings->put(['holidays_imported_years' => array_values(array_unique([...array_map('intval', (array) $settings->get('holidays_imported_years')), (int) $data['year']]))]));
         $audit->record('holidays.imported', null, null, ['year' => $data['year'], 'country_code' => strtoupper($country), 'imported' => $count], (string) $data['year']);
 
         return response()->json(['imported' => $count, 'data' => Holiday::query()->whereYear('date', $data['year'])->orderBy('date')->get()]);
@@ -75,6 +77,7 @@ class HolidayController extends Controller
             'name' => [$req, 'string', 'max:150'],
             'local_name' => ['nullable', 'string', 'max:150'],
             'type' => ['sometimes', 'in:public,company'],
+            'active' => ['sometimes', 'boolean'],
         ]);
     }
 }

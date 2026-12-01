@@ -168,7 +168,7 @@ function NotificationsMenu() {
   const go = (n: Notice) => {
     setOpen(false);
     if (!n.read) api(`/notifications/${n.id}/read`, { method: 'POST' }).then(() => q.refetch());
-    const map: Record<string, string> = { leave: '/activities/leave', corrections: '/activities/missed', correction: '/activities/missed', overtime: '/activities/overtime' };
+    const map: Record<string, string> = { leave: '/activities/leave', corrections: '/activities/missed', correction: '/activities/missed', overtime: '/activities/overtime', holidays: '/company/holidays' };
     const target = Object.entries(map).find(([k]) => n.kind.startsWith(k))?.[1];
     if (target) navigate(target);
   };
@@ -271,8 +271,8 @@ export function AppLayout() {
   const mustChange = me?.type === 'tenant' && me.user.must_change_password;
 
   return (
-    <div className="flex h-full bg-canvas">
-      <aside className="hidden w-[272px] shrink-0 border-r border-line bg-surface lg:block">
+    <div className="flex h-full bg-canvas print:block print:h-auto print:bg-white">
+      <aside className="hidden w-[272px] shrink-0 border-r border-line bg-surface lg:block print:hidden">
         <Sidebar onNavigate={() => undefined} />
       </aside>
       {mobileNav && (
@@ -285,8 +285,8 @@ export function AppLayout() {
           </aside>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[76px] shrink-0 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
+      <div className="flex min-w-0 flex-1 flex-col print:block">
+        <header className="sticky top-0 z-20 flex h-[76px] print:hidden shrink-0 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
           <button className="grid size-10 place-items-center rounded-[10px] border border-line-strong lg:hidden" onClick={() => setMobileNav(true)} aria-label={tr('Open menu')}>
             <Menu className="size-5" />
           </button>
@@ -316,7 +316,7 @@ export function AppLayout() {
             <ClipboardCheck className="size-4" /> {tr("You're using a temporary password. Choose your own in")} <button className="font-semibold underline" onClick={() => navigate('/account')}>{tr('My Account')}</button>.
           </div>
         )}
-        <main className="min-w-0 flex-1 overflow-y-auto scrollbar-thin">
+        <main className="min-w-0 flex-1 overflow-y-auto scrollbar-thin print:overflow-visible">
           <Outlet />
         </main>
       </div>

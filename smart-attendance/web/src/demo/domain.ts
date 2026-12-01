@@ -66,7 +66,7 @@ export function dayInfo(c: Company, u: User, date: string): DayInfo {
   if (u.hire_date && date < u.hire_date) return { date, working: false, reason: 'not_started', holiday: null, shift: null, timetables: [] };
   const depts = u.department_id ? ancestors(c, u.department_id) : [];
   const ov = c.roster.find((o) => o.start_date <= date && o.end_date >= date && (o.user_id === u.id || (o.department_id !== null && depts.includes(o.department_id))));
-  const holiday = c.holidays.find((h) => h.date === date);
+  const holiday = c.holidays.find((h) => h.date === date && h.active !== false);
   if (ov?.kind === 'day_off') return { date, working: false, reason: 'day_off', holiday: null, shift: null, timetables: [] };
   const forced = ov?.kind === 'work_day';
   if (holiday && !forced) return { date, working: false, reason: 'holiday', holiday: holiday.name, shift: null, timetables: [] };

@@ -13,7 +13,7 @@ export function CalendarPage() {
   const { can } = useAuth();
   const [month, setMonth] = useState(() => monthKey(new Date()));
   const year = Number(month.slice(0, 4));
-  const holidays = useQuery({ queryKey: ['holidays', year], queryFn: () => api<{ data: Holiday[] }>('/holidays', { query: { year } }).then((r) => r.data) });
+  const holidays = useQuery({ queryKey: ['holidays', year, 'active'], queryFn: () => api<{ data: Holiday[] }>('/holidays', { query: { year } }).then((r) => r.data.filter((h) => h.active !== false)) });
   const days = useQuery({ queryKey: ['my-calendar', month], queryFn: () => api<{ data: { date: string; working: boolean; reason: string | null }[] }>('/calendar', { query: { month } }).then((r) => r.data) });
   const leave = useQuery({
     queryKey: ['leave', 'calendar', month],
