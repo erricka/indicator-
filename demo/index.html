@@ -1,3 +1,5 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KHCOLO Atten Demo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -65,6 +67,11 @@
   .statusbar { height: calc(44px * var(--s, 1)); padding: 0 calc(30px * var(--s, 1)); display: flex; align-items: center; justify-content: space-between; color: #111; font: 600 calc(15px * var(--s, 1)) / 1 var(--body); background: #f5f7fb; }
   .statusbar .icons { display: flex; gap: 6px; align-items: center; transform: scale(var(--s, 1)); transform-origin: right center; }
   .caption { color: var(--muted); font-size: 12px; text-align: center; }
+  .as { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+  .as .tab { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
+  .as .tab[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .open { color: var(--accent); font-weight: 600; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+  .open:hover { text-decoration: underline; }
 
   .browser { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 20px 50px -35px rgb(15 19 36 / 0.45); min-width: 0; }
   .chrome { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px; border-bottom: 1px solid var(--line); }
@@ -88,6 +95,21 @@
     .stage[data-view="phone"] .browser, .stage[data-view="admin"] .phone-col { display: none; }
     .browser iframe { height: 78vh; min-height: 560px; }
   }
+  /* Phones: the app fills the width, no device frame, nothing to scale. */
+  @media (max-width: 640px) {
+    .wrap { padding-block: 12px 20px; gap: 12px; }
+    /* The app first, then the things to try. */
+    .tabs { order: 1; } .stage { order: 2; } .steps { order: 3; } .accounts { order: 4; } footer { order: 5; }
+    h1 { font-size: 19px; }
+    .steps { grid-template-columns: minmax(0, 1fr); }
+    .tabs { width: 100%; } .tabs .tab { flex: 1; }
+    .phone-col { justify-items: stretch; }
+    .as { justify-content: stretch; } .as .tab { flex: 1; justify-content: center; }
+    .device { padding: 0; border-radius: 22px; background: none; box-shadow: none; }
+    .device::before, .statusbar { display: none; }
+    .screen { width: 100%; height: min(86dvh, 860px); border-radius: 22px; border: 1px solid var(--line); }
+    .screen iframe { width: 100%; height: 100%; transform: none; }
+  }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
@@ -110,27 +132,33 @@
   <section class="steps" aria-label="Things to try">
     <div class="step"><b>1</b><p data-km="<strong>ចុះវត្តមានចូល ឬចេញនៅលើទូរស័ព្ទ។</strong> ចូលប្រើជាបុគ្គលិក <code>KH-0241</code>។ ចុចប៊ូតុងមូលធំ រួចបញ្ជាក់។ តារាងវត្តមានរបស់ធនធានមនុស្សធ្វើបច្ចុប្បន្នភាពដោយខ្លួនឯង។"><strong>Clock in or out on the phone.</strong> Signed in as staff <code>KH-0241</code>. Tap the big round button, then confirm. The HR grid updates by itself.</p></div>
     <div class="step"><b>2</b><p data-km="<strong>ស្នើសុំច្បាប់នៅលើទូរស័ព្ទ ហើយអនុម័តនៅលើវេប។</strong> ច្បាប់ឈប់សម្រាក &rarr; + នៅលើទូរស័ព្ទ រួច សកម្មភាព &rarr; ច្បាប់ឈប់សម្រាក &rarr; អនុម័ត ជាអ្នកគ្រប់គ្រង។ ទូរស័ព្ទទទួលបានចម្លើយ។"><strong>Request leave on the phone, approve it on the web.</strong> Leave &rarr; + on the phone, then Activities &rarr; Leave &rarr; Approve as HR admin. The phone gets the answer.</p></div>
-    <div class="step"><b>3</b><p data-km="<strong>ចុះឈ្មោះក្រុមហ៊ុនថ្មី។</strong> ចាកចេញពីវេប ជ្រើស <em>ម្ចាស់វេទិកា</em> រួច ក្រុមហ៊ុនថ្មី៖ មូលដ្ឋានទិន្នន័យថ្មី ជាមួយគណនីអ្នកគ្រប់គ្រង ៣។"><strong>Sign a company up.</strong> Sign out of the web app, choose <em>Platform owner</em>, then New company: a new database with 3 admin accounts.</p></div>
+    <div class="step"><b>3</b><p data-km="<strong>ប្រើទូរស័ព្ទជាធនធានមនុស្ស។</strong> ចុច <em>ធនធានមនុស្ស</em> ខាងលើទូរស័ព្ទ រួចផ្ទាំង គ្រប់គ្រង៖ អ្នកណាមកហើយ ការអនុម័ត បុគ្គលិក និង QR អញ្ជើញ។"><strong>Use the phone as HR.</strong> Tap <em>HR admin</em> above the phone, then the Manage tab: who is in, approvals, employees and invite QR codes.</p></div>
+    <div class="step"><b>4</b><p data-km="<strong>ចុះឈ្មោះក្រុមហ៊ុនថ្មី។</strong> ចាកចេញពីវេប ជ្រើស <em>ម្ចាស់វេទិកា</em> រួច ក្រុមហ៊ុនថ្មី៖ មូលដ្ឋានទិន្នន័យថ្មី ជាមួយគណនីអ្នកគ្រប់គ្រង ៣។"><strong>Sign a company up.</strong> Sign out of the web app, choose <em>Platform owner</em>, then New company: a new database with 3 admin accounts.</p></div>
   </section>
 
   <div class="tabs" role="tablist" aria-label="Choose an app">
-    <button class="tab" role="tab" id="tab-phone" aria-selected="true" type="button">Staff phone app</button>
-    <button class="tab" role="tab" id="tab-admin" aria-selected="false" type="button">HR admin web</button>
+    <button class="tab" role="tab" id="tab-phone" aria-selected="true" type="button" data-km="កម្មវិធីទូរស័ព្ទ">Phone app</button>
+    <button class="tab" role="tab" id="tab-admin" aria-selected="false" type="button" data-km="វេបធនធានមនុស្ស">HR admin web</button>
   </div>
 
   <main class="stage" id="stage" data-view="phone">
     <div class="phone-col">
+      <div class="as" role="group" aria-label="Use the phone app as">
+        <button class="tab" type="button" data-as="staff" data-km="បុគ្គលិក &middot; សុខា">Staff &middot; Sokha</button>
+        <button class="tab" type="button" data-as="hr" data-km="ធនធានមនុស្ស &middot; ចន្ថា">HR admin &middot; Chantha</button>
+      </div>
       <div class="device">
         <div class="screen">
           <div class="statusbar" aria-hidden="true"><span id="clock">9:41</span><span class="icons"><svg width="17" height="11" viewBox="0 0 17 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="24" height="11" viewBox="0 0 24 11"><rect x="0.5" y="0.5" width="20" height="10" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="15" height="7" rx="1.6" fill="currentColor"/><rect x="21.5" y="3.5" width="1.6" height="4" rx=".8" fill="currentColor" opacity=".4"/></svg></span></div>
-          <iframe id="phone" title="KHCOLO Atten staff app" src="phone/index.html"></iframe>
+          <iframe id="phone" title="KHCOLO Atten phone app"></iframe>
         </div>
       </div>
-      <div class="caption">Staff app (iOS / Android) &middot; shown here in a browser</div>
+      <div class="caption" id="phone-caption" data-km="កម្មវិធីទូរស័ព្ទ (iOS / Android) &middot; បង្ហាញនៅក្នុងកម្មវិធីរុករក">Phone app (iOS / Android) &middot; shown here in a browser</div>
+      <a class="open" href="phone/index.html" target="_blank" rel="noopener" data-km="បើកពេញអេក្រង់ &#8599;">Open full screen &#8599;</a>
     </div>
     <section class="browser" aria-label="HR admin web app">
       <div class="chrome"><div class="dots" aria-hidden="true"><span></span><span></span><span></span></div><div class="url" id="admin-url">hr.khcolo.app &middot; Angkor Trading</div></div>
-      <iframe id="admin" title="KHCOLO Atten HR admin" src="admin/index.html"></iframe>
+      <iframe id="admin" title="KHCOLO Atten HR admin"></iframe>
     </section>
   </main>
 
@@ -140,7 +168,7 @@
       <tbody>
         <tr><td>Staff &mdash; Sokha Kim</td><td>Phone</td><td class="mono">demo</td><td class="mono">KH-0241</td><td class="mono">demo1234</td></tr>
         <tr><td>Supervisor &mdash; Dara Chan, head of Operations</td><td>Phone or web</td><td class="mono">demo</td><td class="mono">KH-0242</td><td class="mono">demo1234</td></tr>
-        <tr><td>HR admin &mdash; Chantha Mao</td><td>Web</td><td class="mono">demo</td><td class="mono">ADMIN1</td><td class="mono">demo1234</td></tr>
+        <tr><td>HR admin &mdash; Chantha Mao</td><td>Phone or web</td><td class="mono">demo</td><td class="mono">ADMIN1</td><td class="mono">demo1234</td></tr>
         <tr><td>Platform owner</td><td>Web &rarr; Platform owner</td><td class="mono">&mdash;</td><td class="mono">owner@khcolo.app</td><td class="mono">demo1234</td></tr>
       </tbody>
     </table>
@@ -150,7 +178,8 @@
 
 <script>
 (() => {
-  const KEYS = ['khatt.demo.state', 'khatt.session', 'khatt.phone.session'];
+  const KEYS = ['khatt.demo.state', 'khatt.session', 'khatt.phone.session', 'khatt.demo.phoneAs'];
+  const PHONE_USER = { staff: 4, hr: 1 };
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -160,23 +189,42 @@
   const admin = document.getElementById('admin');
 
   // Sign both apps in on first visit so the demo opens in a working state.
+  const exp = () => Date.now() + 864e5;
+  const t = (typ, uid, code) => `demo.${typ}.${uid}.${code}.${Math.random().toString(36).slice(2, 10)}`;
+  const session = (uid) => JSON.stringify({ access_token: t('tenant', uid, 'demo'), refresh_token: 'r' + t('tenant', uid, 'demo'), expires_at: exp(), company: 'demo' });
+  const phoneAs = () => (store.get('khatt.demo.phoneAs') === 'hr' ? 'hr' : 'staff');
   function preSignIn() {
-    const exp = Date.now() + 864e5;
-    const t = (typ, uid, code) => `demo.${typ}.${uid}.${code}.${Math.random().toString(36).slice(2, 10)}`;
-    if (!store.get('khatt.phone.session')) store.set('khatt.phone.session', JSON.stringify({ access_token: t('tenant', 4, 'demo'), refresh_token: 'r' + t('tenant', 4, 'demo'), expires_at: exp, company: 'demo' }));
-    if (!store.get('khatt.session')) store.set('khatt.session', JSON.stringify({ access_token: t('tenant', 1, 'demo'), refresh_token: 'r' + t('tenant', 1, 'demo'), expires_at: exp, company: 'demo' }));
+    if (!store.get('khatt.phone.session')) store.set('khatt.phone.session', session(PHONE_USER[phoneAs()]));
+    if (!store.get('khatt.session')) store.set('khatt.session', session(1));
   }
   preSignIn();
+  // Load the apps only now, so they start signed in.
+  phone.src = 'phone/index.html';
+  admin.src = 'admin/index.html';
+
+  // Use the phone app as a staff member or as HR.
+  const showAs = () => document.querySelectorAll('.as .tab').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.as === phoneAs())));
+  showAs();
+  document.querySelectorAll('.as .tab').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.as === phoneAs() && store.get('khatt.phone.session')) return;
+    store.set('khatt.demo.phoneAs', b.dataset.as);
+    store.set('khatt.phone.session', session(PHONE_USER[b.dataset.as]));
+    showAs();
+    phone.src = 'phone/index.html';
+  }));
 
   // Scale the phone to fit the window height.
   const fit = () => {
-    const stageTop = document.getElementById('stage').getBoundingClientRect().top + window.scrollY;
-    const avail = window.innerHeight - stageTop - 20;
+    if (window.matchMedia('(max-width: 640px)').matches) return document.documentElement.style.setProperty('--s', '1');
+    // Fit the device, plus the caption and link under it, in the window.
+    const deviceTop = document.querySelector('.device').getBoundingClientRect().top + window.scrollY;
+    const avail = window.innerHeight - deviceTop - 72;
     const s = Math.max(0.62, Math.min(1, avail / (844 + 24)));
     document.documentElement.style.setProperty('--s', s.toFixed(3));
   };
   fit();
   addEventListener('resize', fit);
+  document.fonts?.ready.then(fit);
   const tick = () => { document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Phnom_Penh', hour: 'numeric', minute: '2-digit' }).replace(/ [AP]M/, ''); };
   tick();
   setInterval(tick, 20000);

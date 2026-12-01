@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { LanguageToggle } from '@/components/LanguageToggle';
@@ -9,6 +9,7 @@ import { Avatar, Card, Chip, IconTile, Screen, SectionTitle, type IconName, type
 import { useBalances } from '@/lib/api/queries';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { colors } from '@/theme';
+import { confirmAction } from '@/lib/dialog';
 import { tr } from '@/lib/i18n';
 
 function Ring({ value, total, color }: { value: number; total: number; color: string }) {
@@ -86,7 +87,7 @@ export default function ProfileScreen() {
       </Card>
 
       <Pressable
-        onPress={() => Alert.alert(tr('Sign out?'), tr('You will need your password to sign in again.'), [{ text: tr('Cancel'), style: 'cancel' }, { text: tr('Sign out'), style: 'destructive', onPress: signOut }])}
+        onPress={() => confirmAction(tr('Sign out?'), tr('You will need your password to sign in again.'), tr('Sign out'), () => void signOut(), true)}
         style={styles.signOut}>
         <Ionicons name="log-out-outline" size={20} color={colors.red} />
         <AppText weight="medium" color={colors.red}>{tr('Sign out')}</AppText>

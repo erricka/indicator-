@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Avatar, Button, Card, Chip, Empty, Field, Input, Screen, Segmented, Sheet } from '@/components/ui/kit';
@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/auth/AuthProvider';
 import { fmt, STATUS } from '@/lib/format';
 import { colors } from '@/theme';
 import { useQueryClient } from '@tanstack/react-query';
+import { showMessage } from '@/lib/dialog';
 import { tr } from '@/lib/i18n';
 
 type Pending = { kind: 'leave' | 'corrections' | 'overtime'; id: number; name: string; title: string; detail: string; reason: string };
@@ -45,7 +46,7 @@ export default function TeamScreen() {
       qc.invalidateQueries({ queryKey: [path] });
       qc.invalidateQueries({ queryKey: ['team'] });
     } catch (e) {
-      Alert.alert(tr('Could not save'), errorMessage(e) ?? '');
+      showMessage(tr('Could not save'), errorMessage(e) ?? '');
     } finally {
       setBusy(false);
     }
@@ -53,7 +54,7 @@ export default function TeamScreen() {
 
   return (
     <Screen title={tr('My Team')} back refreshControl={<RefreshControl refreshing={team.isRefetching} onRefresh={() => void refresh()} tintColor={colors.primary} />}>
-      <Segmented value={tab} onChange={setTab} items={[{ value: 'approvals', label: `To approve${items.length ? ` (${items.length})` : ''}` }, { value: 'today', label: tr('Today') }]} />
+      <Segmented value={tab} onChange={setTab} items={[{ value: 'approvals', label: `${tr('To approve')}${items.length ? ` (${items.length})` : ''}` }, { value: 'today', label: tr('Today') }]} />
       {tab === 'approvals' ? (
         <View style={{ gap: 10, marginTop: 14 }}>
           {items.length === 0 && <Empty icon="checkmark-done-outline" title={tr('All caught up')} body={tr('Requests from your team will appear here.')} />}

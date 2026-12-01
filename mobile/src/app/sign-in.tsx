@@ -10,7 +10,7 @@ import { Banner, Button, Field, Input } from '@/components/ui/kit';
 import { config } from '@/config';
 import { errorMessage } from '@/lib/api/queries';
 import { useAuth } from '@/lib/auth/AuthProvider';
-import { parseInvite, scanBus } from '@/lib/scan';
+import { openInviteScan, parseInvite, scanBus } from '@/lib/scan';
 import { secureStorage } from '@/lib/storage/secureStorage';
 import { colors, radius } from '@/theme';
 import { tr } from '@/lib/i18n';
@@ -62,7 +62,7 @@ export default function SignInScreen() {
       <AppText variant="display" style={{ marginTop: 24 }}>{tr('Welcome back 👋')}</AppText>
       <AppText muted style={{ marginTop: 6 }}>{tr('Sign in to clock in, request leave and see your hours.')}</AppText>
 
-      <Pressable onPress={() => router.push({ pathname: '/scan', params: { purpose: 'invite' } })} style={styles.scan}>
+      <Pressable onPress={() => openInviteScan(() => router.push({ pathname: '/scan', params: { purpose: 'invite' } }))} style={styles.scan}>
         <View style={styles.scanIcon}><Ionicons name="qr-code-outline" size={22} color={colors.primary} /></View>
         <View style={{ flex: 1 }}>
           <AppText weight="semibold">{tr('Scan invite QR')}</AppText>

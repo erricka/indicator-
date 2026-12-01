@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
 import { api, ApiError } from './client';
-import type { Balance, CorrectionType, Day, LeaveType, MonthSummary, Notice, Paged, TeamMember, Timetable, Today } from './types';
+import type { Balance, CorrectionType, Dashboard, Day, Employee, GridRow, LeaveType, MonthSummary, Notice, Paged, TeamMember, Timetable, Today } from './types';
 
 export const keys = {
   today: ['today'] as const,
@@ -23,6 +23,28 @@ export const useTimetables = () => useQuery({ queryKey: ['timetables'], queryFn:
 export const useApprover = () => useQuery({ queryKey: ['approver'], queryFn: () => api<{ data: { id: number; name: string; position: string | null } | null }>('/leave/approver').then((r) => r.data) });
 export const useTeam = (enabled: boolean) =>
   useQuery({ queryKey: ['team'], enabled, queryFn: () => api<{ data: TeamMember[]; pending: { leave: number; corrections: number; overtime: number } }>('/team') });
+
+// --- HR -------------------------------------------------------------------
+/** Admins and supervisors: people they look after and today's attendance. */
+export const HR_PERMISSIONS = ['staff.create', 'staff.manage', 'checkin.control', 'reports.department'] as const;
+
+export const useDashboard = (date: string, enabled = true) =>
+  useQuery({ queryKey: ['dashboard', date], enabled, queryFn: () => api<{ data: Dashboard }>('/dashboard', { query: { date } }).then((r) => r.data), refetchInterval: 60_000 });
+export const useEmployees = (search: string, enabled = true) =>
+  useQuery({ queryKey: ['employees', search], enabled, queryFn: () => api<{ data: Employee[]; meta: { total: number } }>('/employees', { query: { search: search || undefined, per_page: 200 } }) });
+export const useEmployee = (id: number) => useQuery({ queryKey: ['employee', id], queryFn: () => api<{ data: Employee }>(`/employees/${id}`).then((r) => r.data) });
+export const usePersonDays = (userId: number, from: string, to: string) =>
+  useQuery({ queryKey: ['grid', userId, from, to], queryFn: () => api<{ data: GridRow[] }>('/reports/grid', { query: { user_id: userId, from, to } }).then((r) => r.data[0]?.days ?? []) });
+/** Requests waiting for this person's decision, across leave, missed punches and overtime. */
+const pendingQuery = (path: string, enabled: boolean) => ({
+  queryKey: [path, 'approvals', ''], enabled, queryFn: () => api<Paged<unknown>>(path, { query: { scope: 'approvals', per_page: 50 } }),
+});
+export function usePendingCount(enabled: boolean) {
+  const leave = useQuery(pendingQuery('/leave/requests', enabled));
+  const missed = useQuery(pendingQuery('/corrections', enabled));
+  const overtime = useQuery(pendingQuery('/overtime', enabled));
+  return [leave, missed, overtime].reduce((n, r) => n + (r.data?.data.length ?? 0), 0);
+}
 
 export function useRequests<T>(path: string, scope: 'mine' | 'approvals', status?: string) {
   return useQuery({ queryKey: [path, scope, status ?? ''], queryFn: () => api<Paged<T>>(path, { query: { scope, status, per_page: 50 } }) });

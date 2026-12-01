@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Button, Sheet } from '@/components/ui/kit';
 import { isoDate, parseDate } from '@/lib/format';
 import { colors, radius } from '@/theme';
+import { showMessage } from '@/lib/dialog';
 import { tr, formatDate, WEEK_INITIALS } from '@/lib/i18n';
 
 export type Photo = { uri: string; name: string; type: string };
@@ -72,7 +73,7 @@ export function TimeSheet({ open, onClose, value, onChange, title = tr('Choose a
 export async function pickPhoto(source: 'camera' | 'library'): Promise<Photo | null> {
   const perm = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
-    Alert.alert(tr('Permission needed'), source === 'camera' ? tr('Allow camera access to take a photo.') : tr('Allow photo access to attach a picture.'));
+    showMessage(tr('Permission needed'), source === 'camera' ? tr('Allow camera access to take a photo.') : tr('Allow photo access to attach a picture.'));
     return null;
   }
   const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, allowsEditing: false, cameraType: ImagePicker.CameraType.front };
