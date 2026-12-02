@@ -22,6 +22,9 @@ as_app() { su-exec www-data "$@"; }
 # A freshly mounted (empty) storage disk needs Laravel's folders.
 mkdir -p storage/jwt storage/app/public storage/app/private storage/framework/cache storage/framework/views storage/logs
 chown -R www-data:www-data storage bootstrap/cache
+# Nginx runs as a separate user and needs to traverse to the public uploads.
+chmod 0711 storage storage/app
+chmod 0755 storage/app/public
 
 echo "Waiting for PostgreSQL at ${DB_HOST:-postgres}:${DB_PORT:-5432}..."
 i=0

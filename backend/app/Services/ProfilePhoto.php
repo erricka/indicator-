@@ -37,7 +37,9 @@ class ProfilePhoto
         $jpeg = (string) ob_get_clean();
 
         $path = 'avatars/'.$this->tenancy->tenant()->code.'/'.Str::random(40).'.jpg';
-        Storage::disk('public')->put($path, $jpeg);
+        if (! Storage::disk('public')->put($path, $jpeg, 'public')) {
+            throw new ApiException('PHOTO_STORAGE_FAILED', 'Could not save the photo. Please try again.', 500);
+        }
         $old = $user->avatar_path;
         $this->audit->quietly(fn () => $user->forceFill(['avatar_path' => $path])->save());
         if ($old) {

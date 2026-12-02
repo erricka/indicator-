@@ -164,9 +164,9 @@ The phone app is built with Expo Application Services (EAS). In `smart-attendanc
 1. Create the project once: `npx eas-cli@latest init` (sets the EAS project id).
 2. Set the build variables in EAS (`npx eas-cli@latest env:create`) or in `.env`:
    `EXPO_PUBLIC_API_URL=https://attendance.example.com/api/v1`, `EAS_PROJECT_ID`,
-   `IOS_BUNDLE_ID`, `ANDROID_PACKAGE`, and the Google Maps keys (see `mobile/.env.example`).
-3. Upload push credentials: an FCM service account key for Android and an APNs key for
-   iOS (`npx eas-cli@latest credentials`).
+   IOS_BUNDLE_ID, ANDROID_PACKAGE, and the Firebase app configuration files.
+3. Configure the Firebase project, APNs and backend credentials as described in the
+   [mobile setup](../../mobile/README.md#firebase-cloud-messaging).
 4. Build: `npx eas-cli@latest build --platform all --profile production`.
 5. Publish: `npx eas-cli@latest submit --platform all`, or share the internal
    `preview` build (an installable APK) with testers first:
@@ -216,7 +216,8 @@ process (systemd or supervisor): `php artisan schedule:work`. After each deploy:
 | `JWT_ACCESS_TTL` | API | Access token lifetime in seconds (default 900). |
 | `JWT_REFRESH_TTL_DAYS` | API | Refresh token lifetime in days (default 30); refresh tokens rotate on every use. |
 | `TRUSTED_PROXIES` | API | Proxies allowed to set `X-Forwarded-For`. |
-| `EXPO_ACCESS_TOKEN` | API | Optional Expo token for push sending. |
+| FCM_PROJECT_ID, GOOGLE_APPLICATION_CREDENTIALS | API, scheduler | Firebase project ID and path to its mounted service account JSON. |
+| `EXPO_ACCESS_TOKEN` | API | Optional Expo token for older mobile releases. |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SCHEME`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | API | Outgoing mail (password-reset codes). `MAIL_MAILER=smtp` in production; `log` only for testing. |
 | `HTTP_PORT` | compose | Host port of the `web` service. |
 | `VITE_API_BASE` | web build | API base the web app calls (default `/api/v1`, same origin). |

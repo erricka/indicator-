@@ -15,8 +15,6 @@ const num = (value: string | undefined, fallback: number) => {
 const devApi = Platform.OS === 'android' ? 'http://10.0.2.2:8000/api/v1' : 'http://localhost:8000/api/v1';
 const apiUrl = (process.env.EXPO_PUBLIC_API_URL || devApi).replace(/\/+$/, '');
 
-type Extra = { googleMapsIos?: boolean; googleMapsAndroid?: boolean };
-const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 export const config = {
@@ -33,15 +31,6 @@ export const config = {
 
   /** Ask for Face ID / fingerprint before every check-in and check-out (when the device has it). */
   requireBiometricPunch: process.env.EXPO_PUBLIC_REQUIRE_BIOMETRIC_PUNCH !== 'false',
-
-  /**
-   * Google Maps renders when the native SDK has a key: Android always ships the
-   * SDK (Expo Go has its own key), iOS only links it when a key is configured.
-   */
-  googleMaps: {
-    android: isExpoGo || extra.googleMapsAndroid === true,
-    ios: extra.googleMapsIos === true,
-  },
 
   isExpoGo,
   platform: Platform.OS,

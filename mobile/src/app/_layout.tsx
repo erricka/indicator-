@@ -1,7 +1,6 @@
 import { KantumruyPro_400Regular, KantumruyPro_500Medium, KantumruyPro_600SemiBold, KantumruyPro_700Bold } from '@expo-google-fonts/kantumruy-pro';
 import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, useFonts } from '@expo-google-fonts/poppins';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -12,6 +11,7 @@ import { ApiError } from '@/lib/api/client';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthProvider';
 import { DialogHost } from '@/lib/dialog';
 import { loadLang, useLang } from '@/lib/i18n';
+import { listenForPush } from '@/lib/push';
 import { useInviteScanAllowed } from '@/lib/scan';
 import { colors } from '@/theme';
 
@@ -68,12 +68,10 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   // Tapping a push notification opens the related screen.
   useEffect(() => {
     if (Platform.OS === 'web' || status !== 'signedIn') return;
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-      const screen = (r.notification.request.content.data as { screen?: string } | undefined)?.screen;
-      const target = screen ? SCREEN_FOR[screen] : undefined;
+    return listenForPush((screen) => {
+      const target = SCREEN_FOR[screen];
       if (target) router.push(target as never);
     });
-    return () => sub.remove();
   }, [status]);
 
   if (!ready) return null;

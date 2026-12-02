@@ -5,7 +5,6 @@ namespace App\Http\Resources;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * @mixin User
@@ -34,7 +33,7 @@ class UserResource extends JsonResource
             'language' => $this->language,
             'attendance_rules' => (object) ($this->attendance_rules ?? []),
             'location_ids' => $this->whenLoaded('locations', fn () => $this->locations->pluck('id')),
-            'avatar_url' => $this->avatar_path ? Storage::disk('public')->url($this->avatar_path) : null,
+            'avatar_url' => $this->avatar_path ? $request->root().'/storage/'.$this->avatar_path : null,
             'must_change_password' => $this->must_change_password,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
         ];

@@ -42,12 +42,12 @@ class NotificationController extends Controller
     }
 
     /**
-     * The mobile app registers its Expo push token after sign-in.
+     * The mobile app registers its push token after sign-in.
      */
     public function registerDevice(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'token' => ['required', 'string', 'max:255', 'regex:/^(ExponentPushToken|ExpoPushToken)\[.+\]$/'],
+            'token' => ['required', 'string', 'max:255', 'regex:/^(?:(?:ExponentPushToken|ExpoPushToken)\[.+\]|[A-Za-z0-9_:-]{32,255})$/D'],
             'platform' => ['nullable', Rule::in(['ios', 'android', 'web'])],
         ]);
         DeviceToken::query()->updateOrCreate(['token' => $data['token']], [
