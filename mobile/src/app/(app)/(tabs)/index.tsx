@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ClockButton } from '@/components/attendance/ClockButton';
 import { AppText } from '@/components/ui/AppText';
@@ -9,7 +9,7 @@ import { Avatar, Banner, Card, Chip, Empty, IconTile, Screen, SectionTitle, type
 import { useNow } from '@/hooks/useNow';
 import type { PunchSummary } from '@/lib/api/types';
 import { errorMessage, useToday } from '@/lib/api/queries';
-import { remainingMinutes, sessionViews } from '@/lib/attendance';
+import { currentSessionView, remainingMinutes } from '@/lib/attendance';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { fmt, greeting } from '@/lib/format';
 import { colors } from '@/theme';
@@ -28,22 +28,8 @@ export default function HomeScreen() {
   const today = useToday();
   const now = useNow(30_000);
   const { width } = useWindowDimensions();
-  const itemWidth = Math.min(width - 72, 320);
-  const views = useMemo(() => (today.data ? sessionViews(today.data, now) : []), [today.data, now]);
-  const actionableIndex = views.findIndex((v) => v.actionable);
-  // Rest on the next session to punch, or the last one when the day is done.
-  const firstActionable = actionableIndex >= 0 ? actionableIndex : Math.max(0, views.length - 1);
-  // What the person swiped to; it resets whenever the next session to punch changes.
-  const [swiped, setSwiped] = useState<{ base: number; index: number } | null>(null);
-  const focused = swiped && swiped.base === firstActionable ? swiped.index : firstActionable;
-  const setFocused = (index: number) => setSwiped({ base: firstActionable, index });
-  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
-
-  useEffect(() => {
-    scroller.current?.scrollTo({ x: firstActionable * itemWidth, animated: false });
-  }, [firstActionable, itemWidth]);
-
-  const current = views[focused];
+  const current = today.data ? currentSessionView(today.data, now) : null;
+  const next = today.data?.next;
   const punches = useMemo(() => {
     const t = today.data;
     if (!t) return [];
@@ -56,7 +42,6 @@ export default function HomeScreen() {
     return list.sort((a, b) => b.at.localeCompare(a.at));
   }, [today.data]);
 
-  const open = (sessionId?: number) => router.push({ pathname: '/check-in', params: sessionId ? { session: String(sessionId) } : {} });
   const actions: { icon: IconName; label: string; tone: Tone; to: string }[] = [
     { icon: 'airplane-outline', label: tr('Leave'), tone: 'purple', to: '/leave' },
     { icon: 'finger-print-outline', label: tr('Fix punch'), tone: 'amber', to: '/missed' },
@@ -81,52 +66,31 @@ export default function HomeScreen() {
         </View>
       )}
 
-      <ScrollView
-        ref={scroller}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={itemWidth}
-        decelerationRate="fast"
-        contentContainerStyle={{ paddingHorizontal: (width - 40 - itemWidth) / 2 }}
-        style={{ marginHorizontal: -20, marginTop: 12 }}
-        onMomentumScrollEnd={(e) => setFocused(Math.round(e.nativeEvent.contentOffset.x / itemWidth))}>
-        {views.length === 0 ? (
-          <View style={{ width: itemWidth, alignItems: 'center' }}>
-            <ClockButton state={today.data?.working === false ? 'off' : 'waiting'} subtitle={today.data?.holiday ?? (today.isLoading ? tr('Loading…') : tr('No shift today'))} />
-          </View>
-        ) : (
-          views.map((v, i) => (
-            <View key={v.session.timetable_id} style={{ width: itemWidth, alignItems: 'center' }}>
-              <ClockButton
-                state={v.state}
-                subtitle={v.subtitle}
-                progress={v.progress}
-                dim={i !== focused}
-                onPress={v.actionable ? () => open(v.session.timetable_id) : undefined}
-              />
-            </View>
-          ))
-        )}
-      </ScrollView>
-      {views.length > 1 && (
-        <View style={styles.dots}>{views.map((v, i) => <View key={v.session.timetable_id} style={[styles.pageDot, i === focused && { backgroundColor: colors.primary, width: 16 }]} />)}</View>
-      )}
+      <View style={{ alignItems: 'center', marginTop: 12 }}>
+        <ClockButton
+          size={Math.min(172, (width - 40) / 1.42)}
+          state={current?.state ?? (next?.type ?? (today.data?.working === false ? 'off' : 'waiting'))}
+          subtitle={current?.subtitle ?? (next ? tr(next.label) : today.data?.holiday ?? (today.isLoading ? tr('Loading…') : tr('No shift today')))}
+          progress={current?.progress}
+          onPress={next ? () => router.push('/check-in') : undefined}
+        />
+      </View>
 
       {current && today.data && (
         <Card style={{ marginTop: 16, padding: 0 }}>
           <View style={{ flexDirection: 'row' }}>
             <View style={styles.timeCell}>
               <Ionicons name="play-outline" size={20} color={colors.textMuted} />
-              <View><AppText variant="caption" muted>{tr('Shift Start Time')}</AppText><AppText weight="semibold">{fmt.time12(current.session.start)}</AppText></View>
+              <View style={{ flex: 1 }}><AppText variant="caption" muted>{tr('Shift Start Time')}</AppText><AppText weight="semibold">{fmt.time12(current.session.start)}</AppText></View>
             </View>
             <View style={styles.divider} />
             <View style={styles.timeCell}>
               <Ionicons name="flag-outline" size={20} color={colors.green} />
-              <View><AppText variant="caption" muted>{tr('Shift End Time')}</AppText><AppText weight="semibold">{fmt.time12(current.session.end)}</AppText></View>
+              <View style={{ flex: 1 }}><AppText variant="caption" muted>{tr('Shift End Time')}</AppText><AppText weight="semibold">{fmt.time12(current.session.end)}</AppText></View>
             </View>
           </View>
           <View style={styles.remaining}>
-            <AppText variant="caption" muted>
+            <AppText variant="caption" muted style={{ textAlign: 'center' }}>
               {current.state === 'done' ? tr('Worked today ') : tr('Remaining time of recent shift ')}
               <AppText variant="caption" weight="semibold">{current.state === 'done' ? fmt.long(today.data.worked_minutes) : fmt.long(remainingMinutes(today.data, current.session, now))}</AppText>
             </AppText>
@@ -175,11 +139,9 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 4 },
-  pageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.borderStrong },
-  timeCell: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
+  timeCell: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
   divider: { width: 1, backgroundColor: colors.border, marginVertical: 12 },
-  remaining: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.canvas, paddingVertical: 10, alignItems: 'center', borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
+  remaining: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.canvas, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 16 },
   action: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   activity: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },

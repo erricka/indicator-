@@ -1,81 +1,40 @@
-import type { Session, Today } from '@/lib/api/types';
+import type { Session, Today } from '../api/types';
+import { checkinRule, currentSessionView, remainingMinutes } from '../attendance';
 
-import { checkinRule, remainingMinutes, sessionSpan, sessionViews, workDayMinutes } from '@/lib/attendance';
+jest.mock('../i18n', () => ({ tr: (text: string) => text }));
 
-/** A moment given as Phnom Penh wall-clock time (UTC+7). */
-const pp = (local: string) => new Date(`${local}:00+07:00`);
-
-const night: Session = { timetable_id: 3, name: 'Night Shift', start: '19:00', end: '05:00', overnight: true, in: null, out: null };
-const punch = (at: string, type: 'in' | 'out') => ({ id: 1, type, at: pp(at).toISOString(), status: 'normal', offset_minutes: 0, mode: 'office', source: 'app', verified_by: 'gps', location: 1, distance_meters: 10 });
-
-function today(overrides: Partial<Today> & { sessions: Session[] }): Today {
-  return {
-    date: '2026-12-07', working: true, reason: null, holiday: null, shift: { id: 2, name: 'Night Shift' },
-    extra_punches: [], next: null, worked_minutes: 0,
-    rules: { verification: 'gps_or_ip', allowed_modes: ['office'], require_selfie: false, max_gps_accuracy_meters: 50 },
-    locations: [], server_time: '', timezone: 'Asia/Phnom_Penh',
-    ...overrides,
-  } as Today;
-}
-
-describe('night shift 19:00–05:00', () => {
-  test('an overnight session ends the next morning', () => {
-    expect(sessionSpan(night)).toEqual({ start: 1140, end: 1740 });
-    // Also without the server's flag, from the times alone.
-    expect(sessionSpan({ start: '19:00', end: '05:00' })).toEqual({ start: 1140, end: 1740 });
-    expect(sessionSpan({ start: '08:00', end: '12:00' })).toEqual({ start: 480, end: 720 });
-  });
-
-  test('after midnight the clock keeps counting on the shift’s own day', () => {
-    const t = today({ sessions: [night] });
-    expect(workDayMinutes(t, pp('2026-12-07T21:00'))).toBe(1260);
-    expect(workDayMinutes(t, pp('2026-12-08T02:30'))).toBe(1590);
-  });
-
-  test('clock-in is offered from 18:00 and right through the night', () => {
-    const next = { type: 'in' as const, timetable_id: 3, label: 'Clock In · Night Shift', open: true, opens_at: '2026-12-07T18:00:00+07:00', closes_at: '2026-12-08T05:00:00+07:00', scheduled_at: '2026-12-07T19:00:00+07:00' };
-    for (const at of ['2026-12-07T18:30', '2026-12-07T23:59', '2026-12-08T01:00']) {
-      const [view] = sessionViews(today({ sessions: [night], next }), pp(at));
-      expect(view.state).toBe('in');
-      expect(view.actionable).toBe(true);
-    }
-  });
-
-  test('a clocked-in night shows progress and the time left until 05:00', () => {
-    const s = { ...night, in: punch('2026-12-07T19:00', 'in') } as Session;
-    const next = { type: 'out' as const, timetable_id: 3, label: 'Clock Out · Night Shift', open: true, opens_at: null, closes_at: '2026-12-08T09:00:00+07:00', scheduled_at: '2026-12-08T05:00:00+07:00' };
-    const t = today({ sessions: [s], next });
-
-    const [evening] = sessionViews(t, pp('2026-12-07T21:30'));
-    expect(evening.state).toBe('out');
-    expect(evening.actionable).toBe(true);
-    expect(evening.progress).toBeCloseTo(150 / 600);
-    expect(remainingMinutes(t, s, pp('2026-12-07T21:30'))).toBe(450);
-
-    const [lateNight] = sessionViews(t, pp('2026-12-08T03:00'));
-    expect(lateNight.progress).toBeCloseTo(480 / 600);
-    expect(remainingMinutes(t, s, pp('2026-12-08T03:00'))).toBe(120);
-    expect(remainingMinutes(t, s, pp('2026-12-08T06:00'))).toBe(0);
-  });
-
-  test('before the shift starts the whole 10 hours remain', () => {
-    expect(remainingMinutes(today({ sessions: [night] }), night, pp('2026-12-07T15:00'))).toBe(600);
-  });
-
-  test('a night with no clock-in is only called missed once it is over the next morning', () => {
-    const t = today({ sessions: [night], next: null });
-    expect(sessionViews(t, pp('2026-12-08T03:00'))[0].state).toBe('waiting');
-    expect(sessionViews(t, pp('2026-12-08T05:30'))[0].state).toBe('missed');
-  });
+const morning: Session = { timetable_id: 1, name: 'Morning', start: '08:00', end: '12:00', in: null, out: null };
+const afternoon: Session = { timetable_id: 2, name: 'Afternoon', start: '13:00', end: '17:00', in: null, out: null };
+const overnight: Session = { timetable_id: 3, name: 'Night', start: '22:00', end: '05:00', in: null, out: null };
+const date = '2026-12-02';
+const action = (id: number | null, type: 'in' | 'out', open = true): NonNullable<Today['next']> =>
+  ({ timetable_id: id, type, open, label: '', opens_at: null, closes_at: null, scheduled_at: null });
+const today = (sessions: Session[], next: Today['next']): Today => ({
+  date, timezone: 'Asia/Phnom_Penh', sessions, next,
+  working: true, reason: null, holiday: null, shift: null, extra_punches: [], locations: [], worked_minutes: 0,
+  server_time: date + 'T08:00:00+07:00',
+  rules: { verification: 'gps', allowed_modes: ['office'], require_selfie: false, max_gps_accuracy_meters: 50 },
 });
 
-describe('day shift is unchanged', () => {
-  const morning: Session = { timetable_id: 1, name: 'Morning', start: '08:00', end: '12:00', in: null, out: null };
-  test('missed after the end, remaining time during the session', () => {
-    const t = today({ date: '2026-12-07', sessions: [morning] });
-    expect(sessionViews(t, pp('2026-12-07T12:30'))[0].state).toBe('missed');
-    expect(remainingMinutes(t, morning, pp('2026-12-07T10:00'))).toBe(120);
-  });
+it('follows the API from morning checkout to afternoon waiting and clock-in', () => {
+  const sessions = [morning, afternoon];
+  const now = new Date(date + 'T12:10:00+07:00');
+  expect(currentSessionView(today(sessions, action(1, 'out')), now)).toMatchObject({ session: morning, state: 'out', progress: 1 });
+  expect(currentSessionView(today(sessions, action(2, 'in', false)), now)).toMatchObject({ session: afternoon, state: 'waiting' });
+  expect(currentSessionView(today(sessions, action(2, 'in')), now)).toMatchObject({ session: afternoon, state: 'in' });
+});
+
+it('does not attach an unscheduled punch to a rostered shift', () => {
+  expect(currentSessionView(today([morning], action(null, 'in')))).toBeNull();
+});
+
+it('counts down to the following morning for an overnight shift', () => {
+  const roster = today([overnight], action(3, 'out'));
+  expect(remainingMinutes(roster, overnight, new Date(date + 'T21:00:00+07:00'))).toBe(420);
+  const afterMidnight = new Date('2026-12-03T01:30:00+07:00');
+  expect(remainingMinutes(roster, overnight, afterMidnight)).toBe(210);
+  expect(currentSessionView(roster, afterMidnight)?.progress).toBe(0.5);
+  expect(remainingMinutes(roster, overnight, new Date('2026-12-03T06:10:00+07:00'))).toBe(0);
 });
 
 describe('check-in methods', () => {

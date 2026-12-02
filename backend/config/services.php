@@ -35,6 +35,11 @@ return [
         ],
     ],
 
+    'fcm' => [
+        'project_id' => env('FCM_PROJECT_ID'),
+        'credentials' => env('GOOGLE_APPLICATION_CREDENTIALS'),
+    ],
+
     'expo' => [
         // Optional: required only if "enhanced push security" is on in the Expo project.
         'access_token' => env('EXPO_ACCESS_TOKEN'),

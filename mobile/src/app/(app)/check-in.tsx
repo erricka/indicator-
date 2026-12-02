@@ -2,18 +2,18 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Device from 'expo-device';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AttendanceMap } from '@/components/attendance/AttendanceMap';
-import { appendPhoto, pickPhoto, type Photo } from '@/components/forms/pickers';
+import { appendPhotoFile, pickPhoto, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
 import { Banner, Button, Segmented, Sheet } from '@/components/ui/kit';
 import { config } from '@/config';
 import { useNow } from '@/hooks/useNow';
-import { api } from '@/lib/api/client';
+import { api, ApiError } from '@/lib/api/client';
 import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, keys, useToday } from '@/lib/api/queries';
 import type { AllowedArea, Today, WorkMode } from '@/lib/api/types';
@@ -39,16 +39,17 @@ function toAreas(today: Today): AllowedArea[] {
 export default function CheckInScreen() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
-  const { session } = useLocalSearchParams<{ session?: string }>();
+  const { height } = useWindowDimensions();
   const today = useToday();
   const now = useNow(15_000);
   const loc = useLiveLocation(true);
-  const [mode, setMode] = useState<WorkMode>('office');
+  const [selectedMode, setMode] = useState<WorkMode | null>(null);
   const [selfie, setSelfie] = useState<Photo | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const punching = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmOut, setConfirmOut] = useState(false);
+  const [checkoutToConfirm, setCheckoutToConfirm] = useState<string | null>(null);
   const [done, setDone] = useState<{ type: 'in' | 'out'; at: string; status: string; offset: number; site: string | null } | null>(null);
   const [recenter, setRecenter] = useState(0);
 
@@ -56,11 +57,14 @@ export default function CheckInScreen() {
 
   const t = today.data;
   const next = t?.next ?? null;
-  const target = t?.sessions.find((s) => String(s.timetable_id) === session) ?? t?.sessions.find((s) => s.timetable_id === next?.timetable_id) ?? null;
+  const target = t?.sessions.find((s) => s.timetable_id === next?.timetable_id) ?? null;
+  const actionKey = next ? `${t?.date}:${next.timetable_id}:${next.type}` : null;
+  const confirmOut = next?.type === 'out' && next.open && checkoutToConfirm !== null && checkoutToConfirm === actionKey;
   const areas = useMemo(() => (t ? toAreas(t) : []), [t]);
   const nearest = loc.fix && areas.length ? measureAll(loc.fix, areas)[0] : null;
   const inside = nearest ? nearest.inside : null;
-  const allowedModes = t?.rules.allowed_modes ?? ['office'];
+  const allowedModes: WorkMode[] = t?.rules.allowed_modes ?? ['office'];
+  const mode = selectedMode && allowedModes.includes(selectedMode) ? selectedMode : allowedModes[0] ?? 'office';
   const onSiteRequired = mode === 'office';
   const rule = checkinRule(t?.rules);
   const isOut = next?.type === 'out';
@@ -71,7 +75,8 @@ export default function CheckInScreen() {
   const networkCheckIn = onSiteRequired && locationOff && rule.networkAlone;
 
   const punch = async () => {
-    if (!t || !next) return;
+    if (!t || !next?.open || punching.current) return;
+    punching.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -90,22 +95,25 @@ export default function CheckInScreen() {
       } else if (selfie) {
         const form = new FormData();
         Object.entries(fields).forEach(([k, v]) => v !== undefined && v !== null && form.append(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)));
-        appendPhoto(form, 'selfie', selfie);
+        await appendPhotoFile(form, 'selfie', selfie);
         body = form;
       } else {
         body = fields;
       }
       const res = await api<{ punch: { type: 'in' | 'out'; at: string; status: string; offset_minutes: number; session: string | null; location: string | null }; today: Today }>('/attendance/punch', { method: 'POST', body });
+      await qc.cancelQueries({ queryKey: keys.today });
       qc.setQueryData(keys.today, res.today);
       qc.invalidateQueries({ queryKey: ['history'] });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      setConfirmOut(false);
+      setCheckoutToConfirm(null);
       setDone({ type: res.punch.type, at: res.punch.at, status: res.punch.status, offset: res.punch.offset_minutes, site: res.punch.location });
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => undefined);
-      setConfirmOut(false);
+      setCheckoutToConfirm(null);
+      if (e instanceof ApiError && e.status === 409) void today.refetch();
       setError(e instanceof Error && !('status' in e) ? e.message : errorMessage(e));
     } finally {
+      punching.current = false;
       setBusy(false);
     }
   };
@@ -143,11 +151,11 @@ export default function CheckInScreen() {
       <AttendanceMap areas={areas} fix={loc.fix} inside={inside} focusAreaId={nearest?.area.id} recenterSignal={recenter} insetTop={insets.top + 60} insetBottom={380} style={StyleSheet.absoluteFill} />
       <View style={[styles.topBar, { top: insets.top + 10 }]}>
         <Pressable onPress={() => router.back()} style={styles.round} accessibilityLabel={tr('Back')}><Ionicons name="chevron-back" size={22} color={colors.text} /></Pressable>
-        <View style={styles.pill}><AppText variant="label" weight="semibold">{target ? `${tr(target.name)} · ${fmt.time12(target.start)}–${fmt.time12(target.end)}` : tr('Check in')}</AppText></View>
+        <View style={styles.pill}><AppText variant="label" weight="semibold" numberOfLines={2} style={{ textAlign: 'center' }}>{target ? `${tr(target.name)} · ${fmt.time12(target.start)}–${fmt.time12(target.end)}` : tr(isOut ? 'Clock Out' : 'Check in')}</AppText></View>
         <Pressable onPress={() => setRecenter((n) => n + 1)} style={styles.round} accessibilityLabel={tr('Re-centre map')}><Ionicons name="locate" size={20} color={colors.primary} /></Pressable>
       </View>
 
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+      <ScrollView style={[styles.sheet, { maxHeight: height - insets.top - 86, bottom: insets.bottom + 12 }]} contentContainerStyle={styles.sheetBody}>
         <AppText weight="semibold" style={{ fontSize: 16, lineHeight: 23 }}>{headline}</AppText>
         <AppText variant="label" muted weight="regular" style={{ marginTop: 2 }}>{sub}</AppText>
 
@@ -205,18 +213,17 @@ export default function CheckInScreen() {
           <Button
             title={isOut ? tr('Clock Out') : next.open ? tr('Clock In Now') : `Clock In from ${next.opens_at ? fmt.clock(next.opens_at) : ''}`}
             icon={isOut ? 'exit-outline' : 'enter-outline'}
-            variant={isOut ? 'primary' : 'primary'}
             disabled={!next.open || (t?.rules.require_selfie && !selfie) || (onSiteRequired && rule.qrRequired && !qr)}
             loading={busy && !confirmOut}
-            onPress={() => (isOut ? setConfirmOut(true) : punch())}
+            onPress={() => (isOut ? setCheckoutToConfirm(actionKey) : punch())}
             style={{ marginTop: 14 }}
           />
         ) : (
           <Button title={tr('Back to home')} variant="secondary" onPress={() => router.back()} style={{ marginTop: 14 }} />
         )}
-      </View>
+      </ScrollView>
 
-      <Sheet open={confirmOut} onClose={() => setConfirmOut(false)}>
+      <Sheet open={confirmOut} onClose={() => setCheckoutToConfirm(null)}>
         <View style={{ alignItems: 'center' }}>
           <Ionicons name="exit-outline" size={26} color={colors.primary} />
           <AppText variant="heading" style={{ marginTop: 6 }}>{tr('Confirm Clock Out')}</AppText>
@@ -230,7 +237,7 @@ export default function CheckInScreen() {
         </View>
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
           <Button title={tr('Yes, Clock Out')} onPress={punch} loading={busy} style={{ flex: 1 }} />
-          <Button title={tr('Cancel')} variant="secondary" onPress={() => setConfirmOut(false)} style={{ flex: 1 }} />
+          <Button title={tr('Cancel')} variant="secondary" onPress={() => setCheckoutToConfirm(null)} style={{ flex: 1 }} />
         </View>
       </Sheet>
 
@@ -256,8 +263,9 @@ export default function CheckInScreen() {
 const styles = StyleSheet.create({
   topBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', ...shadow.card },
-  pill: { flexShrink: 1, paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: colors.card, justifyContent: 'center', ...shadow.card },
-  sheet: { position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: colors.card, borderRadius: 24, padding: 18, ...shadow.raised },
+  pill: { flexShrink: 1, paddingHorizontal: 12, paddingVertical: 7, minHeight: 36, borderRadius: 18, backgroundColor: colors.card, justifyContent: 'center', ...shadow.card },
+  sheet: { position: 'absolute', left: 12, right: 12, backgroundColor: colors.card, borderRadius: 24, ...shadow.raised },
+  sheetBody: { padding: 16 },
   tile: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.inner, padding: 12 },
   until: { marginTop: 10, borderRadius: 10, backgroundColor: colors.primarySoft, paddingVertical: 9, paddingHorizontal: 10, alignItems: 'center' },
   extra: { flex: 1, height: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

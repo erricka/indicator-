@@ -231,6 +231,42 @@ class RequestWorkflowTest extends TestCase
         $this->actingAsTenantUser($staff)->postJson('/api/v1/notifications/broadcast', ['title' => 'x', 'body' => 'y'])->assertForbidden();
     }
 
+    public function test_firebase_delivers_announcements_and_removes_unregistered_devices(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $token = 'example:'.str_repeat('a', 45);
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/devices', ['token' => $token, 'platform' => 'ios'])->assertOk();
+
+        $credentials = tempnam(sys_get_temp_dir(), 'test-fcm-');
+        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $key);
+        file_put_contents($credentials, json_encode(['client_email' => 'firebase@example.test', 'private_key' => $key], JSON_THROW_ON_ERROR));
+        config(['services.fcm.project_id' => 'attendance-test', 'services.fcm.credentials' => $credentials]);
+        $endpoint = 'https://fcm.googleapis.com/v1/projects/attendance-test/messages:send';
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'test-access-token']),
+            $endpoint => Http::response(['error' => ['details' => [[
+                '@type' => 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
+                'errorCode' => 'UNREGISTERED',
+            ]]]], 404),
+        ]);
+
+        try {
+            $this->actingAsTenantUser($admin)->postJson('/api/v1/notifications/broadcast', [
+                'title' => 'Office closed', 'body' => 'Water festival', 'user_ids' => [$staff->id],
+            ])->assertOk()->assertJsonPath('sent_to', 1);
+        } finally {
+            unlink($credentials);
+        }
+
+        Http::assertSent(fn (Request $request) => $request->url() === $endpoint
+            && $request->hasHeader('Authorization', 'Bearer test-access-token')
+            && $request['message']['token'] === $token
+            && $request['message']['notification']['title'] === 'Office closed'
+            && $request['message']['data']['screen'] === 'notifications');
+        Http::assertSentCount(2);
+        $this->assertFalse(DeviceToken::query()->where('token', $token)->exists());
+    }
+
     public function test_devices_expo_reports_as_gone_are_removed(): void
     {
         $this->expoTicket = ['status' => 'error', 'message' => 'not registered', 'details' => ['error' => 'DeviceNotRegistered']];

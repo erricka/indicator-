@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { appendPhoto, DateSheet, PhotoField, TimeSheet, type Photo } from '@/components/forms/pickers';
+import { appendPhotoFile, DateSheet, PhotoField, TimeSheet, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
 import { Avatar, Banner, Button, Card, Field, Input, Screen, Segmented, SelectBox } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
@@ -50,7 +50,7 @@ export default function NewLeaveScreen() {
       } else if (photo) {
         const form = new FormData();
         Object.entries(fields).forEach(([k, v]) => form.append(k, v));
-        appendPhoto(form, 'attachment', photo);
+        await appendPhotoFile(form, 'attachment', photo);
         body = form;
       }
       await api('/leave/requests', { method: 'POST', body });

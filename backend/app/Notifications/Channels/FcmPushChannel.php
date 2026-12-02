@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Notifications\Channels;
+
+use App\Models\DeviceToken;
+use App\Models\Tenant;
+use App\Notifications\AppNotification;
+use App\Services\PushStats;
+use App\Tenancy\TenantManager;
+use Firebase\JWT\JWT;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
+
+class FcmPushChannel
+{
+    private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+    public function __construct(private TenantManager $tenancy) {}
+
+    public function send(object $notifiable, AppNotification $notification): void
+    {
+        $project = config('services.fcm.project_id');
+        $path = config('services.fcm.credentials');
+        if (! $project || ! $path) {
+            return;
+        }
+
+        $tokens = $notifiable->routeNotificationFor('fcm', $notification);
+        $tenant = $this->tenancy->current();
+        if (! $tokens || ! $tenant) {
+            return;
+        }
+
+        $message = $notification->toExpo($notifiable);
+        $payload = [
+            'notification' => ['title' => $message['title'], 'body' => $message['body']],
+            'data' => array_map(fn ($value) => is_string($value) ? $value : json_encode($value, JSON_THROW_ON_ERROR), $message['data']),
+            'android' => ['priority' => 'HIGH', 'notification' => ['channel_id' => 'default', 'sound' => 'default']],
+            'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
+        ];
+
+        defer(fn () => $this->deliver($tenant, $project, $path, $tokens, $payload));
+    }
+
+    private function accessToken(string $path): string
+    {
+        $json = is_readable($path) ? file_get_contents($path) : false;
+        if ($json === false) {
+            throw new RuntimeException('FCM service account file is unreadable.');
+        }
+        $account = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $key = 'fcm:oauth:'.hash('sha256', $json);
+
+        return Cache::remember($key, now()->addMinutes(50), function () use ($account) {
+            $now = time();
+            $assertion = JWT::encode([
+                'iss' => $account['client_email'],
+                'scope' => 'https://www.googleapis.com/auth/firebase.messaging',
+                'aud' => self::TOKEN_URL,
+                'iat' => $now,
+                'exp' => $now + 3600,
+            ], $account['private_key'], 'RS256');
+
+            $response = Http::asForm()->timeout(10)->post(self::TOKEN_URL, [
+                'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+                'assertion' => $assertion,
+            ]);
+            $token = $response->json('access_token');
+            if (! $response->successful() || ! is_string($token) || $token === '') {
+                throw new RuntimeException('FCM OAuth token request failed.');
+            }
+
+            return $token;
+        });
+    }
+
+    private function deliver(Tenant $tenant, string $project, string $path, array $tokens, array $payload): void
+    {
+        $sent = $failed = $gone = 0;
+        try {
+            $accessToken = $this->accessToken($path);
+        } catch (Throwable $e) {
+            Log::warning('FCM authentication failed', ['exception' => $e::class]);
+            $this->count($tenant, 0, count($tokens), 0);
+
+            return;
+        }
+
+        $endpoint = 'https://fcm.googleapis.com/v1/projects/'.rawurlencode($project).'/messages:send';
+        foreach ($tokens as $token) {
+            try {
+                $response = Http::withToken($accessToken)->timeout(10)->post($endpoint, [
+                    'message' => ['token' => $token] + $payload,
+                ]);
+                if ($response->successful()) {
+                    $sent++;
+
+                    continue;
+                }
+
+                Log::warning('FCM push failed', ['status' => $response->status()]);
+                foreach ((array) $response->json('error.details') as $detail) {
+                    if (($detail['@type'] ?? null) === 'type.googleapis.com/google.firebase.fcm.v1.FcmError'
+                        && ($detail['errorCode'] ?? null) === 'UNREGISTERED') {
+                        $this->removeToken($tenant, $token);
+                        $gone++;
+                        break;
+                    }
+                }
+            } catch (Throwable $e) {
+                Log::warning('FCM delivery failed', ['exception' => $e::class]);
+            }
+            $failed++;
+        }
+        $this->count($tenant, $sent, $failed, $gone);
+    }
+
+    private function removeToken(Tenant $tenant, string $token): void
+    {
+        $previous = $this->tenancy->current();
+        try {
+            $this->tenancy->initialize($tenant);
+            DeviceToken::query()->where('token', $token)->delete();
+        } finally {
+            if ($previous) {
+                $this->tenancy->initialize($previous);
+            } else {
+                $this->tenancy->end();
+            }
+        }
+    }
+
+    private function count(Tenant $tenant, int $sent, int $failed, int $gone): void
+    {
+        try {
+            app(PushStats::class)->add($tenant->id, $sent, $failed, $gone);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+}

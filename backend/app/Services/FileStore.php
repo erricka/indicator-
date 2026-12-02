@@ -148,9 +148,20 @@ class FileStore
         return $this->disk()->temporaryUrl($path, $until ?? now()->addMinutes(10), $options);
     }
 
+    /**
+     * Where anyone can load a public file (profile photos). On the plain server disk the
+     * address is built from the request, so it is right even when APP_URL is not.
+     */
     public function publicUrl(?string $path): ?string
     {
-        return $path ? $this->publicDisk()->url($path) : null;
+        if (! $path) {
+            return null;
+        }
+        if (config('filesystems.public_files') === 'public' && app()->bound('request') && request()->getHost() !== '') {
+            return request()->root().'/storage/'.$path;
+        }
+
+        return $this->publicDisk()->url($path);
     }
 
     /**

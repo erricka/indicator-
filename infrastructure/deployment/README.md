@@ -164,9 +164,9 @@ The phone app is built with Expo Application Services (EAS). In `smart-attendanc
 1. Create the project once: `npx eas-cli@latest init` (sets the EAS project id).
 2. Set the build variables in EAS (`npx eas-cli@latest env:create`) or in `.env`:
    `EXPO_PUBLIC_API_URL=https://attendance.example.com/api/v1`, `EAS_PROJECT_ID`,
-   `IOS_BUNDLE_ID`, `ANDROID_PACKAGE`, and the Google Maps keys (see `mobile/.env.example`).
-3. Upload push credentials: an FCM service account key for Android and an APNs key for
-   iOS (`npx eas-cli@latest credentials`).
+   IOS_BUNDLE_ID, ANDROID_PACKAGE, and the Firebase app configuration files.
+3. Configure the Firebase project, APNs and backend credentials as described in the
+   [mobile setup](../../mobile/README.md#firebase-cloud-messaging).
 4. Build: `npx eas-cli@latest build --platform all --profile production`.
 5. Publish: `npx eas-cli@latest submit --platform all`, or share the internal
    `preview` build (an installable APK) with testers first:
@@ -174,6 +174,25 @@ The phone app is built with Expo Application Services (EAS). In `smart-attendanc
 
 The same app serves staff, supervisors and admins: the Manage tab appears for people
 whose role allows it.
+
+## On Render
+
+[`render.yaml`](../../render.yaml) at the repository root is a Render Blueprint: one web
+service built from [`../render/Dockerfile`](../render/Dockerfile) (nginx, php-fpm and the
+scheduler in one container, on `$PORT`) and a Postgres instance whose user creates the
+company databases. Create it from the Render dashboard (New → Blueprint, pick the
+repository) and enter the platform owner's email when asked; the owner's password is
+generated and shown on the service's Environment page.
+
+- The blueprint uses **free plans**, for trying the system: the service sleeps after 15
+  minutes idle, reminders only run while it is awake, uploads are lost on restart, and the
+  free database is deleted after 30 days. Sign-ins survive restarts: the token-signing keys
+  are kept (encrypted) in the database.
+- For real use: web plan `starter` with a 1 GB disk at `/var/www/html/storage`, database plan
+  `basic-256mb` (see the comment at the top of `render.yaml`), and the `MAIL_*` variables of
+  a real mail server.
+- The address is `https://<service>.onrender.com`; add your own domain under the service's
+  Settings → Custom Domains. `APP_URL` defaults to Render's address.
 
 ## Without Docker
 
@@ -197,7 +216,8 @@ process (systemd or supervisor): `php artisan schedule:work`. After each deploy:
 | `JWT_ACCESS_TTL` | API | Access token lifetime in seconds (default 900). |
 | `JWT_REFRESH_TTL_DAYS` | API | Refresh token lifetime in days (default 30); refresh tokens rotate on every use. |
 | `TRUSTED_PROXIES` | API | Proxies allowed to set `X-Forwarded-For`. |
-| `EXPO_ACCESS_TOKEN` | API | Optional Expo token for push sending. |
+| FCM_PROJECT_ID, GOOGLE_APPLICATION_CREDENTIALS | API, scheduler | Firebase project ID and path to its mounted service account JSON. |
+| `EXPO_ACCESS_TOKEN` | API | Optional Expo token for older mobile releases. |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SCHEME`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | API | Outgoing mail (password-reset codes). `MAIL_MAILER=smtp` in production; `log` only for testing. |
 | `HTTP_PORT` | compose | Host port of the `web` service. |
 | `VITE_API_BASE` | web build | API base the web app calls (default `/api/v1`, same origin). |

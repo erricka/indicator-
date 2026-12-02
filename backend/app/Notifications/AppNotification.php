@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Notifications\Channels\ExpoPushChannel;
+use App\Notifications\Channels\FcmPushChannel;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -46,7 +47,7 @@ class AppNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return $this->push ? ['database', ExpoPushChannel::class] : ['database'];
+        return $this->push ? ['database', FcmPushChannel::class, ExpoPushChannel::class] : ['database'];
     }
 
     /**

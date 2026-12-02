@@ -16,8 +16,8 @@ const M_PER_DEG = 111_320;
 
 /**
  * Map drawn with SVG: the geofence and the staff member's position to scale on
- * a stylised street background. Used on the web preview and on Android builds
- * that have no Google Maps key yet (Google Maps would refuse to start).
+ * a stylised street background. Used when the native map is unavailable and in
+ * the browser preview.
  */
 export function SchematicMap({
   areas,

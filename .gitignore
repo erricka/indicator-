@@ -10,3 +10,6 @@
 node_modules/
 vendor/
 .DS_Store
+web/tsconfig.tsbuildinfo
+*.tsbuildinfo
+*.orig

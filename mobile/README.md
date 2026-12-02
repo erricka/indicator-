@@ -53,7 +53,7 @@ or `http://10.0.2.2:8000/api/v1` on the Android emulator). Seed demo data in the
 `php artisan demo:seed`, then tap **Try the demo company** (staff `KH-0241`, supervisor `KH-0242`,
 password `demo1234`). On a real phone, point `EXPO_PUBLIC_API_URL` at your computer's LAN IP.
 
-Push notifications, the camera and Google Maps on iOS need a **development build**:
+Firebase push notifications and the OpenStreetMap attendance map need a **development build**:
 
 ```bash
 npx expo run:android
@@ -63,21 +63,56 @@ npx expo run:android
 npx expo run:ios
 ```
 
-## Google Maps setup
+## Test Android on a Mac
 
-1. In Google Cloud, enable **Maps SDK for Android** and **Maps SDK for iOS**.
-2. Create two API keys; restrict the Android key to your package name + SHA-1 and the iOS key
-   to your bundle ID.
-3. Copy `.env.example` to `.env` and set `GOOGLE_MAPS_ANDROID_API_KEY`, `GOOGLE_MAPS_IOS_API_KEY`,
-   `ANDROID_PACKAGE` and `IOS_BUNDLE_ID` (for cloud builds use `npx eas-cli@latest env:create`).
-4. Rebuild the native app. Without a key iOS falls back to Apple Maps and Android shows a drawn map.
+Start an emulator from Android Studio's **Device Manager**, then run these commands from `mobile/`:
 
-## Push notifications
+```bash
+npm ci
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+npx expo run:android
+```
 
-The app registers its Expo push token with `POST /api/v1/devices` after sign-in and removes it
-on sign-out. The server sends through Expo's push service (APNs / FCM). Set `EAS_PROJECT_ID`
-(from `npx eas-cli@latest init`) so real devices can get a token, and upload your APNs key /
-FCM credentials with EAS. Tapping a notification opens the related screen.
+Expo generates the `android/` project, compiles the debug app, installs it on the emulator, and starts Metro. To reopen the Android project in Android Studio, select the generated `mobile/android` folder. On later runs with JavaScript-only changes, use `npx expo start --dev-client`.
+
+The emulator reaches the Mac at `10.0.2.2`. With the Laravel server on port 8000, the app uses its default API URL. With the repository's Docker stack on port 8080, add `EXPO_PUBLIC_API_URL=http://10.0.2.2:8080/api/v1` to `mobile/.env` before starting Metro. Seed the demo company in that backend to test staff sign-in, then use the attendance screen to check location permissions and the clock-in flow.
+
+### Build a standalone test APK locally
+
+With `ANDROID_HOME` and `JAVA_HOME` set as above, run these commands from `mobile/`:
+
+```bash
+npx expo prebuild --platform android
+cd android
+EXPO_PUBLIC_API_URL=https://att-dev.khcolo.com/api/v1 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Pandroid.enableMinifyInReleaseBuilds=false
+```
+
+Share `android/app/build/outputs/apk/release/app-release.apk` with testers. This APK uses the generated Android test signing key, bundles the app code, and installs directly on ARM Android phones without Metro or an Expo account.
+
+The test build disables R8 minification to preserve AndroidX WorkManager's reflective database initialization.
+
+## Attendance map
+
+The Android and iOS apps show OpenStreetMap using MapLibre, with work-site boundaries,
+GPS accuracy, and the current position. The default tiles are from OpenStreetMap.
+For a deployment with its own OpenStreetMap tile provider, set
+EXPO_PUBLIC_OSM_TILE_URL to its HTTPS raster tile template with {z}/{x}/{y} placeholders.
+The browser preview uses a schematic map.
+
+## Firebase Cloud Messaging
+
+1. Enable the Firebase Cloud Messaging API in your Firebase project. Register the Android
+   package and iOS bundle ID that match the app build.
+2. Set GOOGLE_SERVICES_JSON and GOOGLE_SERVICES_PLIST to the paths of the downloaded
+   Android and iOS Firebase app configuration files. Use EAS file variables for cloud builds.
+   For iOS, add an APNs authentication key to the Firebase project and enable Push
+   Notifications on the app's Apple identifier and provisioning profile.
+3. On the backend, set FCM_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS. Mount the service
+   account JSON read-only for both the API and scheduler, with permission to send Firebase
+   messages. Keep that JSON out of the mobile app and Git.
+4. Rebuild the native app and sign in on a device. Send an announcement from HR and check
+   delivery and navigation with the app in the foreground, background, and closed.
 
 ## Configuration
 
@@ -87,8 +122,9 @@ FCM credentials with EAS. Tapping a notification opens the related screen.
 | `EXPO_PUBLIC_DEMO_COMPANY` | runtime | Company code for “Try the demo company” |
 | `EXPO_PUBLIC_REQUIRE_BIOMETRIC_PUNCH` | runtime | `false` turns off Face ID / fingerprint before punches |
 | `EXPO_PUBLIC_BRAND_NAME` | runtime | Name on the sign-in screen |
-| `EAS_PROJECT_ID` | build | Needed for Expo push tokens |
-| `GOOGLE_MAPS_ANDROID_API_KEY` / `GOOGLE_MAPS_IOS_API_KEY` | build | Google Maps SDK keys |
+| `EAS_PROJECT_ID` | build | Optional EAS build project ID |
+| `GOOGLE_SERVICES_JSON` / `GOOGLE_SERVICES_PLIST` | build | Paths to the Android and iOS Firebase app configuration files |
+| `EXPO_PUBLIC_OSM_TILE_URL` | runtime | Optional OpenStreetMap raster tile template |
 | `APP_NAME`, `ANDROID_PACKAGE`, `IOS_BUNDLE_ID` | build | App name and identifiers |
 
 `EXPO_PUBLIC_*` values are embedded in the app bundle — never put secrets in them.

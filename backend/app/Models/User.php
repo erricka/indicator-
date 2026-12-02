@@ -196,6 +196,16 @@ class User extends Authenticatable implements HasLocalePreference
      */
     public function routeNotificationForExpo(): array
     {
-        return $this->deviceTokens()->pluck('token')->all();
+        return $this->deviceTokens()->pluck('token')
+            ->filter(fn (string $token) => str_starts_with($token, 'ExponentPushToken[') || str_starts_with($token, 'ExpoPushToken['))
+            ->values()->all();
+    }
+
+    /** @return list<string> */
+    public function routeNotificationForFcm(): array
+    {
+        return $this->deviceTokens()->pluck('token')
+            ->filter(fn (string $token) => preg_match('/^[A-Za-z0-9_:-]{32,255}$/D', $token) === 1)
+            ->values()->all();
     }
 }
