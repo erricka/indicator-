@@ -64,7 +64,7 @@ services:
       <<: *api-env
       CONTAINER_ROLE: api
 
-  # Check-in / check-out reminders every 5 minutes, yearly leave renewal daily.
+  # Check-in / check-out reminders every 5 minutes, leave renewal and holiday import daily.
   scheduler:
     <<: *api
     environment:

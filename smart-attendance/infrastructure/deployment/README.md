@@ -11,12 +11,13 @@ on a test server: build, first start, sign-in through the web app, creating a co
 |---|---|---|
 | `web` | `khcolo-atten/web` (nginx) | Serves the HR web app and forwards `/api`, `/up` and `/.well-known/jwks.json` to the API. The only service with a public port. |
 | `api` | `khcolo-atten/api` (php-fpm) | The Laravel API. On start it migrates the central database and **every company database**, and creates the token signing keys if missing. Push messages go out right after each response. |
-| `scheduler` | `khcolo-atten/api` | Check-in / check-out reminders (every 5 minutes) and the yearly leave renewal (daily at 00:10). |
+| `scheduler` | `khcolo-atten/api` | Check-in / check-out reminders (every 5 minutes), the yearly leave renewal (daily at 00:10) and the public holiday import (daily at 02:30; next year's list is added from November). |
 | `postgres` | `postgres:16-alpine` | The central database plus one database per company (`tenant_<code>`). |
 | `redis` | `redis:7-alpine` | Cache (company lookups, rate limits, reminder de-duplication). |
 
 Persistent volumes: `postgres-data`, `redis-data`, and `backend-storage` (signing keys,
-leave attachments, missed-punch photos and selfies). Back up `postgres-data` and
+leave attachments, missed-punch photos, selfies and profile photos; nginx serves the profile
+photos at `/storage/`). Back up `postgres-data` and
 `backend-storage`; Redis holds nothing that cannot be rebuilt.
 
 ## Server
@@ -24,7 +25,10 @@ leave attachments, missed-punch photos and selfies). Back up `postgres-data` and
 - A Linux server with Docker Engine 24+ and the Compose plugin. 2 vCPU and 4 GB RAM
   are plenty for a few thousand employees; add disk for photo uploads.
 - A domain name, and HTTPS in front of the `web` service (see below).
-- Outbound HTTPS to `exp.host` (Expo push) and `date.nager.at` (public holiday import).
+- Outbound HTTPS to `exp.host` (Expo push), `date.nager.at` (public holiday import) and
+  `maps.app.goo.gl`, `goo.gl`, `www.google.com` (resolving Google Maps links for work sites).
+- An email account the server can send from (SMTP, or a service such as Amazon SES, Postmark or
+  Resend): "Forgot password" emails its codes from it.
 
 ## First deployment
 
@@ -36,8 +40,10 @@ git clone <your repository> /srv/khcolo && cd /srv/khcolo/infrastructure/docker
 cp .env.example .env
 ```
 
-Edit `.env`: set `APP_URL` to the public https address and `DB_PASSWORD` to a long random
-value. Then generate the application key and paste it into `APP_KEY`:
+Edit `.env`: set `APP_URL` to the public https address, `DB_PASSWORD` to a long random
+value, and the `MAIL_*` settings to your mail server (with the template's `MAIL_MAILER=log`,
+password-reset codes are only written to the log and never reach anyone). Then generate the
+application key and paste it into `APP_KEY`:
 
 ```bash
 docker compose run --rm --no-deps api php artisan key:generate --show
@@ -145,6 +151,11 @@ removed on its own.
   refused after retries are logged as `Expo push failed`.
 - A company whose database could not be created never becomes active: provisioning drops
   the half-made database and the company record, and the platform owner sees the error.
+- In the web app, the platform owner's **Monitoring** page shows each company's employees
+  against seats, phones, check-ins today, last activity, database size, push notifications
+  delivered or failed over 7 days, and company setups that failed (with the reason).
+- Check that email works after the first deploy: use "Forgot password?" on the sign-in screen
+  with an account that has your email address.
 
 ## Phone app release (iOS and Android)
 
@@ -187,7 +198,7 @@ process (systemd or supervisor): `php artisan schedule:work`. After each deploy:
 | `JWT_REFRESH_TTL_DAYS` | API | Refresh token lifetime in days (default 30); refresh tokens rotate on every use. |
 | `TRUSTED_PROXIES` | API | Proxies allowed to set `X-Forwarded-For`. |
 | `EXPO_ACCESS_TOKEN` | API | Optional Expo token for push sending. |
-| `MAIL_*` | API | Outgoing mail. |
+| `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SCHEME`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | API | Outgoing mail (password-reset codes). `MAIL_MAILER=smtp` in production; `log` only for testing. |
 | `HTTP_PORT` | compose | Host port of the `web` service. |
 | `VITE_API_BASE` | web build | API base the web app calls (default `/api/v1`, same origin). |
 | `EXPO_PUBLIC_API_URL` | phone build | API base the phone app calls. |
