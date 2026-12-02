@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { appendPhoto, DateSheet, PhotoField, TimeSheet, type Photo } from '@/components/forms/pickers';
+import { appendPhotoFile, DateSheet, PhotoField, TimeSheet, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
 import { Banner, Button, Field, Input, Screen, Segmented, SelectBox } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
@@ -39,7 +39,7 @@ export default function NewMissedScreen() {
       if (session) fields.timetable_id = String(session.id);
       if (type) fields.correction_type_id = String(type.id);
       Object.entries(fields).forEach(([k, v]) => form.append(k, v));
-      if (photo) appendPhoto(form, 'photo', photo);
+      if (photo) await appendPhotoFile(form, 'photo', photo);
       await api('/corrections', { method: 'POST', body: form });
       qc.invalidateQueries({ queryKey: ['/corrections'] });
       router.back();

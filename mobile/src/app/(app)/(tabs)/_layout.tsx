@@ -53,7 +53,7 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: BarProps) {
                 <View style={styles.badge}><AppText color="#fff" weight="semibold" style={{ fontSize: 9, lineHeight: 12 }}>{unread > 9 ? '9+' : unread}</AppText></View>
               )}
             </View>
-            <AppText variant="caption" color={focused ? colors.primary : colors.textSubtle} weight={focused ? 'medium' : 'regular'}>
+            <AppText variant="caption" color={focused ? colors.primary : colors.textSubtle} weight={focused ? 'medium' : 'regular'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.label}>
               {descriptors[route.key].options.title}
             </AppText>
           </Pressable>
@@ -78,6 +78,7 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 6 },
   item: { flex: 1, alignItems: 'center', gap: 3 },
+  label: { width: '100%', paddingHorizontal: 2, textAlign: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.primary, marginBottom: 2 },
   badge: { position: 'absolute', top: -4, right: -8, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderWidth: 1.5, borderColor: '#fff' },
 });

@@ -63,6 +63,35 @@ npx expo run:android
 npx expo run:ios
 ```
 
+## Test Android on a Mac
+
+Start an emulator from Android Studio's **Device Manager**, then run these commands from `mobile/`:
+
+```bash
+npm ci
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+npx expo run:android
+```
+
+Expo generates the `android/` project, compiles the debug app, installs it on the emulator, and starts Metro. To reopen the Android project in Android Studio, select the generated `mobile/android` folder. On later runs with JavaScript-only changes, use `npx expo start --dev-client`.
+
+The emulator reaches the Mac at `10.0.2.2`. With the Laravel server on port 8000, the app uses its default API URL. With the repository's Docker stack on port 8080, add `EXPO_PUBLIC_API_URL=http://10.0.2.2:8080/api/v1` to `mobile/.env` before starting Metro. Seed the demo company in that backend to test staff sign-in, then use the attendance screen to check location permissions and the clock-in flow.
+
+### Build a standalone test APK locally
+
+With `ANDROID_HOME` and `JAVA_HOME` set as above, run these commands from `mobile/`:
+
+```bash
+npx expo prebuild --platform android
+cd android
+EXPO_PUBLIC_API_URL=https://att-dev.khcolo.com/api/v1 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Pandroid.enableMinifyInReleaseBuilds=false
+```
+
+Share `android/app/build/outputs/apk/release/app-release.apk` with testers. This APK uses the generated Android test signing key, bundles the app code, and installs directly on ARM Android phones without Metro or an Expo account.
+
+The test build disables R8 minification to preserve AndroidX WorkManager's reflective database initialization.
+
 ## Google Maps setup
 
 1. In Google Cloud, enable **Maps SDK for Android** and **Maps SDK for iOS**.
