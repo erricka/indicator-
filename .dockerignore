@@ -1,0 +1,25 @@
+# For infrastructure/render/Dockerfile, whose build context is this folder.
+# (The Docker Compose images build from backend/ and web/ and use their own ignore files.)
+.git
+mobile
+demo
+documentation
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+backend/vendor
+backend/tests
+backend/.phpunit.cache
+backend/storage/jwt/*
+backend/storage/logs/*
+backend/storage/app/private/*
+backend/storage/app/public/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*.php
+web/dist
+web/dist-demo
+web/dist-demo-api
+web/tsconfig.tsbuildinfo

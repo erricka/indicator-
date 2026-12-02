@@ -95,6 +95,20 @@ class PasswordResetTest extends TestCase
         $this->assertSame(1, $admin->notifications()->count());
     }
 
+    public function test_a_production_server_that_cannot_send_email_asks_hr_instead(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $staff->update(['email' => 'sokha@acme.test']);
+        Mail::fake();
+        config(['mail.default' => 'log']);
+        $this->app->detectEnvironment(fn () => 'production');
+
+        $this->postJson('/api/v1/auth/password/forgot', ['company' => 'acme', 'username' => 'KH-0241'])->assertOk();
+
+        Mail::assertNothingSent();
+        $this->assertSame('password.help', $admin->notifications()->sole()->data['kind']);
+    }
+
     public function test_disabled_accounts_get_nothing(): void
     {
         ['staff' => $staff, 'admin' => $admin] = $this->company();

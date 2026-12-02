@@ -175,6 +175,25 @@ The phone app is built with Expo Application Services (EAS). In `smart-attendanc
 The same app serves staff, supervisors and admins: the Manage tab appears for people
 whose role allows it.
 
+## On Render
+
+[`render.yaml`](../../render.yaml) at the repository root is a Render Blueprint: one web
+service built from [`../render/Dockerfile`](../render/Dockerfile) (nginx, php-fpm and the
+scheduler in one container, on `$PORT`) and a Postgres instance whose user creates the
+company databases. Create it from the Render dashboard (New → Blueprint, pick the
+repository) and enter the platform owner's email when asked; the owner's password is
+generated and shown on the service's Environment page.
+
+- The blueprint uses **free plans**, for trying the system: the service sleeps after 15
+  minutes idle, reminders only run while it is awake, uploads are lost on restart, and the
+  free database is deleted after 30 days. Sign-ins survive restarts: the token-signing keys
+  are kept (encrypted) in the database.
+- For real use: web plan `starter` with a 1 GB disk at `/var/www/html/storage`, database plan
+  `basic-256mb` (see the comment at the top of `render.yaml`), and the `MAIL_*` variables of
+  a real mail server.
+- The address is `https://<service>.onrender.com`; add your own domain under the service's
+  Settings → Custom Domains. `APP_URL` defaults to Render's address.
+
 ## Without Docker
 
 The images are the reference. On a plain server you need PHP 8.3 with `pdo_pgsql`, `pgsql`,
