@@ -82,8 +82,11 @@ Access token claims: `sub` (account id), `typ` (`tenant` or `central`), `tid` an
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | POST | `/auth/logout` | any | Revoke the refresh token family. |
+| POST | `/auth/password/forgot` | public | `company`, `username` (employee ID or email). Emails a six-digit code to the address on the account, or, with no email, asks the admins and the person's unit head to reset it. Always the same answer, so accounts cannot be discovered. Rate limited. |
+| POST | `/auth/password/reset` | public | `company`, `username`, `code`, `password`, `password_confirmation`. The code lasts 15 minutes, allows five tries and works once; success signs the person out everywhere. Wrong or expired code: 422 `INVALID_CODE`. |
 | GET | `/me` | any | Account, permissions and company (or platform owner). |
-| PATCH | `/me` | any | Change language (`en`, `km`). |
+| PATCH | `/me` | any | Change language (`en`, `km`) and phone number. Name, email and position are changed by HR. |
+| POST · DELETE | `/me/photo` | any | Set (`photo`: jpg, png or webp, 8 MB) or remove one's profile photo. It is cropped square, resized to 512 px and re-encoded as JPEG, dropping camera metadata such as GPS. |
 | POST | `/me/password` | any | Change own password (`current_password`, `password`). |
 
 ## Platform (platform owner only)
@@ -97,6 +100,7 @@ Access token claims: `sub` (account id), `typ` (`tenant` or `central`), `tid` an
 | POST | `/central/tenants/{id}/suspend` · `/activate` | Stop or restore all sign-ins and tokens of the company. |
 | POST | `/central/tenants/{id}/reset-admin-password` | New one-time password for a company admin. |
 | GET | `/central/audit-log?tenant_id=&action=&from=&to=` | What platform owners did, newest first (paged). |
+| GET | `/central/monitoring?fresh=1` | Per company: active employees and seats, admins, phones, check-ins today, last activity, database size, push sent / failed / gone over 7 days; totals; the last failed company setups. Cached two minutes unless `fresh`. |
 
 ## Inside a company
 
@@ -154,6 +158,7 @@ records, or to their departments for supervisors.
 | POST | `/employees` | `staff.create`, `staff.manage` | Add a person (supervisors: into their own units). Returns a one-time password. |
 | PATCH | `/employees/{id}` | `staff.manage`, `checkin.control` | Edit, move to another unit, deactivate. A change of unit, position, role, shift or status may say `effective_from` (today or earlier, not before the current period) and `change_reason`; it starts a new job-history period. |
 | POST | `/employees/{id}/reset-password` | `staff.create`, `staff.manage` | New temporary password; signs the person out everywhere. |
+| POST · DELETE | `/employees/{id}/photo` | `staff.manage`, or `staff.create` for people one manages | Set or remove someone's profile photo. |
 | GET · POST | `/punches?from=&to=` | `checkin.control`, `corrections.edit` | Punch list; add a punch for someone (reason required). |
 | PATCH · DELETE | `/punches/{id}` | same | Edit or remove a punch (reason required, audited). |
 | GET | `/punches/audits` | same | Audit trail of manual changes and corrections. |
@@ -176,7 +181,7 @@ All of them accept `department_id`, `location_id`, `shift_id` (own shift, else t
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | GET | `/departments`, `/timetables`, `/shifts`, `/holidays?year=` | any | Reference data. |
-| POST · PUT/PATCH · DELETE | `/departments`, `/timetables`, `/shifts`, `/holidays` (`/{id}`) | `settings.manage` | Manage the structure, working periods, shifts and holidays. |
+| POST · PUT/PATCH · DELETE | `/departments`, `/timetables`, `/shifts`, `/holidays` (`/{id}`) | `settings.manage` | Manage the structure, working periods, shifts and holidays. Timetables: an `end_time` at or before `start_time` is an overnight session; `break_minutes` is an unpaid break. Shifts: `weekdays` sets sessions per weekday (`{"1": [ids], …, "6": [ids]}`, 0 = Sunday; a day left out is a rest day); changing `timetable_ids` or `weekdays` takes `effective_from` (default today) and `change_reason`, earlier days keep the old set-up; the list returns `versions` with an `upcoming` flag. Departments: a new `default_shift_id` takes `effective_from` the same way. |
 | POST | `/holidays/import` | `settings.manage` | Import a year's public holidays (`year`). Dates the company already has a holiday on are left alone (renamed or switched off); returns `imported` (the number added). |
 | PATCH | `/holidays/{id}` with `active` | `settings.manage` | Switch a holiday off (an ordinary working day) or back on. |
 | GET · POST · PUT/PATCH · DELETE | `/locations` (`/{id}`) | `settings.manage` | Sites: geofence, Wi-Fi IP ranges, active. |

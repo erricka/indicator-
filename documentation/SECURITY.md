@@ -35,6 +35,8 @@ to the maintainers rather than in a public issue.
 | Device tokens | ✅ | Push tokens stored in the company's own database, tied to the person, removed when the push service reports them gone or the person signs out. On the phone, the session lives in the iOS Keychain / Android Keystore (`expo-secure-store`), optionally behind Face ID or fingerprint. |
 | Attendance transaction validation | ✅ | Server-side session windows, geofence distance, GPS accuracy and freshness limits, mock-location refusal, office IP ranges, rotating entrance QR codes, optional selfie, expected-state check against double submission, unique index per session. |
 | HTTPS in production | ✅ | Required by the deployment guide (TLS proxy in front of nginx); the phone app is configured with an `https://` API address. |
+| Password reset | ✅ | Six-digit email codes stored as bcrypt hashes, valid 15 minutes, five tries, single use, earlier codes voided; the answer is the same whether or not the account exists; asking and trying are rate limited separately; success signs the person out everywhere and is audited as them (`PasswordResetTest`). |
+| Profile photos | ✅ | Only jpg, png or webp up to 8 MB; decoded and re-encoded server-side (512 px JPEG), so camera metadata such as GPS is dropped and nothing but an image is stored; unguessable file names under the company's folder (`ProfileTest`). |
 | Server-side requests | ✅ | The only outbound request an admin can trigger (resolving a Google Maps link) follows https redirects to Google Maps addresses only, at most three, with a short timeout; anything else is refused before it is fetched (`WorkSiteMapLinkTest`). |
 | Other | ✅ | Security headers from nginx (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`); CSV exports escape formula-like cells and Excel exports store text as plain strings, never formulas (tests); sign-in errors do not reveal which part was wrong (test); `APP_DEBUG=false` in production. |
 
@@ -46,7 +48,6 @@ to the maintainers rather than in a public issue.
 | Uploads of all companies share one folder | Access is still checked against the company's own database, but a company's files cannot be exported or removed by folder. | Store under `companies/<code>/…` with the audit-log work. |
 | Telegram bot token stored as plain text in company settings | Readable by anyone with database access (the API masks it in responses). | Encrypt with Laravel's encrypter. |
 | CORS allows any origin | Tokens are sent as headers, not cookies, so other sites cannot use a visitor's session; still broader than needed. | Restrict `allowed_origins` to the web app's domain in production. |
-| No self-service password reset | People depend on HR to regain access. | Roadmap 10. |
 | Phone root / jailbreak | A modified phone can fake GPS without the mock flag. | Selfie and QR / IP checks today; signed NFC tags later (decision 8). |
 | No automated dependency or container scanning | Known-vulnerable packages could ship. | Add `composer audit`, `npm audit` and image scanning to CI (roadmap 13). |
 

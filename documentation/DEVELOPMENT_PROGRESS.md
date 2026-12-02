@@ -1,7 +1,7 @@
 # Development progress
 
 Status of KHCOLO Atten against the [master plan](MASTER_PLAN.md), checked against the code
-and tests on **1 December 2026**. Every line says what exists, where to find it, and what is
+and tests on **2 December 2026**. Every line says what exists, where to find it, and what is
 missing. Update this file whenever a gap is closed.
 
 Legend: ✅ built and tested · 🟡 partly built (the gap is described) · ❌ not built ·
@@ -19,21 +19,23 @@ Since the first audit, roadmap steps 1–3 are done: an **audit log** of admin a
 (company and platform), a **leave ledger** (every balance change kept), and **job history**
 (unit, position, role, shift and status per period). Also done: **reports** (step 7: daily
 report, Excel and PDF, filters by status, leave type and shift), **holidays** (step 9: switch a
-holiday off, automatic yearly import) and **leave requests on the staff web portal** (part of
-step 10). See the [change log](#change-log).
+holiday off, automatic yearly import), **accounts** (step 10: "forgot password", staff phone and
+photo, every request on the staff web portal), **platform monitoring** (step 11), and
+**dated schedules and overnight shifts** (steps 4 and 5: shift changes take effect on a date,
+weekday patterns, night sessions, unpaid breaks). See the [change log](#change-log).
 
 What the plan asks for that is **not built yet**, most important first:
 
 1. **NFC attendance** (§8.4). QR entrance codes exist as an alternative. Needs decision 8.
-2. **Overnight shifts** (§5.3, §9.2): sessions that cross midnight are not supported.
-3. **Effective-dated schedules** (§5.2–5.4): changing a shift or timetable applies to the past
-   as well; there are date-ranged roster overrides, but no versioned assignments, weekly
-   patterns per weekday, or explicit break periods.
-4. **Leave eligibility rules** and a company-defined leave year (§6.1, §6.3).
-5. **Self-service password reset** (§2.2): admins and the platform owner can reset passwords;
-   people cannot reset their own.
-6. **Frontend and performance tests** (§14 phase 9).
-7. **An official holiday source** (decision 6): holidays come from the Nager.Date service.
+2. **Leave eligibility rules** and a company-defined leave year (§6.1, §6.3). Need decisions 3–5.
+3. **Frontend and performance tests** (§14 phase 9).
+4. **Hardening**: a database login per company (decision 1), database TLS, an OpenAPI file,
+   dependency scanning.
+5. **An official holiday source** (decision 6): holidays come from the Nager.Date service.
+6. **Smaller gaps**: password codes by SMS (email only today), a company-default-shift history
+   (changing which shift is the company default applies to the past), and session times that
+   change on a date (a session's times edit in place; lateness is stored on each punch, so
+   past lateness never changes).
 
 The [roadmap](#roadmap) orders these, and [open decisions](#open-decisions) lists the
 twelve business questions still to confirm, with what the system does today.
@@ -69,7 +71,7 @@ twelve business questions still to confirm, with what the system does today.
 | Tenant-aware, role-based tokens | ✅ | Claims `typ`, `tid`, `tcode`, `role`. Suspended or expired companies stop working at once. Tests: `test_suspended_companies_…`, `test_expired_subscriptions_block_sign_in`. |
 | Session expiry and logout | ✅ | `POST /auth/logout` revokes the refresh token family. |
 | Single sign-on | 🟡 | One token service for web and phone, and other services can verify tokens with the JWKS. No external identity provider (Google, Microsoft, SAML/OIDC). See decision 2. |
-| Password reset | 🟡 | Admins reset employees' passwords (temporary password, must change on sign-in); the platform owner resets company admins; everyone can change their own. No "forgot password" flow by email or SMS. |
+| Password reset | ✅ | "Forgot password" on the web and in the app: a six-digit code by email (stored hashed, 15 minutes, five tries, one use, rate limited); with no email on the account, admins and the person's unit head are notified to reset it. The answer never reveals whether an account exists. Admins also reset passwords; the platform owner resets company admins. Test file: `PasswordResetTest`. 🟡 No SMS codes. |
 
 ## §3 Roles and permissions
 
@@ -80,10 +82,10 @@ by department scope (`User::manages()`).
 
 | Role | Status | Gaps |
 |---|---|---|
-| Super admin | ✅ create, view, edit, suspend / activate companies, reset admin passwords, plan limits (admin and employee seats), expiry date; every action in the platform audit log (`platform_audit_logs`). | 🟡 *Platform monitoring*: the company list shows status and the detail shows employee counts; there is no system health or usage dashboard. |
+| Super admin | ✅ create, view, edit, suspend / activate companies, reset admin passwords, plan limits (admin and employee seats), expiry date; every action in the platform audit log (`platform_audit_logs`). — *Platform monitoring* ✅: per company active employees against seats, phones, check-ins today, last activity, database size, push delivered / failed over 7 days, and failed company setups, with "needs attention" flags (`GET /central/monitoring`, `MonitoringTest`). |
 | Tenant admin | ✅ all listed permissions except the gap. | 🟡 *Company information*: name, code and timezone are set by the platform owner; admins manage settings, not the company name. |
 | Supervisor | ✅ department reports (read-only), live check-in monitoring, edit punches of their own people (audited), add staff to their own departments, approve / reject with a reply. Test: `test_supervisors_add_staff_to_their_own_department_only`, `test_reports_are_scoped_by_role`. | — |
-| Staff | ✅ own attendance, reports, check-in / out, schedule, balances, requests and status, notifications. | 🟡 *Profile*: staff can change language and password; name, phone and photo are edited by HR. |
+| Staff | ✅ own attendance, reports, check-in / out, schedule, balances, requests and status, notifications; their own phone number, photo, language and password (`ProfileTest`). | Name, email and position stay with HR. |
 | Custom roles | ❌ | Not in the plan's must-haves, but the suggested `roles` / `permissions` tables would allow them. Today the three role sets are defined in code. |
 
 ## §4 Company structure
@@ -109,14 +111,14 @@ by department scope (`User::manages()`).
 | Holidays excluded from working days and reports | ✅ | Test: `test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent`. |
 | Different calendars per company | ✅ | Holidays live in each company database. |
 | Working hours, multiple periods | ✅ | Timetables (e.g. Morning 08:00–12:00, Afternoon 13:00–17:00), each with check-in window, late grace and check-out window. |
-| Break periods | 🟡 | A break is the gap between timetables; there is no break object (paid / unpaid, flexible breaks). |
+| Break periods | ✅ | A gap between sessions is rest; a session can also have an unpaid break (`break_minutes`), taken off worked time when the person was there at the session's middle. Test: `test_an_unpaid_break_is_taken_off_a_full_session`. |
 | Schedules per department / employee | ✅ | Department default shift, employee shift, date-ranged roster overrides (day off, other shift). |
-| Effective dates, future schedules | 🟡 | Roster overrides can be future-dated. Changing a shift or timetable changes the past too; there are no versioned assignments. |
+| Effective dates, future schedules | ✅ | A person's shift and unit come from their job history on each date; a unit's default shift (`department_shift_history`) and a shift's sessions and pattern (`shift_versions`) change on a chosen date, earlier days keep theirs; upcoming changes are shown. Roster overrides can be future-dated. Tests: `test_changing_a_shifts_sessions_from_a_date_keeps_earlier_days_as_they_were`, `test_a_units_default_shift_changes_on_a_date`. |
 | Weekends | ✅ | Configurable weekend days per company. |
 | Shifts: create, edit, assign | ✅ | Shifts are ordered sets of timetables. |
-| Different shifts on different weekdays | 🟡 | Only through roster overrides; no weekly pattern. |
-| Shifts that cross midnight | ❌ | Not supported. |
-| Historical timetable configurations | ❌ | Edits overwrite. |
+| Different shifts on different weekdays | ✅ | A shift can set sessions per weekday (e.g. Saturday mornings); days without sessions are its rest days. Test: `test_a_weekday_pattern_makes_saturday_a_half_day`. |
+| Shifts that cross midnight | ✅ | A session ending at or before its start (22:00–06:00) belongs to the day it starts; check-in after midnight stays on that day while the session is open; missed punches, admin edits, reports and reminders follow. Tests: `test_an_overnight_session_belongs_to_the_day_it_starts`, `test_a_missed_overnight_check_out_lands_on_the_next_morning`. |
+| Historical timetable configurations | 🟡 | Which sessions a shift has is versioned by date. A session's own times still edit in place; lateness is stored on each punch when it is made, so past lateness never changes. |
 | Work locations | ✅ ➕ | Circle or polygon geofences, Wi-Fi IP ranges, rotating entrance QR codes; assigned to units or people. Position can be set by pasting a Google Maps link, short links included (`POST /locations/map-link`; only Google Maps addresses are fetched). Test file: `WorkSiteMapLinkTest`. |
 
 ## §6 Leave
@@ -204,7 +206,7 @@ but the audit log keeps what they were (🟡).
 | Super admin web | ✅ companies, creation, status, suspend / activate, admin password reset. | 🟡 monitoring (see §3). |
 | Tenant admin web | ✅ dashboard, employees, structure, sites, schedules, roster, holidays, attendance, leave, missed punches, overtime, check-ins, reports, announcements, settings. | — |
 | Supervisor web | ✅ same app, limited by permissions and department scope. | — |
-| Staff web portal | ✅ personal dashboard, attendance, calendar, leave balances with history, **leave requests** (apply with the approver shown, follow, withdraw while pending), account. | 🟡 Missed-punch and overtime requests are phone-only. |
+| Staff web portal | ✅ personal dashboard, attendance, calendar, leave balances with history, **leave, missed-punch and overtime requests** (apply with the approver shown, follow, withdraw while pending; a calendar day opens them pre-filled), profile (phone, photo), forgot password. | Check-in itself is phone-only, by design. |
 | Phone app | ✅ sign-in (with invite QR), home, check-in / out, GPS map, schedule, history, monthly report, balances, leave, missed punch, overtime, request status, notifications, profile, English / Khmer. ➕ HR mode for admins and supervisors (team today, approvals, employees, announcements). | ❌ NFC. |
 
 ## §13 Security
@@ -218,7 +220,7 @@ database credentials, database TLS between servers (configuration), automated se
 
 ## §15 Acceptance tests
 
-76 backend feature tests (522 assertions) run against real PostgreSQL databases
+93 backend feature tests (660 assertions) run against real PostgreSQL databases
 (`php artisan test`). Phone app: 18 unit tests (`npm test`). Web: type checks only.
 
 | Area | Criterion | Test / status |
@@ -231,7 +233,7 @@ database credentials, database TLS between servers (configuration), automated se
 | | Duplicates prevented, GPS and IP recorded | ✅ `test_the_same_punch_cannot_be_recorded_twice_and_the_server_seen_ip_is_stored` |
 | | Respects shifts | ✅ `test_clock_in_opens_one_hour_before_the_session`, `test_missing_the_morning_still_lets_you_clock_in_for_the_afternoon` |
 | | NFC tags validated | ❌ not built |
-| | Overnight shifts | ❌ not built |
+| | Overnight shifts | ✅ `test_an_overnight_session_belongs_to_the_day_it_starts`, `test_a_missed_overnight_check_out_lands_on_the_next_morning` |
 | Leave | Balances, approval uses balance, rejection does not | ✅ `test_head_approves_balance_is_used_…`, `test_rejected_requests_tell_the_staff_member_why`, `test_leave_beyond_the_balance_is_refused` |
 | | Yearly reset keeps history | ✅ `test_balances_renew_every_year_and_old_years_are_kept`, `test_a_new_leave_year_opens_with_its_own_grant_and_old_rows_stay`, `test_every_change_is_a_ledger_row_and_the_balance_always_matches_it` |
 | | Ineligible employees refused | 🟡 balance and active-type checks only; no eligibility rules |
@@ -293,14 +295,14 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 | 1 | ✅ **Audit log** (done 1 Dec 2026): `audit_logs` and `platform_audit_logs`, web viewers. | §7.4, §13, rule 12 | M | — |
 | 2 | ✅ **Leave ledger** (done 1 Dec 2026): `leave_balance_transactions`, history on web and phone, opening entries for old balances. | §6.3, §11.2 | M | 1 |
 | 3 | ✅ **Employment history** (done 1 Dec 2026): `employment_history` with effective dates and reasons, web and phone. | §4, §11.2 | S | 1 |
-| 4 | **Effective-dated schedules**: shift assignments with start / end dates for people and units, weekly patterns per weekday, timetable versions so past reports keep the rules then in force, explicit break periods. | §5.2–5.4 | L | 3 |
-| 5 | **Overnight shifts**: work date anchored to the session start, punch windows across midnight, reports. | §5.3, §9.2 | M | 4 |
+| 4 | ✅ **Effective-dated schedules** (done 2 Dec 2026): dated shift for people (job history) and units, dated shift versions with weekday patterns, unpaid breaks. Still open: dated session times and company-default history. | §5.2–5.4 | L | 3 |
+| 5 | ✅ **Overnight shifts** (done 2 Dec 2026): work date anchored to the session start, punch windows across midnight, reports, reminders. | §5.3, §9.2 | M | 4 |
 | 6 | **NFC attendance**: `nfc_tags` per site, admin registration, phone reading (react-native-nfc-manager), signed rotating payloads, replay protection, tests. | §8.4 | M | decision 8 |
 | 7 | ✅ **Reports** (done 1 Dec 2026): daily report of late, early, absent, missing-punch and leave days; Excel and print/PDF; filters by status, leave type, shift, site and employee on the web. Still open: a repeat-missed-punch report. | §9 | M | 4 |
 | 8 | **Leave rules**: eligibility (minimum service, probation), company-defined leave year, per-request limits (decisions 3–5). | §6.1, §6.3 | M | 2 |
 | 9 | ✅ **Holidays** (done 1 Dec 2026): switch off, automatic yearly import with admin notification. Still open: a curated official source (decision 6). | §5.1 | S | decision 6 |
-| 10 | **Accounts**: self-service password reset (email or SMS code, or request to HR), staff profile edits (phone, photo). (Done 1 Dec 2026: staff leave requests and balances on the web portal.) | §2.2, §3.4, §12.1 | M | — |
-| 11 | **Platform monitoring**: company sizes, database sizes, push failures and failed company setups in the platform owner's dashboard. | §3.1, §11.1 | M | — |
+| 10 | ✅ **Accounts** (done 1–2 Dec 2026): forgot password by email code or HR, staff phone and photo, all staff requests on the web. Still open: SMS codes. | §2.2, §3.4, §12.1 | M | — |
+| 11 | ✅ **Platform monitoring** (done 2 Dec 2026): company sizes, database sizes, push delivery and failed company setups on the platform owner's Monitoring page. | §3.1, §11.1 | M | — |
 | 12 | **Tests**: web component tests (Vitest), phone screen tests, committed browser end-to-end tests, load test of the 08:00 check-in peak. | §14 phase 9 | M | — |
 | 13 | **Hardening**: per-company database credentials (decision 1), database TLS, OpenAPI file, dependency and container scanning in CI. | §13, rule 13 | M | decision 1 |
 
@@ -311,3 +313,4 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 | 2026-12-01 | Audit against the master plan; documentation folder; Docker and deployment files (tested end to end); backup and restore scripts; `platform:owner` command; tests for duplicate punches, server-side IP and provisioning recovery; HR mode in the phone app. |
 | 2026-12-01 | Roadmap 1–3: audit log (company and platform), leave ledger, job history, each with API, web, phone and demo, and tests. Work sites from a Google Maps link; the demo company's head office is the KHCOLO office. Fix: nobody is counted absent before their first day. README walkthrough with screenshots. |
 | 2026-12-01 | Roadmap 7 and 9, part of 10: daily report, Excel and print/PDF, report filters (status, leave type, shift, site, employee); holidays can be switched off and are imported automatically every year; staff request and withdraw leave on the web. Fix: the work calendar no longer keeps stale holidays and rosters in long-running workers. |
+| 2026-12-02 | Roadmap 4, 5, 10 and 11: dated shift changes (people, units, shift sessions), weekday patterns, overnight sessions, unpaid breaks; forgot password (email code or HR); staff phone and photo; missed-punch and overtime requests on the staff web portal; platform Monitoring page with push delivery counts and failed setups. |
