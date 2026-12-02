@@ -27,10 +27,13 @@ export type Department = {
 };
 
 export type Timetable = {
-  id: number; name: string; start_time: string; end_time: string; checkin_opens_before: number; late_grace_minutes: number;
+  id: number; name: string; start_time: string; end_time: string; break_minutes: number; checkin_opens_before: number; late_grace_minutes: number;
   checkout_closes_after: number; require_checkout: boolean;
 };
-export type Shift = { id: number; name: string; color: string | null; is_default: boolean; timetables: Timetable[] };
+/** Sessions per weekday (0 = Sunday … 6 = Saturday); a day left out is a rest day. */
+export type WeekPattern = Record<string, number[]>;
+export type ShiftVersion = { effective_from: string | null; timetable_ids: number[]; weekdays: WeekPattern | null; reason: string | null; upcoming: boolean };
+export type Shift = { id: number; name: string; color: string | null; is_default: boolean; timetables: Timetable[]; weekdays: WeekPattern | null; versions?: ShiftVersion[] };
 export type Holiday = { id: number; date: string; name: string; local_name: string | null; type: string; source: string; active: boolean };
 export type Location = {
   id: number; name: string; code: string | null; address: string | null; kind: 'circle' | 'polygon'; latitude: number | null; longitude: number | null;

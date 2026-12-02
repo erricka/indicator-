@@ -1,9 +1,9 @@
-import { addDays, hm, isoAt, isoNow, minOf, monthEnd, nowMinutes, range, timeOf, today, toMin } from './clock';
+import { addDays, hm, isoAt, isoNow, minOf, monthEnd, range, timeOf, today, toMin } from './clock';
 import { jobStart, jobsOf, trackJob } from './jobs';
 import { listChanges, trackCompany, trackPlatform } from './changes';
 import {
   approverFor, balances, classify, countDays, dayInfo, descendants, fail, HttpError, invalid, isAdmin, managedDepartmentIds, manages, monthly,
-  nextAction, nextId, notify, personRef, PRESENT, punchesOn, shiftFor, timetablesOf, visibleUsers, workedMinutes, type DayRow,
+  currentWorkDay, endMin, nextAction, nextId, notify, overnight, sessionMinute, personRef, PRESENT, shiftFor, timetablesOf, visibleUsers, workedMinutes, type DayRow,
 } from './domain';
 import type { Company, Correction, Leave, Overtime, Role, State, Tenant, User } from './model';
 import { PERMISSIONS } from './model';
@@ -56,24 +56,22 @@ function deptRes(c: Company) {
     return { id: d.id, name: d.name, code: d.code, kind: d.kind, parent_id: d.parent_id, head: head ? { id: head.id, name: head.name, employee_code: head.employee_code } : null, default_shift_id: d.default_shift_id, members_count: c.users.filter((u) => u.department_id === d.id && u.status === 'active').length, location_ids: d.location_ids };
   });
 }
-const shiftRes = (c: Company) => c.shifts.map((s) => ({ ...s, timetables: timetablesOf(c, s) })).sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.name.localeCompare(b.name));
+const shiftRes = (c: Company) => c.shifts.map((s) => ({ ...s, weekdays: s.weekdays ?? null, versions: [], timetables: timetablesOf(c, s).map((t) => ({ break_minutes: 0, ...t })) })).sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.name.localeCompare(b.name));
 const siteRes = (c: Company) => c.sites.map(({ qr: _qr, ...s }) => s).sort((a, b) => a.name.localeCompare(b.name));
 
 /* ---------------------------------------------------------- attendance */
 function todayPayload(c: Company, u: User) {
-  const date = today();
-  const day = dayInfo(c, u, date);
-  const punches = punchesOn(c, u, date);
-  const nx = nextAction(day, punches);
+  const { date, day, punches, nowMin } = currentWorkDay(c, u);
+  const nx = nextAction(day, punches, nowMin);
   const sum = (p?: (typeof punches)[number]) => (p ? { id: p.id, type: p.type, at: p.at, status: p.status, offset_minutes: p.offset_minutes, mode: p.mode, source: p.source, verified_by: p.verified_by, location: p.location_id, distance_meters: p.distance_meters } : null);
   const sites = u.location_ids.length ? c.sites.filter((s) => u.location_ids.includes(s.id)) : c.departments.find((d) => d.id === u.department_id)?.location_ids.length ? c.sites.filter((s) => c.departments.find((d) => d.id === u.department_id)!.location_ids.includes(s.id)) : c.sites;
   const rules = u.attendance_rules as { allowed_modes?: string[] | null; require_selfie?: boolean | null };
   return {
     date, working: day.working, reason: day.reason, holiday: day.holiday, shift: day.shift ? { id: day.shift.id, name: day.shift.name } : null,
-    sessions: day.timetables.map((t) => ({ timetable_id: t.id, name: t.name, start: t.start_time.slice(0, 5), end: t.end_time.slice(0, 5), in: sum(punches.find((p) => p.timetable_id === t.id && p.type === 'in')), out: sum(punches.find((p) => p.timetable_id === t.id && p.type === 'out')) })),
+    sessions: day.timetables.map((t) => ({ timetable_id: t.id, name: t.name, start: t.start_time.slice(0, 5), end: t.end_time.slice(0, 5), overnight: overnight(t), in: sum(punches.find((p) => p.timetable_id === t.id && p.type === 'in')), out: sum(punches.find((p) => p.timetable_id === t.id && p.type === 'out')) })),
     extra_punches: punches.filter((p) => p.timetable_id === null).map(sum),
     next: nx ? { type: nx.type, timetable_id: nx.timetable?.id ?? null, label: `${nx.type === 'in' ? 'Clock In' : 'Clock Out'}${nx.timetable ? ` · ${nx.timetable.name}` : ''}`, open: nx.open, opens_at: nx.opensAt !== null ? isoAt(date, nx.opensAt) : null, closes_at: nx.closesAt !== null ? isoAt(date, nx.closesAt) : null, scheduled_at: nx.scheduledAt !== null ? isoAt(date, nx.scheduledAt) : null } : null,
-    worked_minutes: workedMinutes(punches, true),
+    worked_minutes: workedMinutes(punches, true, day.timetables),
     rules: { verification: c.settings.checkin_verification, allowed_modes: rules.allowed_modes ?? c.settings.allowed_modes, require_selfie: rules.require_selfie ?? c.settings.require_selfie, max_gps_accuracy_meters: c.settings.max_gps_accuracy_meters },
     locations: sites.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, address: s.address, kind: s.kind, latitude: s.latitude, longitude: s.longitude, radius_meters: s.radius_meters, polygon: s.polygon })),
     server_time: isoNow(), timezone: 'Asia/Phnom_Penh',
@@ -90,9 +88,8 @@ function distance(a: { latitude: number; longitude: number }, b: { latitude: num
 
 function punch(x: Ctx) {
   const { c, actor: u, body } = x;
-  const date = today();
-  const day = dayInfo(c, u, date);
-  const nx = nextAction(day, punchesOn(c, u, date));
+  const { date, day, punches: done, nowMin } = currentWorkDay(c, u);
+  const nx = nextAction(day, done, nowMin);
   if (!nx) fail(422, 'NOTHING_TO_PUNCH', 'You have finished all your sessions for today.');
   if (!nx!.open) fail(422, 'NOT_OPEN_YET', `${nx!.timetable?.name ?? 'Check-in'} opens at ${hm(nx!.opensAt!)}.`);
   const mode = (str(body.mode) || 'office') as 'office' | 'remote' | 'field';
@@ -112,13 +109,12 @@ function punch(x: Ctx) {
     if (ranked[0].d <= ranked[0].s.radius_meters + Math.min(num(body.accuracy) ?? 0, 30)) verified = 'gps';
     else if (c.settings.checkin_verification === 'gps') fail(422, 'OUTSIDE_AREA', `You are ${dist > 1000 ? `${(dist / 1000).toFixed(1)} km` : `${dist} m`} from ${ranked[0].s.name}. Move inside the area to check in.`);
   } else if (mode !== 'office') verified = 'gps';
-  const nowMin = nowMinutes();
   let status = 'normal';
   let offset = 0;
   if (!day.working) status = 'rest_day';
   else if (nx!.timetable) {
     const tt = nx!.timetable;
-    offset = Math.round(nx!.type === 'in' ? nowMin - toMin(tt.start_time) : nowMin - toMin(tt.end_time));
+    offset = Math.round(nx!.type === 'in' ? nowMin - toMin(tt.start_time) : nowMin - toMin(tt.end_time) - (overnight(tt) ? 1440 : 0));
     status = nx!.type === 'in' ? (offset > tt.late_grace_minutes ? 'late' : 'normal') : offset < 0 ? 'early' : 'normal';
   }
   const p = {
@@ -369,8 +365,8 @@ const tenantRoutes: Route[] = [
       const cr = r as Correction;
       const owner = find(x.c.users, String(cr.user_id));
       const tt = x.c.timetables.find((t) => t.id === cr.timetable_id);
-      const min = toMin(cr.requested_time);
-      const off = tt ? (cr.punch_type === 'in' ? min - toMin(tt.start_time) : min - toMin(tt.end_time)) : 0;
+      const min = sessionMinute(tt, toMin(cr.requested_time));
+      const off = tt ? (cr.punch_type === 'in' ? min - toMin(tt.start_time) : min - endMin(tt)) : 0;
       const p = { id: nextId(x.c), user_id: owner.id, work_date: cr.work_date, timetable_id: cr.timetable_id, type: cr.punch_type, at: isoAt(cr.work_date, min), status: tt ? (cr.punch_type === 'in' ? (off > tt.late_grace_minutes ? 'late' : 'normal') : off < 0 ? 'early' : 'normal') : 'normal', offset_minutes: off, mode: 'office' as const, source: 'correction', verified_by: null, latitude: null, longitude: null, accuracy: null, ip: null, location_id: null, distance_meters: null, has_selfie: false, note: cr.reason };
       x.c.punches.push(p);
       cr.punch_id = p.id;
@@ -536,13 +532,14 @@ const tenantRoutes: Route[] = [
   R('PATCH', '/departments/:id', (x) => (need(x, 'settings.manage'), ok({ data: Object.assign(find(x.c.departments, x.p[0]), x.body) }))),
   R('DELETE', '/departments/:id', (x) => { need(x, 'settings.manage'); const id = Number(x.p[0]); if (x.c.departments.some((d) => d.parent_id === id)) fail(422, 'HAS_CHILDREN', 'Move or remove its sub-units first.'); x.c.departments = x.c.departments.filter((d) => d.id !== id); x.c.users.filter((u) => u.department_id === id).forEach((u) => (u.department_id = null)); return { status: 204 }; }),
 
-  R('GET', '/timetables', (x) => ok({ data: [...x.c.timetables].sort((a, b) => a.start_time.localeCompare(b.start_time)) })),
+  R('GET', '/timetables', (x) => ok({ data: [...x.c.timetables].map((t) => ({ break_minutes: 0, ...t })).sort((a, b) => a.start_time.localeCompare(b.start_time)) })),
   R('POST', '/timetables', (x) => { need(x, 'settings.manage'); required(x.body, 'name', 'start_time', 'end_time'); const t = { id: nextId(x.c), checkin_opens_before: 60, late_grace_minutes: 10, checkout_closes_after: 240, require_checkout: true, ...x.body, start_time: `${str(x.body.start_time).slice(0, 5)}:00`, end_time: `${str(x.body.end_time).slice(0, 5)}:00` } as Company['timetables'][number]; x.c.timetables.push(t); return ok({ data: t }, 201); }),
   R('PATCH', '/timetables/:id', (x) => { need(x, 'settings.manage'); const t = find(x.c.timetables, x.p[0]); Object.assign(t, x.body); if (x.body.start_time) t.start_time = `${str(x.body.start_time).slice(0, 5)}:00`; if (x.body.end_time) t.end_time = `${str(x.body.end_time).slice(0, 5)}:00`; return ok({ data: t }); }),
   R('DELETE', '/timetables/:id', (x) => (need(x, 'settings.manage'), (x.c.timetables = x.c.timetables.filter((t) => t.id !== Number(x.p[0]))), x.c.shifts.forEach((s) => (s.timetable_ids = s.timetable_ids.filter((i) => i !== Number(x.p[0])))), { status: 204 })),
   R('GET', '/shifts', (x) => ok({ data: shiftRes(x.c) })),
-  R('POST', '/shifts', (x) => { need(x, 'settings.manage'); required(x.body, 'name', 'timetable_ids'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); x.c.shifts.push({ id: nextId(x.c), name: str(x.body.name), color: str(x.body.color) || null, is_default: !!x.body.is_default, timetable_ids: x.body.timetable_ids as number[] }); return ok({ data: x.c.shifts.at(-1) }, 201); }),
-  R('PATCH', '/shifts/:id', (x) => { need(x, 'settings.manage'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); return ok({ data: Object.assign(find(x.c.shifts, x.p[0]), x.body) }); }),
+  R('POST', '/shifts', (x) => { need(x, 'settings.manage'); required(x.body, 'name', 'timetable_ids'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); x.c.shifts.push({ id: nextId(x.c), name: str(x.body.name), color: str(x.body.color) || null, is_default: !!x.body.is_default, timetable_ids: x.body.timetable_ids as number[], weekdays: (x.body.weekdays as Record<string, number[]> | null) ?? null }); return ok({ data: x.c.shifts.at(-1) }, 201); }),
+  // The demo applies shift changes at once (the API dates them with effective_from).
+  R('PATCH', '/shifts/:id', (x) => { need(x, 'settings.manage'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); const { effective_from: _f, change_reason: _r, ...b } = x.body; return ok({ data: Object.assign(find(x.c.shifts, x.p[0]), b) }); }),
   R('DELETE', '/shifts/:id', (x) => (need(x, 'settings.manage'), (x.c.shifts = x.c.shifts.filter((s) => s.id !== Number(x.p[0]))), { status: 204 })),
 
   R('GET', '/holidays', (x) => { const y = x.q.get('year') ?? today().slice(0, 4); return ok({ data: x.c.holidays.filter((h) => h.date.startsWith(y)).map((h) => ({ ...h, active: h.active !== false })).sort((a, b) => a.date.localeCompare(b.date)) }); }),
@@ -609,8 +606,8 @@ const tenantRoutes: Route[] = [
     required(x.body, 'user_id', 'work_date', 'type', 'time', 'reason');
     const u = find(x.c.users, str(x.body.user_id));
     const tt = x.c.timetables.find((t) => t.id === num(x.body.timetable_id)) ?? null;
-    const min = toMin(str(x.body.time));
-    const off = tt ? (x.body.type === 'in' ? min - toMin(tt.start_time) : min - toMin(tt.end_time)) : 0;
+    const min = sessionMinute(tt, toMin(str(x.body.time)));
+    const off = tt ? (x.body.type === 'in' ? min - toMin(tt.start_time) : min - endMin(tt)) : 0;
     const p = { id: nextId(x.c), user_id: u.id, work_date: str(x.body.work_date), timetable_id: tt?.id ?? null, type: str(x.body.type) as 'in', at: isoAt(str(x.body.work_date), min), status: tt ? (x.body.type === 'in' ? (off > tt.late_grace_minutes ? 'late' : 'normal') : off < 0 ? 'early' : 'normal') : 'normal', offset_minutes: off, mode: 'office' as const, source: 'manual', verified_by: null, latitude: null, longitude: null, accuracy: null, ip: null, location_id: null, distance_meters: null, has_selfie: false, note: str(x.body.reason) };
     x.c.punches.push(p);
     x.c.audits.unshift({ id: nextId(x.c), employee_id: u.id, actor_id: x.actor.id, action: 'create', before: null, after: { work_date: p.work_date, type: p.type, punched_at: p.at, status: p.status }, reason: str(x.body.reason), created_at: isoNow() });
@@ -622,8 +619,8 @@ const tenantRoutes: Route[] = [
     const p = find(x.c.punches, x.p[0]);
     const before = { work_date: p.work_date, type: p.type, punched_at: p.at, status: p.status };
     const tt = x.c.timetables.find((t) => t.id === p.timetable_id);
-    const min = toMin(str(x.body.time));
-    const off = tt ? (p.type === 'in' ? min - toMin(tt.start_time) : min - toMin(tt.end_time)) : 0;
+    const min = sessionMinute(tt, toMin(str(x.body.time)));
+    const off = tt ? (p.type === 'in' ? min - toMin(tt.start_time) : min - endMin(tt)) : 0;
     Object.assign(p, { at: isoAt(p.work_date, min), offset_minutes: off, status: tt ? (p.type === 'in' ? (off > tt.late_grace_minutes ? 'late' : 'normal') : off < 0 ? 'early' : 'normal') : p.status });
     x.c.audits.unshift({ id: nextId(x.c), employee_id: p.user_id, actor_id: x.actor.id, action: 'update', before, after: { work_date: p.work_date, type: p.type, punched_at: p.at, status: p.status }, reason: str(x.body.reason), created_at: isoNow() });
     return ok({ data: adminPunch(x.c, p) });
