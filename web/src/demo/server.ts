@@ -702,6 +702,46 @@ function parseToken(raw: string) {
   return { typ: typ as 'central' | 'tenant', uid: Number(uid), code };
 }
 
+/* ------------------------------------------------------- forgot password */
+// Codes live only in this page's memory; the demo shows the code instead of emailing it.
+const resetCodes = new Map<string, { code: string; expires: number; attempts: number }>();
+function companyUser(state: State, body: Body) {
+  const t = state.tenants.find((x) => x.code === str(body.company).trim().toLowerCase() && x.status === 'active');
+  const c = t ? state.companies[t.code] : undefined;
+  const login = str(body.username).trim().toLowerCase();
+  const u = c?.users.find((x) => x.status === 'active' && (x.employee_code.toLowerCase() === login || x.email?.toLowerCase() === login));
+  return t && c && u ? { t, c, u } : null;
+}
+function forgotPassword(state: State, body: Body): Result {
+  required(body, 'company', 'username');
+  const message = 'If those details match an account, we have emailed it a code. No email on the account? We have asked HR to reset your password.';
+  const found = companyUser(state, body);
+  if (!found) return ok({ message, code_length: 6 });
+  const { t, c, u } = found;
+  if (u.email) {
+    const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
+    resetCodes.set(`${t.code}:${u.id}`, { code, expires: Date.now() + 15 * 60_000, attempts: 0 });
+    return ok({ message, code_length: 6, demo_code: code });
+  }
+  const helpers = c.users.filter((x) => x.id !== u.id && x.status === 'active' && (x.role === 'admin' || (x.role === 'supervisor' && manages(c, x, u))));
+  notify(c, helpers.map((x) => x.id), 'password.help', 'Password reset requested', `${u.name} (${u.employee_code}) cannot sign in and asks for a new password. Reset it on their employee page.`, 'employees');
+  return ok({ message, code_length: 6 });
+}
+function resetPassword(state: State, body: Body): Result {
+  required(body, 'company', 'username', 'code', 'password');
+  if (str(body.password).length < 8) invalid('password', 'The password field must be at least 8 characters.');
+  if (str(body.password) !== str(body.password_confirmation)) invalid('password', 'The password field confirmation does not match.');
+  const found = companyUser(state, body);
+  const entry = found ? resetCodes.get(`${found.t.code}:${found.u.id}`) : undefined;
+  if (!found || !entry || entry.expires < Date.now() || entry.attempts >= 5 || entry.code !== str(body.code).trim()) {
+    if (entry) entry.attempts++;
+    fail(422, 'INVALID_CODE', 'That code is wrong or has expired. Ask for a new one.');
+  }
+  resetCodes.delete(`${found!.t.code}:${found!.u.id}`);
+  Object.assign(found!.u, { password: str(body.password), must_change_password: false });
+  return ok({ message: 'Password changed. Sign in with your new password.' });
+}
+
 function auth(state: State, body: Body): Result {
   if (body.grant_type === 'refresh_token') {
     const t = parseToken(str(body.refresh_token));
@@ -729,6 +769,8 @@ function auth(state: State, body: Body): Result {
 export function handle(state: State, method: string, path: string, q: URLSearchParams, body: Body, authorization: string | null): Result {
   try {
     if (path === '/auth/token' && method === 'POST') return auth(state, body);
+    if (path === '/auth/password/forgot' && method === 'POST') return forgotPassword(state, body);
+    if (path === '/auth/password/reset' && method === 'POST') return resetPassword(state, body);
     if (path === '/auth/logout') return ok({ message: 'Signed out.' });
     const raw = authorization?.replace(/^Bearer /, '');
     if (!raw) return { status: 401, json: { message: 'Unauthenticated.' } };

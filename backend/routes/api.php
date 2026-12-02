@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->name('v1.')->group(function () {
     Route::post('auth/token', [AuthController::class, 'token'])->middleware('throttle:auth')->name('auth.token');
     Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
+    Route::post('auth/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:password-reset')->name('auth.password.forgot');
+    Route::post('auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:password-reset')->name('auth.password.reset');
 
     Route::middleware(['auth:api', 'throttle:api'])->group(function () {
         Route::get('me', [AuthController::class, 'me'])->name('me');

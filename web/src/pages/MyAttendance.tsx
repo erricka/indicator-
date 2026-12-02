@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { LeaveHistoryDrawer } from '@/components/LeaveHistory';
-import { ChevronLeft, ChevronRight, Smartphone } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Fingerprint, Plane, Smartphone, Timer } from 'lucide-react';
 import { useState } from 'react';
 import { DayChip, DayDetail, isRestDay } from '@/components/attendance';
 import { MonthGrid } from '@/components/MonthGrid';
-import { MyLeaveCard } from '@/components/MyLeave';
+import { MyRequestsCard, RequestModal, type Ask } from '@/components/MyRequests';
 import { Button, Card, Drawer, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useTenantUser } from '@/lib/auth';
@@ -21,6 +21,7 @@ export function MyAttendancePage() {
   const grid = useQuery({ queryKey: ['my-grid', month], queryFn: () => api<{ data: GridRow[] }>('/reports/grid', { query: { from, to, user_id: me.user.id } }).then((r) => r.data[0]) });
   const summary = useQuery({ queryKey: ['my-monthly', month], queryFn: () => api<{ data: MonthlyRow[] }>('/reports/monthly', { query: { month, user_id: me.user.id } }).then((r) => r.data[0]) });
   const [history, setHistory] = useState<Balance | null>(null);
+  const [ask, setAsk] = useState<Ask>(null);
   const balances = useQuery({ queryKey: ['balances', 'me'], queryFn: () => api<{ data: Balance[] }>('/leave/balances').then((r) => r.data) });
   const shift = (n: number) => { const d = parse(from); setMonth(monthKey(new Date(d.getFullYear(), d.getMonth() + n, 1))); };
   const s = summary.data;
@@ -28,7 +29,7 @@ export function MyAttendancePage() {
 
   return (
     <div className="pb-10">
-      <PageHeader title={tr('My Attendance')} subtitle={tr('Your days, hours and leave. Request leave here; check in with the mobile app.')} actions={
+      <PageHeader title={tr('My Attendance')} subtitle={tr('Your days, hours and requests. Check in and out with the mobile app.')} actions={
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" onClick={() => shift(-1)} aria-label={tr('Previous month')}><ChevronLeft className="size-4" /></Button>
           <div className="min-w-40 text-center text-[15px] font-semibold text-ink">{fmt.month(month)}</div>
@@ -56,11 +57,23 @@ export function MyAttendancePage() {
               ))}
             </div>
           </Card>
-          <MyLeaveCard balances={balances.data} />
-          <Card className="flex items-center gap-3 p-5"><Smartphone className="size-8 shrink-0 text-brand-500" /><div className="text-sm text-muted">{tr('Check in, ask for overtime or fix a missed punch in the')} <b className="text-ink">{tr('KHCOLO Atten')}</b> {tr('app.')}</div></Card>
+          <MyRequestsCard onAsk={setAsk} />
+          <Card className="flex items-center gap-3 p-5"><Smartphone className="size-8 shrink-0 text-brand-500" /><div className="text-sm text-muted">{tr('Check in and out with the')} <b className="text-ink">{tr('KHCOLO Atten')}</b> {tr('app.')}</div></Card>
         </div>
       </div>
-      <Drawer open={!!open} onClose={() => setOpen(null)} title={open ? fmt.dayLong(open.date) : ''}>{open && <DayDetail day={open} />}</Drawer>
+      <Drawer
+        open={!!open}
+        onClose={() => setOpen(null)}
+        title={open ? fmt.dayLong(open.date) : ''}
+        footer={open && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" icon={<Fingerprint className="size-4" />} onClick={() => { setAsk({ kind: 'missed', date: open.date }); setOpen(null); }}>{tr('Fix a missed punch')}</Button>
+            <Button size="sm" icon={<Timer className="size-4" />} onClick={() => { setAsk({ kind: 'overtime', date: open.date }); setOpen(null); }}>{tr('Request overtime')}</Button>
+            <Button size="sm" icon={<Plane className="size-4" />} onClick={() => { setAsk({ kind: 'leave', date: open.date }); setOpen(null); }}>{tr('Request leave')}</Button>
+          </div>
+        )}
+      >{open && <DayDetail day={open} />}</Drawer>
+      {ask && <RequestModal ask={ask} balances={balances.data ?? []} onClose={() => setAsk(null)} />}
       <LeaveHistoryDrawer balanceId={history?.balance_id ?? null} title={history ? tr(history.name) : ''} onClose={() => setHistory(null)} />
     </div>
   );

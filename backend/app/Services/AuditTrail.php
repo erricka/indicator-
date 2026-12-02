@@ -26,6 +26,8 @@ class AuditTrail
 {
     private int $muted = 0;
 
+    private User|SuperAdmin|null $actingAs = null;
+
     public function __construct(private AuthFactory $auth) {}
 
     /**
@@ -182,8 +184,26 @@ class AuditTrail
      * The person already signed in for this request. Never starts sign-in on
      * its own, so model events outside a request stay side-effect free.
      */
+    /**
+     * Records on behalf of someone who is not signed in (for example a person
+     * resetting their own password with an emailed code).
+     */
+    public function actingAs(User|SuperAdmin $actor, callable $callback): mixed
+    {
+        $previous = $this->actingAs;
+        $this->actingAs = $actor;
+        try {
+            return $callback();
+        } finally {
+            $this->actingAs = $previous;
+        }
+    }
+
     private function actor(): User|SuperAdmin|null
     {
+        if ($this->actingAs !== null) {
+            return $this->actingAs;
+        }
         $guard = $this->auth->guard();
         $user = $guard->hasUser() ? $guard->user() : null;
 

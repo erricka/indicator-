@@ -17,7 +17,7 @@ import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-const SCREEN_FOR: Record<string, string> = { leave: '/leave', corrections: '/missed', overtime: '/overtime', notifications: '/notifications', team: '/team', attendance: '/' };
+const SCREEN_FOR: Record<string, string> = { leave: '/leave', corrections: '/missed', overtime: '/overtime', notifications: '/notifications', team: '/team', attendance: '/', employees: '/hr/employees' };
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -80,6 +80,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="sign-in" />
+        <Stack.Screen name="forgot-password" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
       <Stack.Protected guard={status === 'locked'}>
         <Stack.Screen name="unlock" />

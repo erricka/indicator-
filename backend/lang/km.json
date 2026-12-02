@@ -80,5 +80,14 @@
     "A change can take effect today at the latest.": "ការផ្លាស់ប្តូរអាចមានប្រសិទ្ធភាពយ៉ាងយូរត្រឹមថ្ងៃនេះ។",
     "A change cannot take effect before :date, when the current job period began.": "ការផ្លាស់ប្តូរមិនអាចមានប្រសិទ្ធភាពមុនថ្ងៃ :date ដែលជាថ្ងៃចាប់ផ្តើមដំណាក់កាលការងារបច្ចុប្បន្នបានទេ។",
     ":year public holidays added": "បានបន្ថែមថ្ងៃឈប់សម្រាកសាធារណៈឆ្នាំ :year",
-    ":count public holidays for :year were added to the calendar. Check the dates and switch off any your company works on.": "ថ្ងៃឈប់សម្រាកសាធារណៈ :count ថ្ងៃសម្រាប់ឆ្នាំ :year ត្រូវបានបន្ថែមទៅប្រតិទិន។ សូមពិនិត្យកាលបរិច្ឆេទ ហើយបិទថ្ងៃណាដែលក្រុមហ៊ុនរបស់អ្នកនៅតែធ្វើការ។"
+    ":count public holidays for :year were added to the calendar. Check the dates and switch off any your company works on.": "ថ្ងៃឈប់សម្រាកសាធារណៈ :count ថ្ងៃសម្រាប់ឆ្នាំ :year ត្រូវបានបន្ថែមទៅប្រតិទិន។ សូមពិនិត្យកាលបរិច្ឆេទ ហើយបិទថ្ងៃណាដែលក្រុមហ៊ុនរបស់អ្នកនៅតែធ្វើការ។",
+    "If those details match an account, we have emailed it a code. No email on the account? We have asked HR to reset your password.": "ប្រសិនបើព័ត៌មានទាំងនេះត្រូវនឹងគណនីណាមួយ យើងបានផ្ញើលេខកូដទៅអ៊ីមែលរបស់គណនីនោះ។ គណនីគ្មានអ៊ីមែល? យើងបានស្នើឱ្យផ្នែកធនធានមនុស្សកំណត់ពាក្យសម្ងាត់ថ្មីឱ្យអ្នក។",
+    "That code is wrong or has expired. Ask for a new one.": "លេខកូដនោះមិនត្រឹមត្រូវ ឬផុតកំណត់ហើយ។ សូមស្នើសុំលេខកូដថ្មី។",
+    "Password changed. Sign in with your new password.": "បានប្តូរពាក្យសម្ងាត់។ សូមចូលដោយប្រើពាក្យសម្ងាត់ថ្មីរបស់អ្នក។",
+    "Your KHCOLO Atten password code: :code": "លេខកូដពាក្យសម្ងាត់ KHCOLO Atten របស់អ្នក៖ :code",
+    "Reset your password": "កំណត់ពាក្យសម្ងាត់ឡើងវិញ",
+    "Hello :name, enter this code in the app to choose a new password:": "សួស្តី :name សូមបញ្ចូលលេខកូដនេះក្នុងកម្មវិធី ដើម្បីជ្រើសរើសពាក្យសម្ងាត់ថ្មី៖",
+    "The code works once, for :minutes minutes. If you did not ask for it, you can ignore this email; your password stays the same.": "លេខកូដនេះប្រើបានតែម្តង ក្នុងរយៈពេល :minutes នាទី។ ប្រសិនបើអ្នកមិនបានស្នើសុំទេ អ្នកអាចមិនអើពើអ៊ីមែលនេះ ពាក្យសម្ងាត់របស់អ្នកនៅដដែល។",
+    "Password reset requested": "មានសំណើកំណត់ពាក្យសម្ងាត់ឡើងវិញ",
+    ":name (:code) cannot sign in and asks for a new password. Reset it on their employee page.": ":name (:code) មិនអាចចូលបាន ហើយស្នើសុំពាក្យសម្ងាត់ថ្មី។ សូមកំណត់វាឡើងវិញនៅទំព័របុគ្គលិករបស់គាត់។"
 }
