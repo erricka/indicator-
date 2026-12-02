@@ -89,5 +89,7 @@
     "Hello :name, enter this code in the app to choose a new password:": "សួស្តី :name សូមបញ្ចូលលេខកូដនេះក្នុងកម្មវិធី ដើម្បីជ្រើសរើសពាក្យសម្ងាត់ថ្មី៖",
     "The code works once, for :minutes minutes. If you did not ask for it, you can ignore this email; your password stays the same.": "លេខកូដនេះប្រើបានតែម្តង ក្នុងរយៈពេល :minutes នាទី។ ប្រសិនបើអ្នកមិនបានស្នើសុំទេ អ្នកអាចមិនអើពើអ៊ីមែលនេះ ពាក្យសម្ងាត់របស់អ្នកនៅដដែល។",
     "Password reset requested": "មានសំណើកំណត់ពាក្យសម្ងាត់ឡើងវិញ",
-    ":name (:code) cannot sign in and asks for a new password. Reset it on their employee page.": ":name (:code) មិនអាចចូលបាន ហើយស្នើសុំពាក្យសម្ងាត់ថ្មី។ សូមកំណត់វាឡើងវិញនៅទំព័របុគ្គលិករបស់គាត់។"
+    ":name (:code) cannot sign in and asks for a new password. Reset it on their employee page.": ":name (:code) មិនអាចចូលបាន ហើយស្នើសុំពាក្យសម្ងាត់ថ្មី។ សូមកំណត់វាឡើងវិញនៅទំព័របុគ្គលិករបស់គាត់។",
+    "That photo could not be read. Use a JPG, PNG or WebP picture.": "មិនអាចអានរូបថតនោះបានទេ។ សូមប្រើរូបភាព JPG, PNG ឬ WebP។",
+    "Platform owners have no app profile.": "ម្ចាស់វេទិកាមិនមានប្រវត្តិរូបក្នុងកម្មវិធីទេ។"
 }

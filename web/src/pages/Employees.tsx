@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { PhotoPicker } from '@/components/PhotoPicker';
 import { JobHistory, RecordChanges } from '@/components/JobHistory';
 import { Copy, KeyRound, Pencil, QrCode, Search, UserPlus, Users } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -176,6 +177,8 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
     },
   });
   const err = (f: string) => fieldError(save.error, f);
+  const qc = useQueryClient();
+  const [avatar, setAvatar] = useState<string | null | undefined>(undefined);
   const managedDepartments = isManager ? departments.data : departments.data?.filter((d) => d.head?.id === me.user.id);
 
   return (
@@ -194,6 +197,15 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
       }
     >
       <div className="space-y-6">
+        {employee && (isManager || can('staff.create')) && (
+          <PhotoPicker<{ data: Employee }>
+            name={employee.name}
+            src={avatar === undefined ? (original?.avatar_url ?? null) : avatar}
+            endpoint={`/employees/${employee.id}/photo`}
+            size={72}
+            onSaved={(r) => { setAvatar(r.data.avatar_url); void qc.invalidateQueries({ queryKey: ['employees'] }); }}
+          />
+        )}
         {save.error && !Object.keys((save.error as { errors?: object }).errors ?? {}).length ? <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{errorText(save.error)}</div> : null}
         <section className="grid gap-4 sm:grid-cols-2">
           <Field label={tr('Full name')} error={err('name')}><Input value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!!employee && !isManager} /></Field>

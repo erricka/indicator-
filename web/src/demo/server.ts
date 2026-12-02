@@ -26,7 +26,7 @@ function userResource(c: Company, u: User, withSites = false) {
   return {
     id: u.id, employee_code: u.employee_code, name: u.name, email: u.email, phone: u.phone, role: u.role, permissions: PERMISSIONS[u.role],
     department: dept ? { id: dept.id, name: dept.name } : null, department_id: u.department_id, position: u.position, shift_id: u.shift_id,
-    hire_date: u.hire_date, status: u.status, language: u.language, attendance_rules: u.attendance_rules, avatar_url: null,
+    hire_date: u.hire_date, status: u.status, language: u.language, attendance_rules: u.attendance_rules, avatar_url: u.photo ?? null,
     must_change_password: u.must_change_password, last_login_at: u.last_login_at, ...(withSites ? { location_ids: u.location_ids } : {}),
   };
 }
@@ -512,6 +512,8 @@ const tenantRoutes: Route[] = [
     jobsOf(x.c).push({ id: jobsOf(x.c).length + 1, user_id: u.id, department_id: u.department_id, department_name: x.c.departments.find((d) => d.id === u.department_id)?.name ?? null, position: u.position, role: u.role, shift_id: u.shift_id, shift_name: x.c.shifts.find((s) => s.id === u.shift_id)?.name ?? null, status: u.status, effective_from: u.hire_date ?? today(), effective_to: null, reason: null, changed_by: { id: x.actor.id, name: x.actor.name }, recorded_at: isoNow() });
     return ok({ data: userResource(x.c, u), password: generated }, 201);
   }),
+  R('POST', '/employees/:id/photo', (x) => employeePhoto(x, true)),
+  R('DELETE', '/employees/:id/photo', (x) => employeePhoto(x, false)),
   R('PATCH', '/employees/:id', (x) => {
     need(x, 'staff.manage', 'checkin.control');
     const u = find(x.c.users, x.p[0]);
@@ -702,6 +704,14 @@ function parseToken(raw: string) {
   return { typ: typ as 'central' | 'tenant', uid: Number(uid), code };
 }
 
+function employeePhoto(x: Ctx, set: boolean): Result {
+  const u = find(x.c.users, x.p[0]);
+  if (!(x.can('staff.manage') || (x.can('staff.create') && manages(x.c, x.actor, u)))) fail(403, 'FORBIDDEN', 'This action is unauthorized.');
+  if (set && (typeof x.body.photo !== 'string' || !x.body.photo.startsWith('data:image/'))) invalid('photo', 'The photo field must be an image.');
+  u.photo = set ? str(x.body.photo) : null;
+  return ok({ data: userResource(x.c, u, true) });
+}
+
 /* ------------------------------------------------------- forgot password */
 // Codes live only in this page's memory; the demo shows the code instead of emailing it.
 const resetCodes = new Map<string, { code: string; expires: number; attempts: number }>();
@@ -793,8 +803,22 @@ export function handle(state: State, method: string, path: string, q: URLSearchP
     const actor = c?.users.find((u) => u.id === t.uid);
     if (!tenant || !c || !actor || actor.status !== 'active' || tenant.status !== 'active') return { status: 401, json: { message: 'Unauthenticated.' } };
     if (path === '/me' && method === 'PATCH') {
-      if (!['en', 'km'].includes(str(body.language))) return { status: 422, json: { message: 'The selected language is invalid.' } };
-      actor.language = str(body.language) as 'en' | 'km';
+      if ('language' in body) {
+        if (!['en', 'km'].includes(str(body.language))) return { status: 422, json: { message: 'The selected language is invalid.' } };
+        actor.language = str(body.language) as 'en' | 'km';
+      }
+      if ('phone' in body) {
+        const phone = body.phone === null ? '' : str(body.phone).trim();
+        if (phone && !/^\+?[0-9][0-9 ()-]{5,28}$/.test(phone)) return { status: 422, json: { message: 'The phone field format is invalid.', errors: { phone: ['The phone field format is invalid.'] } } };
+        actor.phone = phone || null;
+      }
+    }
+    if (path === '/me/photo') {
+      if (method === 'POST') {
+        if (typeof body.photo !== 'string' || !body.photo.startsWith('data:image/')) return { status: 422, json: { message: 'The photo field must be an image.', errors: { photo: ['The photo field must be an image.'] } } };
+        actor.photo = body.photo;
+      } else if (method === 'DELETE') actor.photo = null;
+      return ok({ type: 'tenant', user: userResource(c, actor), tenant: tenantResource(tenant) });
     }
     if (path === '/me') return ok({ type: 'tenant', user: userResource(c, actor), tenant: tenantResource(tenant) });
     if (path === '/me/password') {
