@@ -19,6 +19,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Throwable;
 
 /**
  * Super admin: companies hosted on the platform.
@@ -45,10 +46,16 @@ class TenantController extends Controller
     {
         $data = $request->validated();
         // One entry once the company exists, not one per setup step.
-        $result = $audit->quietly(fn () => $provisioner->create(
-            collect($data)->except('admins')->all(),
-            $data['admins'] ?? [],
-        ));
+        try {
+            $result = $audit->quietly(fn () => $provisioner->create(
+                collect($data)->except('admins')->all(),
+                $data['admins'] ?? [],
+            ));
+        } catch (Throwable $e) {
+            $audit->record('company.create_failed', null, null, ['code' => $data['code'], 'name' => $data['name'], 'error' => Str::limit($e->getMessage(), 300)], $data['code']);
+
+            throw $e;
+        }
         $tenant = $result['tenant'];
         $audit->record('company.created', $tenant, null, [
             ...$tenant->only(['name', 'code', 'database', 'plan', 'max_employees', 'max_admins', 'timezone', 'country_code']),

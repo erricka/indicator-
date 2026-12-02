@@ -1,4 +1,4 @@
-import { Building2, LogOut, Moon, Sun } from 'lucide-react';
+import { Activity, Building2, LogOut, Moon, Sun } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { Logo } from '@/components/Logo';
@@ -18,6 +18,9 @@ export function PlatformLayout() {
         <nav className="hidden items-center gap-1 sm:flex">
           <NavLink to="/platform" end className={({ isActive }) => cx('flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold', isActive ? 'bg-subtle text-ink' : 'text-muted hover:text-ink')}>
             <Building2 className="size-4" /> {tr('Companies')}
+          </NavLink>
+          <NavLink to="/platform/monitoring" className={({ isActive }) => cx('flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold', isActive ? 'bg-subtle text-ink' : 'text-muted hover:text-ink')}>
+            <Activity className="size-4" /> {tr('Monitoring')}
           </NavLink>
         </nav>
         <div className="ml-auto flex items-center gap-2">
