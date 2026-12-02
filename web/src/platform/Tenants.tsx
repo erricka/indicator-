@@ -96,7 +96,7 @@ function NewTenant({ onClose }: { onClose: () => void }) {
   );
   const copyAll = () => {
     if (!result) return;
-    const text = [`${result.data.name} is ready on KHCOLO Atten`, `Company code: ${result.data.code}`, ...result.admins.map((a) => `${a.name} — ID ${a.employee_code}${a.password ? ` — password ${a.password}` : ''}`)].join('\n');
+    const text = [`${result.data.name} is ready on KHCOLO Atten`, `Sign in: ${companyLoginUrl(result.data.code)}`, `Company code: ${result.data.code}`, ...result.admins.map((a) => `${a.name} — ID ${a.employee_code}${a.password ? ` — password ${a.password}` : ''}`)].join('\n');
     navigator.clipboard?.writeText(text).then(() => toast('success', tr('Copied sign-in details.')));
   };
   const e = (k: string) => fieldError(create.error, k);
@@ -166,4 +166,10 @@ function NewTenant({ onClose }: { onClose: () => void }) {
       )}
     </Drawer>
   );
+}
+
+/** The company's own sign-in page, with its company code filled in. */
+export function companyLoginUrl(code: string) {
+  const base = `${window.location.origin}${import.meta.env.VITE_DEMO === '1' ? `${window.location.pathname}#` : ''}`;
+  return `${base}/login?company=${encodeURIComponent(code)}`;
 }

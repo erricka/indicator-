@@ -1,19 +1,24 @@
 import { Building2, CheckCircle2, Eye, EyeOff, Lock, MapPin, ShieldCheck, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ForgotPassword } from '@/components/ForgotPassword';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { Logo } from '@/components/Logo';
-import { Avatar, Button, Chip, cx, Field, Input } from '@/components/ui';
+import { Avatar, Button, Chip, Field, Input } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { tr } from '@/lib/i18n';
 
-export function LoginPage() {
+/** Where the platform owner signs in. Company staff use /login, which has no owner option. */
+export const PORTAL_PATH = '/portal-khc';
+
+export function LoginPage({ portal = false }: { portal?: boolean }) {
   const { login, me } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'company' | 'platform'>(() => (localStorage.getItem('khatt.lastMode') as 'platform') ?? 'company');
-  const [company, setCompany] = useState(() => localStorage.getItem('khatt.lastCompany') ?? '');
+  const [params] = useSearchParams();
+  const mode: 'company' | 'platform' = portal ? 'platform' : 'company';
+  // A link from the platform owner (…/login?company=acme) fills in the company code.
+  const [company, setCompany] = useState(() => params.get('company') ?? localStorage.getItem('khatt.lastCompany') ?? '');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -30,7 +35,6 @@ export function LoginPage() {
     setError(null);
     try {
       await login(mode === 'company' ? company.trim().toLowerCase() : null, username.trim(), password);
-      localStorage.setItem('khatt.lastMode', mode);
       if (mode === 'company') localStorage.setItem('khatt.lastCompany', company.trim().toLowerCase());
       navigate(mode === 'platform' ? '/platform' : '/', { replace: true });
     } catch (err) {
@@ -48,32 +52,19 @@ export function LoginPage() {
           <LanguageSwitch />
         </div>
         <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-12">
-          <h1 className="text-[32px] leading-tight font-bold tracking-[-0.02em] text-ink">{tr('Welcome back')}</h1>
-          <p className="mt-2 text-[15px] text-muted">{tr('Sign in to manage attendance, leave and your team.')}</p>
+          {portal && <Chip tone="blue" icon={<ShieldCheck className="size-3.5" />} className="mb-4 self-start">{tr('Platform owner')}</Chip>}
+          <h1 className="text-[32px] leading-tight font-bold tracking-[-0.02em] text-ink">{portal ? tr('Platform portal') : tr('Welcome back')}</h1>
+          <p className="mt-2 text-[15px] text-muted">{portal ? tr('Sign in to manage companies, subscriptions and monitoring.') : tr('Sign in to manage attendance, leave and your team.')}</p>
 
           {forgot ? (
             <ForgotPassword
               company={company}
               username={username}
               onBack={() => setForgot(false)}
-              onDone={(user) => { setForgot(false); setMode('company'); setUsername(user); setPassword(''); setError(null); setNotice(tr('Password changed. Sign in with your new password.')); }}
+              onDone={(user) => { setForgot(false); setUsername(user); setPassword(''); setError(null); setNotice(tr('Password changed. Sign in with your new password.')); }}
             />
           ) : (<>
-          <div className="mt-8 flex rounded-xl border border-line bg-subtle p-1">
-            {(['company', 'platform'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => (setMode(m), setError(null))}
-                className={cx('flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] text-sm font-semibold transition', mode === m ? 'bg-surface text-ink shadow-card ring-1 ring-line' : 'text-muted')}
-              >
-                {m === 'company' ? <Building2 className="size-4" /> : <ShieldCheck className="size-4" />}
-                {m === 'company' ? tr('Company') : tr('Platform owner')}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={submit} className="mt-6 space-y-4">
+          <form onSubmit={submit} className="mt-8 space-y-4">
             {mode === 'company' && (
               <Field label={tr('Company code')} hint={tr('The short code your provider gave you, e.g. angkor.')}>
                 <Input icon={<Building2 className="size-4" />} value={company} onChange={(e) => setCompany(e.target.value)} placeholder={tr('company-code')} autoCapitalize="none" required />
@@ -105,8 +96,8 @@ export function LoginPage() {
             <div className="mt-6 rounded-2xl border border-line bg-subtle p-4">
               <div className="text-[13px] font-semibold text-ink">{tr('Demo accounts · password demo1234')}</div>
               <div className="mt-3 flex flex-wrap gap-2">
-                {([['company', 'demo', 'ADMIN1', tr('HR admin')], ['company', 'demo', 'KH-0242', tr('Supervisor')], ['platform', '', 'owner@khcolo.app', tr('Platform owner')]] as const).map(([m, co, user, label]) => (
-                  <button key={label} type="button" onClick={() => (setMode(m), setCompany(co), setUsername(user), setPassword('demo1234'), setError(null))} className="h-8 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-semibold text-ink-2 hover:border-brand-500 hover:text-brand-600">
+                {(portal ? [['', 'owner@khcolo.app', tr('Platform owner')]] as const : [['demo', 'ADMIN1', tr('HR admin')], ['demo', 'KH-0242', tr('Supervisor')]] as const).map(([co, user, label]) => (
+                  <button key={label} type="button" onClick={() => (setCompany(co), setUsername(user), setPassword('demo1234'), setError(null))} className="h-8 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-semibold text-ink-2 hover:border-brand-500 hover:text-brand-600">
                     {label}
                   </button>
                 ))}

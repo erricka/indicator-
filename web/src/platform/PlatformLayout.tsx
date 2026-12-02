@@ -6,6 +6,7 @@ import { Avatar, cx } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/hooks';
 import { tr } from '@/lib/i18n';
+import { PORTAL_PATH } from '@/pages/Login';
 
 export function PlatformLayout() {
   const { me, logout } = useAuth();
@@ -30,7 +31,7 @@ export function PlatformLayout() {
             <Avatar name={me?.user.name ?? tr('Owner')} size={36} />
             <div className="leading-tight"><div className="text-sm font-semibold text-ink">{me?.user.name}</div><div className="text-xs text-muted">{tr('Super admin')}</div></div>
           </div>
-          <button onClick={() => logout().then(() => navigate('/login'))} className="grid size-10 place-items-center rounded-[10px] border border-line-strong text-ink-2 hover:bg-subtle" aria-label={tr('Sign out')}><LogOut className="size-4" /></button>
+          <button onClick={() => logout().then(() => navigate(PORTAL_PATH))} className="grid size-10 place-items-center rounded-[10px] border border-line-strong text-ink-2 hover:bg-subtle" aria-label={tr('Sign out')}><LogOut className="size-4" /></button>
         </div>
       </header>
       <main className="flex-1 overflow-y-auto scrollbar-thin"><Outlet /></main>

@@ -32,6 +32,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('tenants/{tenant}/suspend', [TenantController::class, 'suspend'])->name('tenants.suspend');
             Route::post('tenants/{tenant}/activate', [TenantController::class, 'activate'])->name('tenants.activate');
             Route::post('tenants/{tenant}/reset-admin-password', [TenantController::class, 'resetAdminPassword'])->name('tenants.reset-admin-password');
+            Route::post('tenants/{tenant}/reset-data', [TenantController::class, 'resetData'])->middleware('throttle:5,1')->name('tenants.reset-data');
             Route::get('audit-log', [PlatformAuditLogController::class, 'index'])->name('audit-log');
             Route::get('monitoring', [MonitoringController::class, 'index'])->name('monitoring');
         });

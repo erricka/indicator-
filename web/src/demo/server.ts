@@ -692,6 +692,16 @@ const centralRoutes: CRoute[] = [
     Object.assign(admin!, { password: pw, must_change_password: true, status: 'active' });
     return ok({ admin: { id: admin!.id, employee_code: admin!.employee_code, name: admin!.name }, password: pw });
   }),
+  // Demo version of the platform owner's data reset (the real one also rebuilds the default set-up).
+  C('POST', '/central/tenants/:id/reset-data', (x) => {
+    const t = tenantById(x.state, x.p[0]);
+    if (str(x.body.confirm) !== t.code) fail(422, 'CONFIRMATION_MISMATCH', 'Type the company code exactly to confirm.');
+    const c = x.state.companies[t.code];
+    const deleted = { attendance_punches: c.punches.length, leave_requests: c.leaves.length, attendance_corrections: c.corrections.length, overtime_requests: c.overtime.length };
+    Object.assign(c, { punches: [], leaves: [], corrections: [], overtime: [], audits: [] });
+    if (x.body.scope === 'everything') Object.assign(c, { users: c.users.filter((u) => u.role === 'admin'), roster: [], notices: [], sites: [] });
+    return ok({ scope: x.body.scope, deleted });
+  }),
 ];
 
 /* ------------------------------------------------------------------ auth */

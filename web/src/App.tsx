@@ -15,7 +15,7 @@ import { DashboardPage } from './pages/Dashboard';
 import { EmployeesPage } from './pages/Employees';
 import { HolidaysPage } from './pages/Holidays';
 import { LeavePage } from './pages/Leave';
-import { LoginPage } from './pages/Login';
+import { LoginPage, PORTAL_PATH } from './pages/Login';
 import { MissedPage } from './pages/Missed';
 import { MyAttendancePage } from './pages/MyAttendance';
 import { OvertimePage } from './pages/Overtime';
@@ -48,7 +48,7 @@ function RequireCompany({ children }: { children: ReactNode }) {
 
 function RequirePlatform({ children }: { children: ReactNode }) {
   const { me, loading, signedIn } = useAuth();
-  if (!signedIn) return <Navigate to="/login" replace />;
+  if (!signedIn) return <Navigate to={PORTAL_PATH} replace />;
   if (loading || !me) return <Loading />;
   if (me.type !== 'super_admin') return <Navigate to="/" replace />;
   return children;
@@ -68,6 +68,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path={PORTAL_PATH} element={<LoginPage portal />} />
       <Route path="/platform" element={<RequirePlatform><PlatformLayout /></RequirePlatform>}>
         <Route index element={<TenantsPage />} />
         <Route path="tenants/:id" element={<TenantDetailPage />} />
