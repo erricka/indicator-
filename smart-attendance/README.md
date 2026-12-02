@@ -31,8 +31,8 @@ smart-attendance/
 
 **Where things stand:** [documentation/DEVELOPMENT_PROGRESS.md](documentation/DEVELOPMENT_PROGRESS.md)
 checks every section of the master plan against the code, lists what is still missing (NFC,
-overnight shifts, effective-dated schedules, leave eligibility rules, self-service password
-reset…) and the twelve business decisions still to confirm.
+leave eligibility rules, frontend and load tests, per-company database logins…) and the twelve
+business decisions still to confirm.
 
 ## How it works, in pictures
 
@@ -93,6 +93,15 @@ you do is written to the **platform activity log** at the bottom.
 ![The company page, with the platform activity log](documentation/screenshots/owner-05-company-activity.jpg)
 <sub>The company page, with the platform activity log</sub>
 
+**Monitoring** shows how every company is doing: active employees against their seats, phones
+connected, check-ins today, last activity, database size and push notifications delivered or
+failed over the last week, with flags for what needs attention (expired or expiring, suspended,
+near the seat limit, push failing, no activity for a week). Company setups that failed are listed
+with the reason.
+
+![Monitoring: every company's use, size and push delivery, and failed setups](documentation/screenshots/owner-06-monitoring.jpg)
+<sub>Monitoring: every company's use, size and push delivery, and failed setups</sub>
+
 
 ### 2. The new company's first sign-in (company admin)
 
@@ -132,9 +141,13 @@ Sunday off.
 - **Work sites**: a GPS circle (centre and radius), office IP ranges and a printable QR poster
   for the entrance. Paste a **Google Maps link** (from Share → Copy link, short links too) to fill
   in the position.
-- **Working hours**: sessions with check-in window, late grace and check-out window, combined
-  into shifts; set per company, department or person. **Roster** handles one-off changes (a day
-  off, an extra working day, a different shift).
+- **Working hours**: sessions with check-in window, late grace, check-out window and an optional
+  **unpaid break**, combined into shifts; set per company, department or person. A shift can
+  have **different sessions per weekday** (full days Monday to Friday, Saturday mornings), and a
+  session that ends after midnight is a **night session** that counts on the day it starts.
+  Changing a shift's hours, a unit's or a person's shift **takes effect on a date**: earlier days
+  keep the hours they had. **Roster** handles one-off changes (a day off, an extra working day,
+  a different shift).
 - **Public holidays**: the year's public holidays (from the Nager.Date service) are added
   **automatically every year** (or with one click), editable, plus company days. A holiday the
   company works on can be **switched off** without deleting it, and stays off when the list is
@@ -180,6 +193,9 @@ Sunday off.
 </tr>
 </table>
 
+![A shift with Saturday mornings: sessions per weekday](documentation/screenshots/setup-09-shift-pattern.jpg)
+<sub>A shift with Saturday mornings: sessions per weekday</sub>
+
 <table>
 <tr>
 <td width="50%"><img src="documentation/screenshots/setup-07-employees.jpg" alt="Employees: role, unit, last sign-in, invite QR"></td>
@@ -215,10 +231,17 @@ Sunday off.
 | Missed punch (with reason and optional photo) | Fix punch → + | head of department | the punch is added, with an audit entry |
 | Overtime | Overtime → + | head of department | counted in reports |
 
-Staff can also ask for leave **on the web** (My Attendance → Request leave), see who it goes to,
-follow their requests and withdraw one that is still pending.
+Staff can do all of this **on the web** too (My Attendance → My requests, or a day on the
+calendar): ask for leave, fix a missed punch or ask for overtime, see who it goes to, follow
+requests and withdraw one that is still pending. They keep their own **phone number and photo**
+up to date, on the web and in the app.
 
 ![Requesting leave on the web](documentation/screenshots/staff-01-web-leave.jpg)
+
+**Forgot your password?** On the sign-in screen (web and app), people get a six-digit code by
+email. If their account has no email, HR gets a notification to reset it for them.
+
+![Forgot password: a code by email](documentation/screenshots/staff-02-forgot-password.jpg)
 
 The approver gets a **push notification** and decides on the phone (Manage → Approvals) or on
 the web, with an optional message. The requester gets a push with the answer. Every change to a
@@ -394,7 +417,8 @@ php artisan demo:seed
 php artisan serve
 ```
 
-The database user needs the `CREATEDB` privilege (each company gets its own database).
+The database user needs the `CREATEDB` privilege (each company gets its own database); to run
+the backend tests, also `pg_signal_backend` (see `backend/README.md`).
 Then, in two more terminals:
 
 ```bash

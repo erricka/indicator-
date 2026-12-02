@@ -20,7 +20,8 @@ foreign keys declared in the database.
 | `tenants` | One row per company. | `id` uuid · `name` · `code` unique (sign-in company code) · `database` unique · `status` (`provisioning`, `active`, `suspended`) · `timezone` (default Asia/Phnom_Penh) · `country_code` · `contact_name`, `contact_email` · `plan` · `max_employees` · `max_admins` (3) · `expires_at` · `settings` jsonb |
 | `super_admins` | Platform owners. | `name` · `email` unique · `password` (bcrypt) · `last_login_at` |
 | `refresh_tokens` | Platform owners' refresh tokens. | `user_id` · `token_hash` unique (SHA-256) · `family_id` · `expires_at` · `revoked_at` · `client`, `ip`, `user_agent` |
-| `platform_audit_logs` | What platform owners did (company created, edited, suspended, admin password reset). Rows are only added. | `actor_id` → super_admins · `actor_name` · `tenant_id` → tenants · `action` · `subject_type`, `subject_id`, `subject_label` · `before`, `after` jsonb · `ip` · `user_agent` · `created_at` |
+| `push_stats` | Push notifications per company per day, for monitoring. | `tenant_id` → tenants · `date` · `sent` · `failed` · `gone` (device tokens reported gone) · primary key (`tenant_id`, `date`) |
+| `platform_audit_logs` | What platform owners did (company created, edited, suspended, admin password reset, failed company setups). Rows are only added. | `actor_id` → super_admins · `actor_name` · `tenant_id` → tenants · `action` · `subject_type`, `subject_id`, `subject_label` · `before`, `after` jsonb · `ip` · `user_agent` · `created_at` |
 | `jobs`, `job_batches`, `failed_jobs` | Laravel queue tables (unused until queued jobs are added). | |
 | `cache`, `cache_locks` | Database cache fallback (Redis is used in production). | |
 
@@ -35,6 +36,7 @@ foreign keys declared in the database.
 | `settings` | Company rules as key / value. | `key` · `value` jsonb. Keys: `weekend_days`, `checkin_verification`, `max_gps_accuracy_meters`, `leave_reset_basis`, `require_selfie`, `allowed_modes`, Telegram options |
 | `refresh_tokens` | Employees' refresh tokens. | as in central, `user_id` → users |
 | `device_tokens` | Phones registered for push, several per person. | `user_id` → users · `token` unique · `platform` · `last_seen_at` |
+| `password_reset_codes` | "Forgot password" codes, stored only as a hash. | `user_id` → users · `code_hash` · `expires_at` (15 min) · `attempts` (5 allowed) · `used_at` · `created_at` |
 | `notifications` | Notification history, read / unread. | `id` uuid · `type` · `notifiable` (morph) · `data` jsonb · `read_at` |
 | `employment_history` | Job history: one row per period of unit, position, role, shift and status; the open row (`effective_to` empty) matches the person today. Rows are added by the User model's events. | `user_id` → users (restrict) · `department_id` + `department_name` (copied) · `position` · `role` · `shift_id` + `shift_name` (copied) · `status` · `effective_from`, `effective_to` · `reason` · `changed_by` → users · index (`user_id`, `effective_from`) |
 | `audit_logs` | Who changed what in the company: people, structure, schedules, holidays, sites, settings, leave and missed-punch types, roster, announcements, balance adjustments. Passwords never, secrets masked. Rows are only added. | `actor_id` → users (restrict) · `actor_name` · `action` (e.g. `employee.updated`) · `subject_type`, `subject_id`, `subject_label` · `before`, `after` jsonb (only the changed fields) · `ip` · `user_agent` · `created_at` · indexes on `action`, `created_at`, (`subject_type`, `subject_id`) |
@@ -43,8 +45,10 @@ foreign keys declared in the database.
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `timetables` | A working period (session), e.g. Morning 08:00–12:00. | `name` · `start_time`, `end_time` · `checkin_opens_before` (60 min) · `late_grace_minutes` (10) · `checkout_closes_after` (240) · `require_checkout` |
-| `shifts` | A set of timetables worked on a day. | `name` · `color` · `is_default` |
+| `timetables` | A working period (session), e.g. Morning 08:00–12:00. An end at or before the start is an overnight session. | `name` · `start_time`, `end_time` · `break_minutes` (unpaid, 0) · `checkin_opens_before` (60 min) · `late_grace_minutes` (10) · `checkout_closes_after` (240) · `require_checkout` |
+| `shifts` | A set of timetables worked on a day, as set up now (latest). | `name` · `color` · `is_default` · `weekdays` jsonb (sessions per weekday, null = the same every working day) |
+| `shift_versions` | A shift's sessions and weekday pattern from a date on; the one in force on a day is the latest started on or before it. | `shift_id` → shifts · `effective_from` · `timetable_ids` jsonb · `weekdays` jsonb · `reason` · `changed_by` · unique (`shift_id`, `effective_from`) |
+| `department_shift_history` | A unit's default shift from a date on. | `department_id` → departments · `shift_id` (null = company default) · `effective_from` · `changed_by` · unique (`department_id`, `effective_from`) |
 | `shift_timetable` | Which timetables a shift has, in order. | `shift_id`, `timetable_id` (primary key together) · `position` |
 | `holidays` | Public and company holidays. A switched-off holiday is an ordinary working day. | `date` · `name` · `local_name` (Khmer) · `type` · `source` (`manual`, `import`) · `active` · unique (`date`, `name`) |
 | `schedule_overrides` | Roster: date ranges where a person or unit is off or works another shift. | `user_id` or `department_id` · `start_date`, `end_date` · `kind` · `shift_id` · `note` · `created_by` |
@@ -52,8 +56,11 @@ foreign keys declared in the database.
 | `department_location`, `location_user` | Which sites a unit or a person may use. | composite primary keys |
 
 Which shift applies on a date: a roster override for the person, else one for their own
-unit, else the person's `shift_id`, else their unit's `default_shift_id`, else the company
-default shift. Weekends come from `settings.weekend_days`, holidays from `holidays`.
+unit, else the person's shift **on that date** (`employment_history`), else their unit's
+default shift on that date (`department_shift_history`), else the company default shift. The
+shift's sessions are those of its version in force on that date (`shift_versions`). Weekends
+come from the shift's `weekdays` pattern when it has one, else `settings.weekend_days`;
+holidays from `holidays`.
 
 ### Attendance
 

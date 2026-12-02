@@ -127,14 +127,21 @@ Details: [SECURITY.md](SECURITY.md).
 ## Attendance engine
 
 - **Working calendar** (`WorkCalendar`): for a person and a date, decides whether it is a
-  working day (company weekend days, public holidays, roster overrides for the person or
-  their unit, such as a day off or another shift) and which timetables (sessions) apply:
-  the person's shift, else their unit's default shift, else the company default.
+  working day (company weekend days or the shift's own weekday pattern, public holidays,
+  roster overrides for the person or their unit, such as a day off or another shift) and
+  which timetables (sessions) apply, **as things stood on that date**: the person's shift and
+  unit from their job history, else the unit's default shift from its dated history, else the
+  company default; the shift's sessions and pattern from the version in force then. A change
+  made today never rewrites how earlier days are counted.
+- **Overnight sessions**: a session that ends at or before its start (22:00–06:00) belongs to
+  the day it starts. After midnight, check-in stays on that day while its session is open;
+  times entered for it (missed punches, admin edits) before its start are the next morning.
 - **Punching** (`AttendanceService`): works out the next action (clock in or out of which
   session), checks the session window (opens 60 minutes before by default), verifies the
   place according to the company rule (`gps`, `ip`, `gps_or_ip`, `gps_and_ip`, `qr`) and
   work mode (office, remote, field), stores coordinates, accuracy, IP, site, distance,
-  optional selfie, and grades the punch (on time, late, early).
+  optional selfie, and grades the punch (on time, late, early). Worked time takes off a
+  session's unpaid break when the person was there at the session's middle.
 - **Classification** (`ReportService`): turns schedules, punches, leave and holidays into a
   status per person per day (present, late, early, incomplete, absent, leave, holiday,
   weekend, day off…) and monthly figures. The dashboard, reports, exports and the phone app
@@ -181,7 +188,7 @@ reminds people who have not clocked in or out for a session yet, at most once pe
 
 | Command | When | What |
 |---|---|---|
-| `attendance:remind` | every 5 minutes | Reminds people who have not clocked in, or out, for a session yet. |
+| `attendance:remind` | every 5 minutes | Reminds people who have not clocked in, or out, for a session yet (including the morning check-out of last night's overnight session). |
 | `leave:rollover` | daily 00:10 | Opens the new leave year per person (calendar year or hire anniversary); old years are kept. |
 | `holidays:import` | daily 02:30 | For companies with automatic holidays on: adds this year's public holidays if missing, and next year's from November, once per year; tells admins to check the dates. A failed download is retried the next day. |
 | `tenants:migrate` | each deploy | Runs company migrations on every company database. |
@@ -211,7 +218,7 @@ smart-attendance/                project root
 │   ├── database/migrations/     central; tenant/ for company databases
 │   ├── lang/km.json             Khmer messages
 │   ├── routes/api.php, tenant.php
-│   └── tests/Feature/           76 feature tests on real PostgreSQL
+│   └── tests/Feature/           93 feature tests on real PostgreSQL
 ├── web/                         HR web app (React)
 │   └── src/{pages,platform,components,lib,demo}
 ├── mobile/                      phone app (Expo)
