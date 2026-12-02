@@ -162,7 +162,7 @@ class LeaveService
     /**
      * @param  array{leave_type_id: int, start_date: string, end_date: string, part?: string, start_time?: ?string, end_time?: ?string, reason?: ?string}  $data
      */
-    public function submit(User $user, array $data, ?UploadedFile $attachment = null): LeaveRequest
+    public function submit(User $user, array $data, UploadedFile|string|null $attachment = null): LeaveRequest
     {
         $type = LeaveType::query()->where('active', true)->findOrFail($data['leave_type_id']);
         $start = CarbonImmutable::parse($data['start_date']);
@@ -170,6 +170,12 @@ class LeaveService
         $part = $data['part'] ?? 'full';
         if ($end->lessThan($start)) {
             throw new ApiException('INVALID_LEAVE', 'The end date is before the start date.');
+        }
+        if ($type->min_service_months > 0 && $user->hire_date !== null) {
+            $eligibleFrom = CarbonImmutable::parse($user->hire_date->toDateString())->addMonthsNoOverflow($type->min_service_months);
+            if ($start->lessThan($eligibleFrom)) {
+                throw new ApiException('NOT_ELIGIBLE', ':type is open after :months month(s) of service, from :date.', 422, ['type' => __($type->name), 'months' => $type->min_service_months, 'date' => $eligibleFrom->toDateString()]);
+            }
         }
         if ($type->requires_attachment && $attachment === null) {
             throw new ApiException('ATTACHMENT_REQUIRED', ':type needs a supporting document.', 422, ['type' => __($type->name)]);
@@ -206,7 +212,7 @@ class LeaveService
             'end_time' => $part === 'time' ? $data['end_time'] : null,
             'days' => $days,
             'reason' => $data['reason'] ?? null,
-            'attachment_path' => $attachment?->store('leave-attachments', 'local'),
+            'attachment_path' => app(FileStore::class)->keep($user, 'leave_attachment', $attachment),
             'status' => RequestStatus::Pending,
             'approver_id' => $this->approvals->approverFor($user)?->id,
         ]);

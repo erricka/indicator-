@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Check, Inbox, Paperclip, Search, Undo2, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { api, blobUrl } from '@/lib/api';
+import { api, fileUrl } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmt } from '@/lib/format';
 import { useAction, useDebounced } from '@/lib/hooks';
@@ -166,7 +166,7 @@ function DetailModal<T extends Base>({ endpoint, r, onClose, detail, summary, on
   if (!r) return null;
   const openAttachment = async () => {
     try {
-      window.open(await blobUrl(`${endpoint}/${r.id}/attachment`), '_blank');
+      window.open(await fileUrl(`${endpoint}/${r.id}/attachment`), '_blank');
     } catch {
       toast('error', tr('Could not open the attachment.'));
     }

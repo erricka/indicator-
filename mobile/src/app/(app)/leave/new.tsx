@@ -7,6 +7,7 @@ import { appendPhoto, DateSheet, PhotoField, TimeSheet, type Photo } from '@/com
 import { AppText } from '@/components/ui/AppText';
 import { Avatar, Banner, Button, Card, Field, Input, Screen, Segmented, SelectBox } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
+import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, keys, useApprover, useBalances, useLeaveTypes } from '@/lib/api/queries';
 import { fmt, isoDate } from '@/lib/format';
 import { colors } from '@/theme';
@@ -44,7 +45,9 @@ export default function NewLeaveScreen() {
       const fields: Record<string, string> = { leave_type_id: String(type.id), start_date: start, end_date: single ? start : end, part, reason };
       if (part === 'time') Object.assign(fields, { start_time: from, end_time: to });
       let body: FormData | Record<string, string> = fields;
-      if (photo) {
+      if (photo && directUploads()) {
+        body = { ...fields, attachment_key: await uploadFile('leave_attachment', photo) };
+      } else if (photo) {
         const form = new FormData();
         Object.entries(fields).forEach(([k, v]) => form.append(k, v));
         appendPhoto(form, 'attachment', photo);

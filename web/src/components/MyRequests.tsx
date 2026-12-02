@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, Clock3, Fingerprint, Paperclip, Plane, Send, UserCheck } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button, Card, Chip, cx, Field, Input, Modal, Select, STATUS_TONE, Tabs, Textarea } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, DIRECT_FILES, uploadFile } from '@/lib/api';
 import { fmt, iso } from '@/lib/format';
 import { fieldError, useAction, useTimetables } from '@/lib/hooks';
 import { tr } from '@/lib/i18n';
@@ -85,9 +85,13 @@ export function RequestModal({ ask, balances, onClose }: { ask: NonNullable<Ask>
   return <OvertimeForm date={ask.date} onClose={onClose} />;
 }
 
-/** Sends JSON, or multipart when a file is attached. */
-function send(path: string, body: Record<string, unknown>, file: File | null, fileField: string) {
+/** Sends JSON; an attached file is uploaded straight to storage first and sent as its key. */
+async function send(path: string, body: Record<string, unknown>, file: File | null, fileField: 'attachment' | 'photo') {
   if (!file) return api(path, { method: 'POST', body });
+  if (DIRECT_FILES) {
+    const key = await uploadFile(fileField === 'attachment' ? 'leave_attachment' : 'correction_attachment', file, file.name);
+    return api(path, { method: 'POST', body: { ...body, [`${fileField}_key`]: key } });
+  }
   const form = new FormData();
   Object.entries(body).forEach(([k, v]) => v !== undefined && v !== null && form.append(k, String(v)));
   form.append(fileField, file);

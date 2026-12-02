@@ -287,3 +287,60 @@ export function personRef(c: Company, u: User) {
 export function notify(c: Company, userIds: number[], kind: string, title: string, body: string, screen: string) {
   for (const id of new Set(userIds)) c.notices.unshift({ id: `n${nextId(c)}`, user_id: id, kind, data: { title, body, screen }, read: false, created_at: isoNow() });
 }
+
+/* ------------------------------------------------------------- HR sheet */
+/** Mirrors ReportService::sheet(): a row per session with L/E/F codes, tallies and the score. */
+export function sheet(c: Company, u: User, month: string) {
+  const now = today();
+  const nowMin = nowMinutes();
+  const over = (date: string, t: Timetable, after = 0) => date < now || (date === now && nowMin > endMin(t) + after);
+  const cell = (p: Punch | undefined, off: string, code: string, closed: boolean) => {
+    if (!p) return closed ? 'F' : null;
+    const approved = p.source === 'correction';
+    if (p.status === off) return approved ? `${code}P` : code;
+    return approved ? 'FP' : 'N';
+  };
+  const rows: { date: string; session: string; in: string | null; out: string | null; late: string | null; early: string | null; absent: boolean; reason: string | null }[] = [];
+  const tally: Record<string, number> = { L: 0, LP: 0, E: 0, EP: 0, F: 0, FP: 0 };
+  const leaveByType: Record<string, { code: string; name: string; days: number }> = {};
+  let workingDays = 0;
+  let sessionsPerDay = 0;
+  for (const date of range(`${month}-01`, monthEnd(month))) {
+    const day = dayInfo(c, u, date);
+    const leave = leaveOn(c, u, date);
+    const lt = leave ? c.leaveTypes.find((t) => t.id === leave.leave_type_id) : undefined;
+    if (day.working) {
+      sessionsPerDay = Math.max(sessionsPerDay, day.timetables.length);
+      if (leave && lt) (leaveByType[lt.code] ??= { code: lt.code, name: lt.name, days: 0 }).days += leave.part === 'full' ? 1 : leave.days;
+    }
+    if (date > now) continue;
+    if (day.reason === 'holiday') {
+      for (const t of timetablesOf(c, shiftFor(c, u))) rows.push({ date, session: t.name, in: null, out: null, late: 'H', early: 'H', absent: false, reason: day.holiday });
+      continue;
+    }
+    if (!day.working) continue;
+    const full = !!leave && leave.part === 'full';
+    if (!full && day.timetables.every((t) => over(date, t))) workingDays++;
+    const punches = punchesOn(c, u, date);
+    for (const t of day.timetables) {
+      const pin = punches.find((p) => p.timetable_id === t.id && p.type === 'in');
+      const pout = punches.find((p) => p.timetable_id === t.id && p.type === 'out');
+      let late = full ? 'LV' : cell(pin, 'late', 'L', over(date, t));
+      let early = full ? 'LV' : cell(pout, 'early', 'E', t.require_checkout && over(date, t, t.checkout_closes_after));
+      if (leave && late === 'F' && early === 'F') late = early = 'LV';
+      for (const code of [late, early]) if (code && code in tally) tally[code]++;
+      const notes = [...new Set([pin?.note, pout?.note].filter(Boolean))].join(' · ');
+      rows.push({
+        date, session: t.name, in: pin ? timeOf(pin.at) : null, out: pout ? timeOf(pout.at) : null, late, early,
+        absent: late === 'F' && (early === 'F' || early === null),
+        reason: leave && lt ? `${lt.name}${leave.part !== 'full' ? ` ${leave.part.toUpperCase()}` : ''}` : notes || null,
+      });
+    }
+  }
+  const expected = workingDays * 2 * sessionsPerDay;
+  return {
+    user: { ...personRef(c, u), position: u.position }, month, rows, tally, working_days: workingDays, expected_punches: expected,
+    score: expected > 0 ? Math.round(Math.max(0, 1 - (tally.L + tally.E + tally.F) / expected) * 1000) / 1000 : null,
+    leave_by_type: Object.values(leaveByType).map((l) => ({ ...l, days: Math.round(l.days * 100) / 100 })),
+  };
+}

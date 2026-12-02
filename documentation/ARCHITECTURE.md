@@ -218,7 +218,7 @@ smart-attendance/                project root
 │   ├── database/migrations/     central; tenant/ for company databases
 │   ├── lang/km.json             Khmer messages
 │   ├── routes/api.php, tenant.php
-│   └── tests/Feature/           93 feature tests on real PostgreSQL
+│   └── tests/Feature/           96 feature tests on real PostgreSQL
 ├── web/                         HR web app (React)
 │   └── src/{pages,platform,components,lib,demo}
 ├── mobile/                      phone app (Expo)
@@ -238,7 +238,7 @@ smart-attendance/                project root
 | Hundreds of company databases: migrations, backups, connections | Loops per company (`tenants:migrate`, `backup.sh`); company data cached briefly; one connection switched per request. | Connection pooling (PgBouncer) and moving large companies to other servers when growth needs it. |
 | Faked location | Mock-location flag, accuracy and freshness limits, geofence on the server, optional selfie, IP and QR alternatives. | A rooted phone can still lie; NFC with signed tags (roadmap) adds a physical proof. |
 | IP behind proxies | Only the server-seen address is stored; `TRUSTED_PROXIES` for load balancers; IP is a supplementary check unless the company chooses otherwise. | Mobile data IPs say nothing about location, by design. |
-| Changing rules rewrite the past | Punches, statuses and leave are stored; reports recompute from current schedules. | Effective-dated schedules (roadmap step 4). |
+| Changing rules rewrite the past | Punches, statuses and leave are stored; shifts, unit defaults and shift sessions are dated, so earlier days keep their rules. | A session's own times still edit in place (lateness is stored per punch). |
 | Push delivery | Queue with retries, invalid tokens removed, in-app history as the source of truth. | Delivery log per message. |
 | Holiday data quality | Imported automatically every year, then editable by each company; any day can be switched off; admins are asked to check new dates. | An official source (decision 6). |
 | Single database server | Daily per-company backups, tested restores. | Streaming replica for failover. |

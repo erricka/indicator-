@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\Tenant\SettingController;
 use App\Http\Controllers\Api\V1\Tenant\ShiftController;
 use App\Http\Controllers\Api\V1\Tenant\TeamController;
 use App\Http\Controllers\Api\V1\Tenant\TimetableController;
+use App\Http\Controllers\Api\V1\Tenant\UploadController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -29,6 +30,9 @@ Route::get('attendance/today', [AttendanceController::class, 'today'])->name('at
 Route::post('attendance/punch', [AttendanceController::class, 'punch'])->name('attendance.punch');
 Route::get('attendance/history', [AttendanceController::class, 'history'])->name('attendance.history');
 Route::get('calendar', [AttendanceController::class, 'calendar'])->name('calendar');
+
+// Direct uploads: a signed link to PUT one file straight to storage.
+Route::post('uploads', [UploadController::class, 'store'])->middleware('throttle:30,1')->name('uploads.store');
 
 Route::get('leave/types', [LeaveController::class, 'types'])->name('leave.types');
 Route::get('leave/balances', [LeaveController::class, 'balances'])->name('leave.balances');
@@ -58,6 +62,7 @@ Route::delete('devices', [NotificationController::class, 'unregisterDevice'])->n
 Route::get('reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
 Route::get('reports/grid', [ReportController::class, 'grid'])->name('reports.grid');
 Route::get('reports/daily', [ReportController::class, 'daily'])->name('reports.daily');
+Route::get('reports/sheets', [ReportController::class, 'sheets'])->name('reports.sheets');
 Route::get('reports/export', [ReportController::class, 'export'])->name('reports.export');
 
 // Read-only reference data used by every screen.

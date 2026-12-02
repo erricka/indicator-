@@ -2,7 +2,7 @@
  * Small fetch client for the KHCOLO Atten API (OAuth2 password + rotating
  * refresh tokens). Access tokens are short-lived; a 401 triggers one refresh.
  */
-import { lang } from './i18n';
+import { lang, tr } from './i18n';
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1';
 const STORE = 'khatt.session';
@@ -161,8 +161,43 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   return (await res.json()) as T;
 }
 
+/**
+ * Files go straight to object storage (MinIO): the API hands out a signed link,
+ * the browser PUTs the file there, and the request then carries only the key.
+ * The in-browser demo has no storage, so it keeps sending files in the request.
+ */
+export const DIRECT_FILES = import.meta.env.VITE_DEMO !== '1';
+
+export type UploadPurpose = 'selfie' | 'leave_attachment' | 'correction_attachment' | 'avatar';
+
+const TYPE_BY_EXTENSION: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf' };
+
+/** Uploads one file straight to storage and returns the key to send with the request. */
+export async function uploadFile(purpose: UploadPurpose, file: Blob, name = ''): Promise<string> {
+  const type = file.type || TYPE_BY_EXTENSION[name.split('.').pop()?.toLowerCase() ?? ''] || 'application/octet-stream';
+  const { data } = await api<{ data: { key: string; url: string; method: string; headers: Record<string, string> } }>('/uploads', {
+    method: 'POST', body: { purpose, content_type: type, size: file.size },
+  });
+  const res = await fetch(data.url, { method: data.method, headers: { ...data.headers, 'Content-Type': type }, body: file }).catch(() => null);
+  if (!res?.ok) throw new ApiError(res?.status ?? 0, 'UPLOAD_FAILED', tr('The file could not be uploaded. Check your connection and try again.'));
+  return data.key;
+}
+
+/** A short-lived link to fetch a protected file straight from storage. */
+async function signedLink(path: string, query?: Options['query']) {
+  return api<{ url: string; name?: string }>(path, { query: { ...query, link: 1 } });
+}
+
 /** Downloads a file (CSV export, attachments) with the current token. */
 export async function download(path: string, query?: Options['query'], fallbackName = 'download') {
+  if (DIRECT_FILES) {
+    const { url: href, name } = await signedLink(path, query);
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = name ?? fallbackName;
+    link.click();
+    return;
+  }
   const res = await send(path, { query });
   if (!res.ok) throw await parseError(res);
   const blob = await res.blob();
@@ -174,8 +209,9 @@ export async function download(path: string, query?: Options['query'], fallbackN
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
 
-/** Fetches a protected image or file and returns an object URL for <img>/<a>. */
-export async function blobUrl(path: string) {
+/** A URL for a protected image or file (attachment, selfie) to open in a new tab. */
+export async function fileUrl(path: string) {
+  if (DIRECT_FILES) return (await signedLink(path)).url;
   const res = await send(path, {});
   if (!res.ok) throw await parseError(res);
   return URL.createObjectURL(await res.blob());

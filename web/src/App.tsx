@@ -8,6 +8,7 @@ import { AccountPage } from './pages/Account';
 import { AuditLogPage } from './pages/AuditLog';
 import { AnnouncementsPage } from './pages/Announcements';
 import { AttendancePage } from './pages/Attendance';
+import { AttendanceSheetPage } from './pages/AttendanceSheet';
 import { CalendarPage } from './pages/Calendar';
 import { CheckinsPage } from './pages/Checkins';
 import { DashboardPage } from './pages/Dashboard';
@@ -89,6 +90,7 @@ export function App() {
         <Route path="activities/overtime" element={<Gate perms={['requests.approve']}><OvertimePage /></Gate>} />
         <Route path="activities/check-ins" element={<Gate perms={['checkin.control', 'corrections.edit']}><CheckinsPage /></Gate>} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="reports/sheet" element={<AttendanceSheetPage />} />
         <Route path="announcements" element={<Gate perms={['settings.manage']}><AnnouncementsPage /></Gate>} />
         <Route path="settings" element={<Gate perms={['settings.manage', 'leave.manage']}><SettingsPage /></Gate>} />
         <Route path="account" element={<AccountPage />} />

@@ -7,6 +7,7 @@ import { appendPhoto, DateSheet, PhotoField, TimeSheet, type Photo } from '@/com
 import { AppText } from '@/components/ui/AppText';
 import { Banner, Button, Field, Input, Screen, Segmented, SelectBox } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
+import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, useCorrectionTypes, useTimetables } from '@/lib/api/queries';
 import { fmt, isoDate } from '@/lib/format';
 import { colors } from '@/theme';
@@ -34,13 +35,17 @@ export default function NewMissedScreen() {
     setBusy(true);
     setError(null);
     try {
-      const form = new FormData();
       const fields: Record<string, string> = { work_date: date, punch_type: punchType, requested_time: time, reason };
       if (session) fields.timetable_id = String(session.id);
       if (type) fields.correction_type_id = String(type.id);
-      Object.entries(fields).forEach(([k, v]) => form.append(k, v));
-      if (photo) appendPhoto(form, 'photo', photo);
-      await api('/corrections', { method: 'POST', body: form });
+      if (photo && directUploads()) {
+        await api('/corrections', { method: 'POST', body: { ...fields, photo_key: await uploadFile('correction_attachment', photo) } });
+      } else {
+        const form = new FormData();
+        Object.entries(fields).forEach(([k, v]) => form.append(k, v));
+        if (photo) appendPhoto(form, 'photo', photo);
+        await api('/corrections', { method: 'POST', body: form });
+      }
       qc.invalidateQueries({ queryKey: ['/corrections'] });
       router.back();
     } catch (e) {

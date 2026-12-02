@@ -81,7 +81,7 @@ export type Overtime = RequestPeople & { id: number; work_date: string; start_ti
 export type Paged<T> = { data: T[]; meta: { total: number; current_page: number; last_page: number } };
 
 export type LeaveType = {
-  id: number; name: string; code: string; color: string | null; days_per_year: number; is_paid: boolean; requires_attachment: boolean;
+  id: number; name: string; code: string; color: string | null; days_per_year: number; is_paid: boolean; requires_attachment: boolean; min_service_months?: number;
   active: boolean; position: number;
 };
 export type CorrectionType = { id: number; name: string; code: string; requires_attachment: boolean; active: boolean };

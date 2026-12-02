@@ -14,9 +14,10 @@ import { Banner, Button, Segmented, Sheet } from '@/components/ui/kit';
 import { config } from '@/config';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/api/client';
+import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, keys, useToday } from '@/lib/api/queries';
 import type { AllowedArea, Today, WorkMode } from '@/lib/api/types';
-import { minutesUntil, remainingMinutes } from '@/lib/attendance';
+import { checkinRule, minutesUntil, remainingMinutes } from '@/lib/attendance';
 import { verifyIdentity } from '@/lib/auth/biometrics';
 import { fmt } from '@/lib/format';
 import { formatDistance, measureAll } from '@/lib/geo/geofence';
@@ -61,13 +62,13 @@ export default function CheckInScreen() {
   const inside = nearest ? nearest.inside : null;
   const allowedModes = t?.rules.allowed_modes ?? ['office'];
   const onSiteRequired = mode === 'office';
-  const verification = t?.rules.verification ?? 'gps_or_ip';
+  const rule = checkinRule(t?.rules);
   const isOut = next?.type === 'out';
   const waitMin = next && !next.open ? minutesUntil(next.opens_at, now) : 0;
   const distance = nearest && !nearest.inside ? nearest.distanceToEdge : 0;
   // Without GPS, companies that accept the office network still let people check in.
   const locationOff = loc.permission === 'denied' || loc.permission === 'blocked' || (loc.fix === null && loc.error !== null);
-  const networkCheckIn = onSiteRequired && locationOff && (verification === 'gps_or_ip' || verification === 'ip');
+  const networkCheckIn = onSiteRequired && locationOff && rule.networkAlone;
 
   const punch = async () => {
     if (!t || !next) return;
@@ -84,7 +85,9 @@ export default function CheckInScreen() {
         expected_type: next.type, expected_timetable_id: next.timetable_id ?? undefined, qr: qr ?? undefined, device: `${Device.modelName ?? Platform.OS}`,
       };
       let body: FormData | Record<string, unknown>;
-      if (selfie) {
+      if (selfie && directUploads()) {
+        body = { ...fields, selfie_key: await uploadFile('selfie', selfie) };
+      } else if (selfie) {
         const form = new FormData();
         Object.entries(fields).forEach(([k, v]) => v !== undefined && v !== null && form.append(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)));
         appendPhoto(form, 'selfie', selfie);
@@ -129,7 +132,10 @@ export default function CheckInScreen() {
     : !onSiteRequired
       ? tr('GPS must be genuine and accurate.')
       : inside === false
-        ? verification === 'gps_or_ip' || verification === 'ip' ? tr("Move closer to the work area, or connect to the office Wi-Fi.") : tr('Move closer to the work area to clock in.')
+        ? rule.networkAlone && rule.qrAlternative ? tr('Move closer to the work area, connect to the office Wi-Fi, or scan the site QR.')
+          : rule.networkAlone ? tr("Move closer to the work area, or connect to the office Wi-Fi.")
+          : rule.qrAlternative ? tr('Move closer to the work area, or scan the site QR.')
+          : tr('Move closer to the work area to clock in.')
         : next.open ? tr(isOut ? 'You can clock out now.' : 'You can clock in now.') : tr('Remaining time until you can clock in is {n} min.', { n: waitMin });
 
   return (
@@ -178,7 +184,7 @@ export default function CheckInScreen() {
             <Segmented value={mode} onChange={setMode} items={allowedModes.map((m) => ({ value: m, label: m === 'office' ? tr('Office') : m === 'remote' ? tr('Remote') : tr('Field') }))} />
           </View>
         )}
-        {next && (t?.rules.require_selfie || verification === 'qr') && (
+        {next && (t?.rules.require_selfie || (onSiteRequired && rule.qrOffered)) && (
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
             {t?.rules.require_selfie && (
               <Pressable onPress={async () => setSelfie(await pickPhoto('camera'))} style={[styles.extra, selfie && { borderColor: colors.green, backgroundColor: colors.greenSoft }]}>
@@ -186,7 +192,7 @@ export default function CheckInScreen() {
                 <AppText variant="label" color={selfie ? colors.green : colors.primary}>{selfie ? tr('Selfie ready') : tr('Take selfie')}</AppText>
               </Pressable>
             )}
-            {verification === 'qr' && (
+            {onSiteRequired && rule.qrOffered && (
               <Pressable onPress={() => router.push({ pathname: '/scan', params: { purpose: 'site' } })} style={[styles.extra, qr && { borderColor: colors.green, backgroundColor: colors.greenSoft }]}>
                 <Ionicons name={qr ? 'checkmark-circle' : 'qr-code-outline'} size={18} color={qr ? colors.green : colors.primary} />
                 <AppText variant="label" color={qr ? colors.green : colors.primary}>{qr ? tr('QR scanned') : tr('Scan site QR')}</AppText>
@@ -200,7 +206,7 @@ export default function CheckInScreen() {
             title={isOut ? tr('Clock Out') : next.open ? tr('Clock In Now') : `Clock In from ${next.opens_at ? fmt.clock(next.opens_at) : ''}`}
             icon={isOut ? 'exit-outline' : 'enter-outline'}
             variant={isOut ? 'primary' : 'primary'}
-            disabled={!next.open || (t?.rules.require_selfie && !selfie) || (verification === 'qr' && !qr)}
+            disabled={!next.open || (t?.rules.require_selfie && !selfie) || (onSiteRequired && rule.qrRequired && !qr)}
             loading={busy && !confirmOut}
             onPress={() => (isOut ? setConfirmOut(true) : punch())}
             style={{ marginTop: 14 }}

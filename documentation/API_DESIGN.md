@@ -1,7 +1,9 @@
 # API design
 
 One REST API for the web app, the phone app and any future client. Base path
-**`/api/v1`**, JSON in and out (file uploads as `multipart/form-data`). The route files are
+**`/api/v1`**, JSON in and out. Files are uploaded straight to object storage with a signed link from
+`POST /uploads` and then referenced by key; see [MOBILE_UPLOAD_API.md](MOBILE_UPLOAD_API.md).
+(Older clients may still send files as `multipart/form-data`.) The route files are
 `backend/routes/api.php` (sign-in and platform) and `backend/routes/tenant.php` (everything
 inside a company); `php artisan route:list --path=api` prints the live list.
 
@@ -86,7 +88,7 @@ Access token claims: `sub` (account id), `typ` (`tenant` or `central`), `tid` an
 | POST | `/auth/password/reset` | public | `company`, `username`, `code`, `password`, `password_confirmation`. The code lasts 15 minutes, allows five tries and works once; success signs the person out everywhere. Wrong or expired code: 422 `INVALID_CODE`. |
 | GET | `/me` | any | Account, permissions and company (or platform owner). |
 | PATCH | `/me` | any | Change language (`en`, `km`) and phone number. Name, email and position are changed by HR. |
-| POST · DELETE | `/me/photo` | any | Set (`photo`: jpg, png or webp, 8 MB) or remove one's profile photo. It is cropped square, resized to 512 px and re-encoded as JPEG, dropping camera metadata such as GPS. |
+| POST · DELETE | `/me/photo` | any | Set (`photo_key` from an `avatar` upload, or the `photo` file: jpg, png or webp, 8 MB) or remove one's profile photo. It is cropped square, resized to 512 px and re-encoded as JPEG, dropping camera metadata such as GPS. |
 | POST | `/me/password` | any | Change own password (`current_password`, `password`). |
 
 ## Platform (platform owner only)
@@ -108,12 +110,18 @@ Access token claims: `sub` (account id), `typ` (`tenant` or `central`), `tid` an
 any signed-in person of the company may call it, and the controller limits it to their own
 records, or to their departments for supervisors.
 
+### File uploads
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| POST | `/uploads` | any | A signed link to PUT one file straight to storage: `purpose` (`selfie`, `leave_attachment`, `correction_attachment`, `avatar`), `content_type`, `size`. Returns `key`, `url`, `method`, `headers`, `expires_at`, `max_bytes`. The key then goes in the request. Errors: `UNSUPPORTED_FILE`, `FILE_TOO_LARGE`, later `UPLOAD_NOT_FOUND`. Full guide: [MOBILE_UPLOAD_API.md](MOBILE_UPLOAD_API.md). |
+
 ### Attendance
 
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | GET | `/attendance/today` | any | Today's sessions, punches, next action and its window, rules, allowed sites, server time. |
-| POST | `/attendance/punch` | any | Clock in or out. Body: `latitude`, `longitude`, `accuracy`, `mocked`, `timestamp` (GPS), `mode` (`office`, `remote`, `field`), `qr`, `expected_type` and `expected_timetable_id` (what the app shows), `device`, `note`, optional `selfie` file. The server decides the type and session, verifies the place and records the IP it sees. |
+| POST | `/attendance/punch` | any | Clock in or out. Body: `latitude`, `longitude`, `accuracy`, `mocked`, `timestamp` (GPS), `mode` (`office`, `remote`, `field`), `qr`, `expected_type` and `expected_timetable_id` (what the app shows), `device`, `note`, optional `selfie_key` (a `selfie` upload; older apps send a `selfie` file). The server decides the type and session, verifies the place and records the IP it sees. |
 | GET | `/attendance/history?month=YYYY-MM` | any | Own days with status, punches, worked minutes, and the month summary. |
 | GET | `/calendar?month=YYYY-MM` | any | Working days, holidays and shift sessions for the month. |
 
@@ -122,16 +130,16 @@ records, or to their departments for supervisors.
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | GET | `/leave/types` | any | Leave types. |
-| POST · PATCH | `/leave/types`, `/leave/types/{id}` | `leave.manage` | Create or edit a type (entitlement, paid, attachment, active). |
+| POST · PATCH | `/leave/types`, `/leave/types/{id}` | `leave.manage` | Create or edit a type (entitlement, paid, attachment, `min_service_months`, active). Applying before the service period is complete: 422 `NOT_ELIGIBLE`. |
 | GET | `/leave/balances` | any | Own balances for the current leave year (`?user_id=` for HR). |
 | PATCH | `/leave/balances/{id}` | `leave.manage` | Adjust a person's entitlement: `entitled_days` and a `reason` (required; kept in the ledger and the audit log). |
 | GET | `/leave/balances/{id}/history` | owner, their managers, `leave.manage` | Every change to the balance, oldest first: `kind`, `days` (+/−), `remaining_after`, `reason`, `actor`, `request`. |
 | GET | `/leave/approver` | any | Who will approve my requests. |
 | GET | `/leave/requests?scope=mine\|approvals\|team&status=` | any | Own requests, requests waiting for me, or my team's. |
-| POST | `/leave/requests` | any | Apply: `leave_type_id`, `start_date`, `end_date`, `part` (`full`, `am`, `pm`, `time`), `start_time`, `end_time`, `reason`, optional `attachment`. |
+| POST | `/leave/requests` | any | Apply: `leave_type_id`, `start_date`, `end_date`, `part` (`full`, `am`, `pm`, `time`), `start_time`, `end_time`, `reason`, optional `attachment_key` (a `leave_attachment` upload) or `attachment` file. |
 | POST | `/leave/requests/{id}/approve` · `/reject` | `requests.approve` | Decide, with optional `note`. Only the requester's managers or an admin. |
 | POST | `/leave/requests/{id}/cancel` | requester, admin | Cancel pending, or (admin) revoke approved; the balance is returned. |
-| GET | `/leave/requests/{id}/attachment` | requester, approver | Download the attachment. |
+| GET | `/leave/requests/{id}/attachment` | requester, approver | Download the attachment; `?link=1` gives a 10-minute signed link instead. |
 
 ### Missed punches and overtime
 
@@ -139,7 +147,7 @@ records, or to their departments for supervisors.
 |---|---|---|---|
 | GET | `/corrections/types` | any | Missed-punch types. |
 | POST · PATCH | `/corrections/types`, `/corrections/types/{id}` | `leave.manage` | Manage types. |
-| GET · POST | `/corrections` | any | List (`scope` as for leave) or submit: `work_date`, `timetable_id`, `punch_type`, `requested_time`, `correction_type_id`, `reason`, optional `photo`. |
+| GET · POST | `/corrections` | any | List (`scope` as for leave) or submit: `work_date`, `timetable_id`, `punch_type`, `requested_time`, `correction_type_id`, `reason`, optional `photo_key` (a `correction_attachment` upload) or `photo` file. |
 | POST | `/corrections/{id}/approve` · `/reject` · `/cancel` | as for leave | Approval creates the punch and an audit record. |
 | GET | `/corrections/{id}/attachment` | requester, approver | Photo. |
 | GET · POST | `/overtime` | any | List or submit: `work_date`, `start_time`, `end_time`, `reason`. |
@@ -207,5 +215,4 @@ All of them accept `department_id`, `location_id`, `shift_id` (own shift, else t
 
 Endpoints the master plan implies, to be added with the roadmap in
 [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md#roadmap): NFC tag registration and
-NFC punches, effective-dated shift assignments, self-service password reset, and an OpenAPI
-description generated from the routes.
+NFC punches, leave eligibility rules, and an OpenAPI description generated from the routes.

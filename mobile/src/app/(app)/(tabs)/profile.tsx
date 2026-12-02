@@ -9,6 +9,7 @@ import { AppText } from '@/components/ui/AppText';
 import { appendPhotoFile, pickPhoto } from '@/components/forms/pickers';
 import { Avatar, Banner, Button, Card, Chip, IconTile, Input, Screen, SectionTitle, type IconName, type Tone } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
+import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, useBalances } from '@/lib/api/queries';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { colors } from '@/theme';
@@ -58,6 +59,10 @@ export default function ProfileScreen() {
     const photo = await pickPhoto(source, { square: true });
     if (!photo) return;
     await run('photo', async () => {
+      if (directUploads()) {
+        await api('/me/photo', { method: 'POST', body: { photo_key: await uploadFile('avatar', photo) } });
+        return;
+      }
       const form = new FormData();
       await appendPhotoFile(form, 'photo', photo);
       await api('/me/photo', { method: 'POST', body: form });

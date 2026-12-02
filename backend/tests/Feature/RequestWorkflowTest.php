@@ -86,6 +86,25 @@ class RequestWorkflowTest extends TestCase
             ->assertStatus(409)->assertJsonPath('error', 'OVERLAPPING_LEAVE');
     }
 
+    public function test_leave_with_a_minimum_service_rule_is_refused_until_the_person_is_eligible(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $this->at('2026-12-02 09:00');
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $staff->forceFill(['hire_date' => '2026-09-01'])->save();
+
+        $this->actingAsTenantUser($admin)->patchJson("/api/v1/leave/types/{$annual->id}", ['min_service_months' => 6])
+            ->assertOk()->assertJsonPath('data.min_service_months', 6);
+
+        $request = ['leave_type_id' => $annual->id, 'start_date' => '2026-12-07', 'end_date' => '2026-12-07', 'reason' => 'Rest'];
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', $request)
+            ->assertUnprocessable()->assertJsonPath('error', 'NOT_ELIGIBLE');
+
+        // From the day the six months are complete the same request is accepted.
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', [...$request, 'start_date' => '2027-03-01', 'end_date' => '2027-03-01'])
+            ->assertCreated();
+    }
+
     public function test_leave_beyond_the_balance_is_refused(): void
     {
         ['staff' => $staff] = $this->company();

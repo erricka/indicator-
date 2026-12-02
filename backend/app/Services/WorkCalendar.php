@@ -69,9 +69,10 @@ class WorkCalendar
     public function __construct(private TenantSettings $settings) {}
 
     /**
+     * @param  bool  $ignoreHoliday  Give the shift the person would have worked had the day not been a public holiday.
      * @return array{date: string, working: bool, reason: ?string, holiday: ?string, shift: ?Shift}
      */
-    public function day(User $user, CarbonInterface $date): array
+    public function day(User $user, CarbonInterface $date, bool $ignoreHoliday = false): array
     {
         $this->refresh();
         $key = $date->toDateString();
@@ -80,7 +81,7 @@ class WorkCalendar
             return ['date' => $key, 'working' => false, 'reason' => 'not_started', 'holiday' => null, 'shift' => null];
         }
         $override = $this->overrideFor($user, $key);
-        $holiday = $this->holiday($key);
+        $holiday = $ignoreHoliday ? null : $this->holiday($key);
 
         if ($override?->kind === 'day_off') {
             return ['date' => $key, 'working' => false, 'reason' => 'day_off', 'holiday' => null, 'shift' => null];

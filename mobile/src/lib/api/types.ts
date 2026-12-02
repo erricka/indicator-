@@ -3,6 +3,9 @@
  * the map and geofence helpers.
  */
 
+/** Ways an office punch can be proven (see the company's check-in settings). */
+export type CheckinMethod = 'gps' | 'ip' | 'qr';
+
 export type GeoPoint = { latitude: number; longitude: number };
 
 /** A round geofence: a centre point and a radius in metres. */
@@ -31,7 +34,7 @@ export type PunchSummary = {
   verified_by: string | null; location: number | null; distance_meters: number | null;
 };
 
-export type Session = { timetable_id: number; name: string; start: string; end: string; in: PunchSummary | null; out: PunchSummary | null };
+export type Session = { timetable_id: number; name: string; start: string; end: string; overnight?: boolean; in: PunchSummary | null; out: PunchSummary | null };
 
 export type Site = {
   id: number; name: string; address: string | null; kind: 'circle' | 'polygon'; latitude: number | null; longitude: number | null;
@@ -43,7 +46,7 @@ export type Today = {
   sessions: Session[]; extra_punches: PunchSummary[];
   next: { type: 'in' | 'out'; timetable_id: number | null; label: string; open: boolean; opens_at: string | null; closes_at: string | null; scheduled_at: string | null } | null;
   worked_minutes: number;
-  rules: { verification: 'gps' | 'ip' | 'gps_or_ip' | 'gps_and_ip' | 'qr'; allowed_modes: WorkMode[]; require_selfie: boolean; max_gps_accuracy_meters: number };
+  rules: { verification: 'gps' | 'ip' | 'gps_or_ip' | 'gps_and_ip' | 'qr'; methods?: CheckinMethod[]; require_all?: boolean; allowed_modes: WorkMode[]; require_selfie: boolean; max_gps_accuracy_meters: number };
   locations: Site[]; server_time: string; timezone: string;
 };
 

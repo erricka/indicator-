@@ -26,6 +26,7 @@ class AttendanceService
         private LocationVerifier $verifier,
         private TenantSettings $settings,
         private TelegramReporter $telegram,
+        private FileStore $files,
     ) {}
 
     public function now(): CarbonImmutable
@@ -72,7 +73,9 @@ class AttendanceService
             ],
             'worked_minutes' => $this->workedMinutes($punches, $now),
             'rules' => [
+                // Older app versions read `verification`; newer ones use `methods` and `require_all`.
                 'verification' => $this->settings->verification()->value,
+                ...$this->settings->checkinMethods(),
                 'allowed_modes' => array_values((array) (($user->attendance_rules ?? [])['allowed_modes'] ?? $this->settings->get('allowed_modes'))),
                 'require_selfie' => (bool) (($user->attendance_rules ?? [])['require_selfie'] ?? $this->settings->get('require_selfie')),
                 'max_gps_accuracy_meters' => $this->settings->maxGpsAccuracy(),
@@ -91,7 +94,7 @@ class AttendanceService
      *
      * @param  array{mode?: string, latitude?: ?float, longitude?: ?float, accuracy?: ?float, mocked?: ?bool, timestamp?: ?int, qr?: ?string, expected_type?: ?string, expected_timetable_id?: ?int, device?: ?string, note?: ?string}  $input
      */
-    public function punch(User $user, array $input, ?string $ip, ?UploadedFile $selfie = null): AttendancePunch
+    public function punch(User $user, array $input, ?string $ip, UploadedFile|string|null $selfie = null): AttendancePunch
     {
         $now = $this->now();
         [$day, $punches] = $this->workDay($user, $now);
@@ -119,12 +122,12 @@ class AttendanceService
         $verified = $this->verifier->verify($user, $mode, $fix, $ip, $input['qr'] ?? null);
 
         $requireSelfie = (bool) (($user->attendance_rules ?? [])['require_selfie'] ?? $this->settings->get('require_selfie'));
-        if ($requireSelfie && $selfie === null) {
+        if ($requireSelfie && ($selfie === null || $selfie === '')) {
             throw new ApiException('SELFIE_REQUIRED', 'Take a selfie to clock in.');
         }
 
         [$status, $offset] = $this->grade($next, $now);
-        $selfiePath = $selfie?->store("selfies/{$day['date']}", 'local');
+        $selfiePath = $this->files->keep($user, 'selfie', $selfie, $day['date']);
 
         try {
             $punch = AttendancePunch::query()->create([

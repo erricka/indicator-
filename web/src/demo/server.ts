@@ -4,6 +4,7 @@ import { listChanges, trackCompany, trackPlatform } from './changes';
 import {
   approverFor, balances, classify, countDays, dayInfo, descendants, fail, HttpError, invalid, isAdmin, managedDepartmentIds, manages, monthly,
   currentWorkDay, endMin, nextAction, nextId, notify, overnight, sessionMinute, personRef, PRESENT, shiftFor, timetablesOf, visibleUsers, workedMinutes, type DayRow,
+  sheet,
 } from './domain';
 import type { Company, Correction, Leave, Overtime, Role, State, Tenant, User } from './model';
 import { PERMISSIONS } from './model';
@@ -267,7 +268,7 @@ const tenantRoutes: Route[] = [
   }),
 
   R('GET', '/leave/types', (x) => ok({ data: [...x.c.leaveTypes].sort((a, b) => a.position - b.position) })),
-  R('POST', '/leave/types', (x) => (need(x, 'leave.manage'), required(x.body, 'name', 'code', 'days_per_year'), x.c.leaveTypes.push({ id: nextId(x.c), name: str(x.body.name), code: str(x.body.code), days_per_year: Number(x.body.days_per_year), is_paid: x.body.is_paid !== false, requires_attachment: !!x.body.requires_attachment, color: str(x.body.color) || '#8B5CF6', active: x.body.active !== false, position: x.c.leaveTypes.length }), ok({ data: x.c.leaveTypes.at(-1) }, 201))),
+  R('POST', '/leave/types', (x) => (need(x, 'leave.manage'), required(x.body, 'name', 'code', 'days_per_year'), x.c.leaveTypes.push({ id: nextId(x.c), name: str(x.body.name), code: str(x.body.code), days_per_year: Number(x.body.days_per_year), is_paid: x.body.is_paid !== false, requires_attachment: !!x.body.requires_attachment, min_service_months: Number(x.body.min_service_months) || 0, color: str(x.body.color) || '#8B5CF6', active: x.body.active !== false, position: x.c.leaveTypes.length }), ok({ data: x.c.leaveTypes.at(-1) }, 201))),
   R('PATCH', '/leave/types/:id', (x) => (need(x, 'leave.manage'), ok({ data: Object.assign(find(x.c.leaveTypes, x.p[0]), x.body, x.body.days_per_year !== undefined ? { days_per_year: Number(x.body.days_per_year) } : {}) }))),
   R('GET', '/leave/balances', (x) => {
     const uid = num(x.q.get('user_id'));
@@ -421,6 +422,7 @@ const tenantRoutes: Route[] = [
     const item = (r: (typeof rows)[number]) => ({ user: personRef(x.c, r.u), status: r.d.status, punches: r.d.punches, holiday: r.d.holiday, leave: r.d.leave, worked_minutes: r.d.worked_minutes });
     return ok({ data: { date, totals: { active_employees: rows.length, attended: count(['present', 'late', 'early', 'incomplete', 'in_progress']), late: rows.filter((r) => r.d.late_count > 0).length, on_leave: count(['leave']), absent: count(['absent']), not_yet: count(['not_yet']), holiday: count(['holiday']), day_off: count(['day_off', 'weekend', 'not_started']) }, attendance: rows.filter((r) => ['present', 'late', 'early', 'incomplete', 'in_progress'].includes(r.d.status)).map(item), away: rows.filter((r) => ['absent', 'not_yet', 'holiday', 'day_off', 'weekend', 'leave', 'not_started'].includes(r.d.status)).map(item) } });
   }),
+  R('GET', '/reports/sheets', (x) => ok({ data: reportPeople(x).map((u) => sheet(x.c, u, x.q.get('month') ?? today().slice(0, 7))) })),
   R('GET', '/reports/monthly', (x) => ok({ data: monthlyRows(x, x.q.get('month') ?? today().slice(0, 7)) })),
   R('GET', '/reports/daily', (x) => {
     const [from, to] = reportRange(x);

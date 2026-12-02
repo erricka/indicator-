@@ -46,8 +46,9 @@ class AttendanceController extends Controller
             'device' => ['nullable', 'string', 'max:190'],
             'note' => ['nullable', 'string', 'max:250'],
             'selfie' => ['nullable', 'image', 'max:4096'],
+            'selfie_key' => ['nullable', 'string', 'max:255'],
         ]);
-        $punch = $this->attendance->punch($request->user(), $data, $request->ip(), $request->file('selfie'));
+        $punch = $this->attendance->punch($request->user(), $data, $request->ip(), $request->file('selfie') ?? $data['selfie_key'] ?? null);
 
         return response()->json([
             'punch' => [
