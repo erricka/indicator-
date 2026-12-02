@@ -1,9 +1,9 @@
-import { addDays, hm, isoAt, isoNow, minOf, monthEnd, nowMinutes, range, timeOf, today, toMin } from './clock';
+import { addDays, hm, isoAt, isoNow, minOf, monthEnd, range, timeOf, today, toMin } from './clock';
 import { jobStart, jobsOf, trackJob } from './jobs';
 import { listChanges, trackCompany, trackPlatform } from './changes';
 import {
   approverFor, balances, classify, countDays, dayInfo, descendants, fail, HttpError, invalid, isAdmin, managedDepartmentIds, manages, monthly,
-  nextAction, nextId, notify, personRef, PRESENT, punchesOn, shiftFor, timetablesOf, visibleUsers, workedMinutes, type DayRow,
+  currentWorkDay, endMin, nextAction, nextId, notify, overnight, sessionMinute, personRef, PRESENT, shiftFor, timetablesOf, visibleUsers, workedMinutes, type DayRow,
 } from './domain';
 import type { Company, Correction, Leave, Overtime, Role, State, Tenant, User } from './model';
 import { PERMISSIONS } from './model';
@@ -26,7 +26,7 @@ function userResource(c: Company, u: User, withSites = false) {
   return {
     id: u.id, employee_code: u.employee_code, name: u.name, email: u.email, phone: u.phone, role: u.role, permissions: PERMISSIONS[u.role],
     department: dept ? { id: dept.id, name: dept.name } : null, department_id: u.department_id, position: u.position, shift_id: u.shift_id,
-    hire_date: u.hire_date, status: u.status, language: u.language, attendance_rules: u.attendance_rules, avatar_url: null,
+    hire_date: u.hire_date, status: u.status, language: u.language, attendance_rules: u.attendance_rules, avatar_url: u.photo ?? null,
     must_change_password: u.must_change_password, last_login_at: u.last_login_at, ...(withSites ? { location_ids: u.location_ids } : {}),
   };
 }
@@ -56,24 +56,22 @@ function deptRes(c: Company) {
     return { id: d.id, name: d.name, code: d.code, kind: d.kind, parent_id: d.parent_id, head: head ? { id: head.id, name: head.name, employee_code: head.employee_code } : null, default_shift_id: d.default_shift_id, members_count: c.users.filter((u) => u.department_id === d.id && u.status === 'active').length, location_ids: d.location_ids };
   });
 }
-const shiftRes = (c: Company) => c.shifts.map((s) => ({ ...s, timetables: timetablesOf(c, s) })).sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.name.localeCompare(b.name));
+const shiftRes = (c: Company) => c.shifts.map((s) => ({ ...s, weekdays: s.weekdays ?? null, versions: [], timetables: timetablesOf(c, s).map((t) => ({ break_minutes: 0, ...t })) })).sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.name.localeCompare(b.name));
 const siteRes = (c: Company) => c.sites.map(({ qr: _qr, ...s }) => s).sort((a, b) => a.name.localeCompare(b.name));
 
 /* ---------------------------------------------------------- attendance */
 function todayPayload(c: Company, u: User) {
-  const date = today();
-  const day = dayInfo(c, u, date);
-  const punches = punchesOn(c, u, date);
-  const nx = nextAction(day, punches);
+  const { date, day, punches, nowMin } = currentWorkDay(c, u);
+  const nx = nextAction(day, punches, nowMin);
   const sum = (p?: (typeof punches)[number]) => (p ? { id: p.id, type: p.type, at: p.at, status: p.status, offset_minutes: p.offset_minutes, mode: p.mode, source: p.source, verified_by: p.verified_by, location: p.location_id, distance_meters: p.distance_meters } : null);
   const sites = u.location_ids.length ? c.sites.filter((s) => u.location_ids.includes(s.id)) : c.departments.find((d) => d.id === u.department_id)?.location_ids.length ? c.sites.filter((s) => c.departments.find((d) => d.id === u.department_id)!.location_ids.includes(s.id)) : c.sites;
   const rules = u.attendance_rules as { allowed_modes?: string[] | null; require_selfie?: boolean | null };
   return {
     date, working: day.working, reason: day.reason, holiday: day.holiday, shift: day.shift ? { id: day.shift.id, name: day.shift.name } : null,
-    sessions: day.timetables.map((t) => ({ timetable_id: t.id, name: t.name, start: t.start_time.slice(0, 5), end: t.end_time.slice(0, 5), in: sum(punches.find((p) => p.timetable_id === t.id && p.type === 'in')), out: sum(punches.find((p) => p.timetable_id === t.id && p.type === 'out')) })),
+    sessions: day.timetables.map((t) => ({ timetable_id: t.id, name: t.name, start: t.start_time.slice(0, 5), end: t.end_time.slice(0, 5), overnight: overnight(t), in: sum(punches.find((p) => p.timetable_id === t.id && p.type === 'in')), out: sum(punches.find((p) => p.timetable_id === t.id && p.type === 'out')) })),
     extra_punches: punches.filter((p) => p.timetable_id === null).map(sum),
     next: nx ? { type: nx.type, timetable_id: nx.timetable?.id ?? null, label: `${nx.type === 'in' ? 'Clock In' : 'Clock Out'}${nx.timetable ? ` · ${nx.timetable.name}` : ''}`, open: nx.open, opens_at: nx.opensAt !== null ? isoAt(date, nx.opensAt) : null, closes_at: nx.closesAt !== null ? isoAt(date, nx.closesAt) : null, scheduled_at: nx.scheduledAt !== null ? isoAt(date, nx.scheduledAt) : null } : null,
-    worked_minutes: workedMinutes(punches, true),
+    worked_minutes: workedMinutes(punches, true, day.timetables),
     rules: { verification: c.settings.checkin_verification, allowed_modes: rules.allowed_modes ?? c.settings.allowed_modes, require_selfie: rules.require_selfie ?? c.settings.require_selfie, max_gps_accuracy_meters: c.settings.max_gps_accuracy_meters },
     locations: sites.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, address: s.address, kind: s.kind, latitude: s.latitude, longitude: s.longitude, radius_meters: s.radius_meters, polygon: s.polygon })),
     server_time: isoNow(), timezone: 'Asia/Phnom_Penh',
@@ -90,9 +88,8 @@ function distance(a: { latitude: number; longitude: number }, b: { latitude: num
 
 function punch(x: Ctx) {
   const { c, actor: u, body } = x;
-  const date = today();
-  const day = dayInfo(c, u, date);
-  const nx = nextAction(day, punchesOn(c, u, date));
+  const { date, day, punches: done, nowMin } = currentWorkDay(c, u);
+  const nx = nextAction(day, done, nowMin);
   if (!nx) fail(422, 'NOTHING_TO_PUNCH', 'You have finished all your sessions for today.');
   if (!nx!.open) fail(422, 'NOT_OPEN_YET', `${nx!.timetable?.name ?? 'Check-in'} opens at ${hm(nx!.opensAt!)}.`);
   const mode = (str(body.mode) || 'office') as 'office' | 'remote' | 'field';
@@ -112,13 +109,12 @@ function punch(x: Ctx) {
     if (ranked[0].d <= ranked[0].s.radius_meters + Math.min(num(body.accuracy) ?? 0, 30)) verified = 'gps';
     else if (c.settings.checkin_verification === 'gps') fail(422, 'OUTSIDE_AREA', `You are ${dist > 1000 ? `${(dist / 1000).toFixed(1)} km` : `${dist} m`} from ${ranked[0].s.name}. Move inside the area to check in.`);
   } else if (mode !== 'office') verified = 'gps';
-  const nowMin = nowMinutes();
   let status = 'normal';
   let offset = 0;
   if (!day.working) status = 'rest_day';
   else if (nx!.timetable) {
     const tt = nx!.timetable;
-    offset = Math.round(nx!.type === 'in' ? nowMin - toMin(tt.start_time) : nowMin - toMin(tt.end_time));
+    offset = Math.round(nx!.type === 'in' ? nowMin - toMin(tt.start_time) : nowMin - toMin(tt.end_time) - (overnight(tt) ? 1440 : 0));
     status = nx!.type === 'in' ? (offset > tt.late_grace_minutes ? 'late' : 'normal') : offset < 0 ? 'early' : 'normal';
   }
   const p = {
@@ -369,8 +365,8 @@ const tenantRoutes: Route[] = [
       const cr = r as Correction;
       const owner = find(x.c.users, String(cr.user_id));
       const tt = x.c.timetables.find((t) => t.id === cr.timetable_id);
-      const min = toMin(cr.requested_time);
-      const off = tt ? (cr.punch_type === 'in' ? min - toMin(tt.start_time) : min - toMin(tt.end_time)) : 0;
+      const min = sessionMinute(tt, toMin(cr.requested_time));
+      const off = tt ? (cr.punch_type === 'in' ? min - toMin(tt.start_time) : min - endMin(tt)) : 0;
       const p = { id: nextId(x.c), user_id: owner.id, work_date: cr.work_date, timetable_id: cr.timetable_id, type: cr.punch_type, at: isoAt(cr.work_date, min), status: tt ? (cr.punch_type === 'in' ? (off > tt.late_grace_minutes ? 'late' : 'normal') : off < 0 ? 'early' : 'normal') : 'normal', offset_minutes: off, mode: 'office' as const, source: 'correction', verified_by: null, latitude: null, longitude: null, accuracy: null, ip: null, location_id: null, distance_meters: null, has_selfie: false, note: cr.reason };
       x.c.punches.push(p);
       cr.punch_id = p.id;
@@ -512,6 +508,8 @@ const tenantRoutes: Route[] = [
     jobsOf(x.c).push({ id: jobsOf(x.c).length + 1, user_id: u.id, department_id: u.department_id, department_name: x.c.departments.find((d) => d.id === u.department_id)?.name ?? null, position: u.position, role: u.role, shift_id: u.shift_id, shift_name: x.c.shifts.find((s) => s.id === u.shift_id)?.name ?? null, status: u.status, effective_from: u.hire_date ?? today(), effective_to: null, reason: null, changed_by: { id: x.actor.id, name: x.actor.name }, recorded_at: isoNow() });
     return ok({ data: userResource(x.c, u), password: generated }, 201);
   }),
+  R('POST', '/employees/:id/photo', (x) => employeePhoto(x, true)),
+  R('DELETE', '/employees/:id/photo', (x) => employeePhoto(x, false)),
   R('PATCH', '/employees/:id', (x) => {
     need(x, 'staff.manage', 'checkin.control');
     const u = find(x.c.users, x.p[0]);
@@ -534,13 +532,14 @@ const tenantRoutes: Route[] = [
   R('PATCH', '/departments/:id', (x) => (need(x, 'settings.manage'), ok({ data: Object.assign(find(x.c.departments, x.p[0]), x.body) }))),
   R('DELETE', '/departments/:id', (x) => { need(x, 'settings.manage'); const id = Number(x.p[0]); if (x.c.departments.some((d) => d.parent_id === id)) fail(422, 'HAS_CHILDREN', 'Move or remove its sub-units first.'); x.c.departments = x.c.departments.filter((d) => d.id !== id); x.c.users.filter((u) => u.department_id === id).forEach((u) => (u.department_id = null)); return { status: 204 }; }),
 
-  R('GET', '/timetables', (x) => ok({ data: [...x.c.timetables].sort((a, b) => a.start_time.localeCompare(b.start_time)) })),
+  R('GET', '/timetables', (x) => ok({ data: [...x.c.timetables].map((t) => ({ break_minutes: 0, ...t })).sort((a, b) => a.start_time.localeCompare(b.start_time)) })),
   R('POST', '/timetables', (x) => { need(x, 'settings.manage'); required(x.body, 'name', 'start_time', 'end_time'); const t = { id: nextId(x.c), checkin_opens_before: 60, late_grace_minutes: 10, checkout_closes_after: 240, require_checkout: true, ...x.body, start_time: `${str(x.body.start_time).slice(0, 5)}:00`, end_time: `${str(x.body.end_time).slice(0, 5)}:00` } as Company['timetables'][number]; x.c.timetables.push(t); return ok({ data: t }, 201); }),
   R('PATCH', '/timetables/:id', (x) => { need(x, 'settings.manage'); const t = find(x.c.timetables, x.p[0]); Object.assign(t, x.body); if (x.body.start_time) t.start_time = `${str(x.body.start_time).slice(0, 5)}:00`; if (x.body.end_time) t.end_time = `${str(x.body.end_time).slice(0, 5)}:00`; return ok({ data: t }); }),
   R('DELETE', '/timetables/:id', (x) => (need(x, 'settings.manage'), (x.c.timetables = x.c.timetables.filter((t) => t.id !== Number(x.p[0]))), x.c.shifts.forEach((s) => (s.timetable_ids = s.timetable_ids.filter((i) => i !== Number(x.p[0])))), { status: 204 })),
   R('GET', '/shifts', (x) => ok({ data: shiftRes(x.c) })),
-  R('POST', '/shifts', (x) => { need(x, 'settings.manage'); required(x.body, 'name', 'timetable_ids'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); x.c.shifts.push({ id: nextId(x.c), name: str(x.body.name), color: str(x.body.color) || null, is_default: !!x.body.is_default, timetable_ids: x.body.timetable_ids as number[] }); return ok({ data: x.c.shifts.at(-1) }, 201); }),
-  R('PATCH', '/shifts/:id', (x) => { need(x, 'settings.manage'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); return ok({ data: Object.assign(find(x.c.shifts, x.p[0]), x.body) }); }),
+  R('POST', '/shifts', (x) => { need(x, 'settings.manage'); required(x.body, 'name', 'timetable_ids'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); x.c.shifts.push({ id: nextId(x.c), name: str(x.body.name), color: str(x.body.color) || null, is_default: !!x.body.is_default, timetable_ids: x.body.timetable_ids as number[], weekdays: (x.body.weekdays as Record<string, number[]> | null) ?? null }); return ok({ data: x.c.shifts.at(-1) }, 201); }),
+  // The demo applies shift changes at once (the API dates them with effective_from).
+  R('PATCH', '/shifts/:id', (x) => { need(x, 'settings.manage'); if (x.body.is_default) x.c.shifts.forEach((s) => (s.is_default = false)); const { effective_from: _f, change_reason: _r, ...b } = x.body; return ok({ data: Object.assign(find(x.c.shifts, x.p[0]), b) }); }),
   R('DELETE', '/shifts/:id', (x) => (need(x, 'settings.manage'), (x.c.shifts = x.c.shifts.filter((s) => s.id !== Number(x.p[0]))), { status: 204 })),
 
   R('GET', '/holidays', (x) => { const y = x.q.get('year') ?? today().slice(0, 4); return ok({ data: x.c.holidays.filter((h) => h.date.startsWith(y)).map((h) => ({ ...h, active: h.active !== false })).sort((a, b) => a.date.localeCompare(b.date)) }); }),
@@ -607,8 +606,8 @@ const tenantRoutes: Route[] = [
     required(x.body, 'user_id', 'work_date', 'type', 'time', 'reason');
     const u = find(x.c.users, str(x.body.user_id));
     const tt = x.c.timetables.find((t) => t.id === num(x.body.timetable_id)) ?? null;
-    const min = toMin(str(x.body.time));
-    const off = tt ? (x.body.type === 'in' ? min - toMin(tt.start_time) : min - toMin(tt.end_time)) : 0;
+    const min = sessionMinute(tt, toMin(str(x.body.time)));
+    const off = tt ? (x.body.type === 'in' ? min - toMin(tt.start_time) : min - endMin(tt)) : 0;
     const p = { id: nextId(x.c), user_id: u.id, work_date: str(x.body.work_date), timetable_id: tt?.id ?? null, type: str(x.body.type) as 'in', at: isoAt(str(x.body.work_date), min), status: tt ? (x.body.type === 'in' ? (off > tt.late_grace_minutes ? 'late' : 'normal') : off < 0 ? 'early' : 'normal') : 'normal', offset_minutes: off, mode: 'office' as const, source: 'manual', verified_by: null, latitude: null, longitude: null, accuracy: null, ip: null, location_id: null, distance_meters: null, has_selfie: false, note: str(x.body.reason) };
     x.c.punches.push(p);
     x.c.audits.unshift({ id: nextId(x.c), employee_id: u.id, actor_id: x.actor.id, action: 'create', before: null, after: { work_date: p.work_date, type: p.type, punched_at: p.at, status: p.status }, reason: str(x.body.reason), created_at: isoNow() });
@@ -620,8 +619,8 @@ const tenantRoutes: Route[] = [
     const p = find(x.c.punches, x.p[0]);
     const before = { work_date: p.work_date, type: p.type, punched_at: p.at, status: p.status };
     const tt = x.c.timetables.find((t) => t.id === p.timetable_id);
-    const min = toMin(str(x.body.time));
-    const off = tt ? (p.type === 'in' ? min - toMin(tt.start_time) : min - toMin(tt.end_time)) : 0;
+    const min = sessionMinute(tt, toMin(str(x.body.time)));
+    const off = tt ? (p.type === 'in' ? min - toMin(tt.start_time) : min - endMin(tt)) : 0;
     Object.assign(p, { at: isoAt(p.work_date, min), offset_minutes: off, status: tt ? (p.type === 'in' ? (off > tt.late_grace_minutes ? 'late' : 'normal') : off < 0 ? 'early' : 'normal') : p.status });
     x.c.audits.unshift({ id: nextId(x.c), employee_id: p.user_id, actor_id: x.actor.id, action: 'update', before, after: { work_date: p.work_date, type: p.type, punched_at: p.at, status: p.status }, reason: str(x.body.reason), created_at: isoNow() });
     return ok({ data: adminPunch(x.c, p) });
@@ -674,6 +673,7 @@ const centralRoutes: CRoute[] = [
     return ok({ data: tenantResource(t), admins: x.state.companies[code].users.map((u, i) => ({ id: u.id, employee_code: u.employee_code, name: u.name, email: u.email, password: input[i]?.password ? null : u.password })) }, 201);
   }),
   C('GET', '/central/audit-log', (x) => ok(listChanges(x.state.platformLog ?? [], x.q))),
+  C('GET', '/central/monitoring', (x) => ok(monitoring(x.state))),
   C('GET', '/central/tenants/:id', (x) => {
     const t = tenantById(x.state, x.p[0]);
     const c = x.state.companies[t.code];
@@ -700,6 +700,89 @@ function tokens(typ: 'central' | 'tenant', uid: number, code = '') {
 function parseToken(raw: string) {
   const [, typ, uid, code] = raw.replace(/^r/, '').split('.');
   return { typ: typ as 'central' | 'tenant', uid: Number(uid), code };
+}
+
+function employeePhoto(x: Ctx, set: boolean): Result {
+  const u = find(x.c.users, x.p[0]);
+  if (!(x.can('staff.manage') || (x.can('staff.create') && manages(x.c, x.actor, u)))) fail(403, 'FORBIDDEN', 'This action is unauthorized.');
+  if (set && (typeof x.body.photo !== 'string' || !x.body.photo.startsWith('data:image/'))) invalid('photo', 'The photo field must be an image.');
+  u.photo = set ? str(x.body.photo) : null;
+  return ok({ data: userResource(x.c, u, true) });
+}
+
+/* ------------------------------------------------------------ monitoring */
+// The demo has no databases or push service: sizes are estimated from the saved
+// data, and push counts are the in-app notifications of the last 7 days.
+function monitoring(state: State) {
+  const day = today();
+  const week = addDays(day, -6);
+  const companies = state.tenants.map((t) => {
+    const c = state.companies[t.code];
+    const people = c?.users.filter((u) => u.status === 'active') ?? [];
+    const times = [...(c?.punches.map((p) => p.at) ?? []), ...people.map((u) => u.last_login_at ?? '')].filter(Boolean).sort();
+    const expired = !!t.expires_at && t.expires_at < day;
+    return {
+      id: t.id, code: t.code, name: t.name, status: t.status, expired, expires_at: t.expires_at, plan: t.plan, max_employees: t.max_employees,
+      database_mb: Math.round((8.2 + (c ? JSON.stringify(c).length / 1048576 * 6 : 0)) * 10) / 10,
+      employees: people.length, admins: people.filter((u) => u.role === 'admin').length, devices: people.filter((u) => u.last_login_at).length,
+      checkins_today: c?.punches.filter((p) => p.work_date === day && p.type === 'in').length ?? 0,
+      last_activity: times.at(-1) ?? null, error: null,
+      push: { sent: c?.notices.filter((n) => n.created_at.slice(0, 10) >= week).length ?? 0, failed: 0, gone: 0 },
+    };
+  });
+  const failed = (state.platformLog ?? []).filter((e) => e.action === 'company.create_failed').slice(0, 10)
+    .map((e) => ({ at: e.at, by: e.actor?.name ?? null, code: String(e.after?.code ?? ''), name: String(e.after?.name ?? ''), error: String(e.after?.error ?? '') }));
+  const sum = (f: (c: (typeof companies)[number]) => number) => companies.reduce((a, c) => a + f(c), 0);
+  return {
+    generated_at: isoNow(),
+    totals: {
+      companies: companies.length, active: companies.filter((c) => c.status === 'active').length, suspended: companies.filter((c) => c.status === 'suspended').length,
+      expired: companies.filter((c) => c.expired).length, employees: sum((c) => c.employees), checkins_today: sum((c) => c.checkins_today),
+      database_mb: Math.round(sum((c) => c.database_mb) * 10) / 10, central_mb: 9.4, push_sent_7d: sum((c) => c.push.sent), push_failed_7d: 0, failed_setups: failed.length,
+    },
+    companies,
+    failed_setups: failed,
+  };
+}
+
+/* ------------------------------------------------------- forgot password */
+// Codes live only in this page's memory; the demo shows the code instead of emailing it.
+const resetCodes = new Map<string, { code: string; expires: number; attempts: number }>();
+function companyUser(state: State, body: Body) {
+  const t = state.tenants.find((x) => x.code === str(body.company).trim().toLowerCase() && x.status === 'active');
+  const c = t ? state.companies[t.code] : undefined;
+  const login = str(body.username).trim().toLowerCase();
+  const u = c?.users.find((x) => x.status === 'active' && (x.employee_code.toLowerCase() === login || x.email?.toLowerCase() === login));
+  return t && c && u ? { t, c, u } : null;
+}
+function forgotPassword(state: State, body: Body): Result {
+  required(body, 'company', 'username');
+  const message = 'If those details match an account, we have emailed it a code. No email on the account? We have asked HR to reset your password.';
+  const found = companyUser(state, body);
+  if (!found) return ok({ message, code_length: 6 });
+  const { t, c, u } = found;
+  if (u.email) {
+    const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
+    resetCodes.set(`${t.code}:${u.id}`, { code, expires: Date.now() + 15 * 60_000, attempts: 0 });
+    return ok({ message, code_length: 6, demo_code: code });
+  }
+  const helpers = c.users.filter((x) => x.id !== u.id && x.status === 'active' && (x.role === 'admin' || (x.role === 'supervisor' && manages(c, x, u))));
+  notify(c, helpers.map((x) => x.id), 'password.help', 'Password reset requested', `${u.name} (${u.employee_code}) cannot sign in and asks for a new password. Reset it on their employee page.`, 'employees');
+  return ok({ message, code_length: 6 });
+}
+function resetPassword(state: State, body: Body): Result {
+  required(body, 'company', 'username', 'code', 'password');
+  if (str(body.password).length < 8) invalid('password', 'The password field must be at least 8 characters.');
+  if (str(body.password) !== str(body.password_confirmation)) invalid('password', 'The password field confirmation does not match.');
+  const found = companyUser(state, body);
+  const entry = found ? resetCodes.get(`${found.t.code}:${found.u.id}`) : undefined;
+  if (!found || !entry || entry.expires < Date.now() || entry.attempts >= 5 || entry.code !== str(body.code).trim()) {
+    if (entry) entry.attempts++;
+    fail(422, 'INVALID_CODE', 'That code is wrong or has expired. Ask for a new one.');
+  }
+  resetCodes.delete(`${found!.t.code}:${found!.u.id}`);
+  Object.assign(found!.u, { password: str(body.password), must_change_password: false });
+  return ok({ message: 'Password changed. Sign in with your new password.' });
 }
 
 function auth(state: State, body: Body): Result {
@@ -729,6 +812,8 @@ function auth(state: State, body: Body): Result {
 export function handle(state: State, method: string, path: string, q: URLSearchParams, body: Body, authorization: string | null): Result {
   try {
     if (path === '/auth/token' && method === 'POST') return auth(state, body);
+    if (path === '/auth/password/forgot' && method === 'POST') return forgotPassword(state, body);
+    if (path === '/auth/password/reset' && method === 'POST') return resetPassword(state, body);
     if (path === '/auth/logout') return ok({ message: 'Signed out.' });
     const raw = authorization?.replace(/^Bearer /, '');
     if (!raw) return { status: 401, json: { message: 'Unauthenticated.' } };
@@ -751,8 +836,22 @@ export function handle(state: State, method: string, path: string, q: URLSearchP
     const actor = c?.users.find((u) => u.id === t.uid);
     if (!tenant || !c || !actor || actor.status !== 'active' || tenant.status !== 'active') return { status: 401, json: { message: 'Unauthenticated.' } };
     if (path === '/me' && method === 'PATCH') {
-      if (!['en', 'km'].includes(str(body.language))) return { status: 422, json: { message: 'The selected language is invalid.' } };
-      actor.language = str(body.language) as 'en' | 'km';
+      if ('language' in body) {
+        if (!['en', 'km'].includes(str(body.language))) return { status: 422, json: { message: 'The selected language is invalid.' } };
+        actor.language = str(body.language) as 'en' | 'km';
+      }
+      if ('phone' in body) {
+        const phone = body.phone === null ? '' : str(body.phone).trim();
+        if (phone && !/^\+?[0-9][0-9 ()-]{5,28}$/.test(phone)) return { status: 422, json: { message: 'The phone field format is invalid.', errors: { phone: ['The phone field format is invalid.'] } } };
+        actor.phone = phone || null;
+      }
+    }
+    if (path === '/me/photo') {
+      if (method === 'POST') {
+        if (typeof body.photo !== 'string' || !body.photo.startsWith('data:image/')) return { status: 422, json: { message: 'The photo field must be an image.', errors: { photo: ['The photo field must be an image.'] } } };
+        actor.photo = body.photo;
+      } else if (method === 'DELETE') actor.photo = null;
+      return ok({ type: 'tenant', user: userResource(c, actor), tenant: tenantResource(tenant) });
     }
     if (path === '/me') return ok({ type: 'tenant', user: userResource(c, actor), tenant: tenantResource(tenant) });
     if (path === '/me/password') {

@@ -32,6 +32,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(60)->by('auth-ip:'.$request->ip()),
         ]);
 
+        // Asking for a code and trying one are counted apart; a code itself stops after five wrong tries.
+        RateLimiter::for('password-reset', fn (Request $request) => [
+            Limit::perMinute($request->routeIs('*.forgot') ? 5 : 10)
+                ->by('pw:'.$request->path().'|'.$request->ip().'|'.mb_strtolower((string) $request->input('company')).'|'.mb_strtolower((string) $request->input('username'))),
+            Limit::perMinute(30)->by('pw-ip:'.$request->ip()),
+        ]);
+
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
     }
 }

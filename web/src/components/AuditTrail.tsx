@@ -82,12 +82,15 @@ export function describeAudit(e: AuditEntry): ReactNode {
     case 'holidays.imported': return parts('{actor} imported public holidays for {year}', { actor, year: <b className="font-semibold text-ink">{String(e.after?.year ?? '')}</b> });
     case 'announcement.sent': return parts('{actor} sent the announcement {title}', { actor, title: <b className="font-semibold text-ink">“{String(e.after?.title ?? '')}”</b> });
     case 'employee.password_changed': return parts('{actor} changed their own password', { actor });
+    case 'employee.password_reset_by_code': return parts('{actor} reset their own password with an emailed code', { actor });
+    case 'company.create_failed': return parts('{actor} tried to create {name}, but the setup failed', { actor, name: <b className="font-semibold text-ink">{String(e.after?.name ?? e.after?.code ?? '')}</b> });
   }
   const template: Record<string, string> = {
     created: '{actor} added {thing}', updated: '{actor} changed {thing}', deleted: '{actor} removed {thing}',
     password_reset: '{actor} reset the password of {thing}', sites_changed: '{actor} changed the work sites of {thing}',
     sessions_changed: '{actor} changed the sessions of {thing}', admin_password_reset: '{actor} reset an admin password of {thing}',
     adjusted: '{actor} adjusted {thing}', job_changed: '{actor} changed the job of {thing}',
+    photo_changed: '{actor} changed the photo of {thing}', photo_removed: '{actor} removed the photo of {thing}',
   };
   return parts(template[verb] ?? '{actor} · {action} {thing}', { actor, thing, action: e.action });
 }

@@ -39,7 +39,7 @@ export default function UnlockScreen() {
     <View style={[styles.root, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 28 }]}>
       <StatusBar style="dark" />
       <View style={styles.center}>
-        <Avatar name={user?.name ?? '?'} size={96} />
+        <Avatar name={user?.name ?? '?'} size={96} src={user?.avatar_url} />
         <AppText variant="body" weight="regular" color={colors.textMuted} style={{ marginTop: 24 }}>
           {tr('Session locked')}
         </AppText>

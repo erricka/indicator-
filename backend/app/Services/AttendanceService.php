@@ -41,8 +41,7 @@ class AttendanceService
     public function today(User $user, ?CarbonImmutable $now = null): array
     {
         $now ??= $this->now();
-        $day = $this->calendar->day($user, $now);
-        $punches = AttendancePunch::query()->where('user_id', $user->id)->whereDate('work_date', $day['date'])->orderBy('punched_at')->get();
+        [$day, $punches] = $this->workDay($user, $now);
         $sessions = $this->sessions($day, $now);
         $next = $this->nextAction($sessions, $punches, $now, $day['working']);
 
@@ -57,6 +56,7 @@ class AttendanceService
                 'name' => $s['timetable']->name,
                 'start' => substr($s['timetable']->start_time, 0, 5),
                 'end' => substr($s['timetable']->end_time, 0, 5),
+                'overnight' => $s['timetable']->endsNextDay(),
                 'in' => $this->punchSummary($punches->first(fn ($p) => $p->timetable_id === $s['timetable']->id && $p->type === PunchType::In)),
                 'out' => $this->punchSummary($punches->first(fn ($p) => $p->timetable_id === $s['timetable']->id && $p->type === PunchType::Out)),
             ])->values()->all(),
@@ -94,8 +94,7 @@ class AttendanceService
     public function punch(User $user, array $input, ?string $ip, ?UploadedFile $selfie = null): AttendancePunch
     {
         $now = $this->now();
-        $day = $this->calendar->day($user, $now);
-        $punches = AttendancePunch::query()->where('user_id', $user->id)->whereDate('work_date', $day['date'])->get();
+        [$day, $punches] = $this->workDay($user, $now);
         $next = $this->nextAction($this->sessions($day, $now), $punches, $now, $day['working']);
 
         if ($next === null) {
@@ -189,18 +188,22 @@ class AttendanceService
             return ['rest_day', 0];
         }
         $tz = $this->settings->timezone();
-        $scheduled = CarbonImmutable::parse($date.' '.($type === PunchType::In ? $timetable->start_time : $timetable->end_time), $tz);
+        $scheduled = $type === PunchType::In ? $timetable->startOn($date, $tz) : $timetable->endOn($date, $tz);
 
         return $this->grade(['type' => $type, 'timetable' => $timetable, 'scheduled_at' => $scheduled], $at);
     }
 
     /**
-     * Minutes worked from punch pairs; an open session counts up to now.
+     * Minutes worked from punch pairs. A session without a check-out counts up to
+     * now while it is still open (until its check-out window closes; for punches
+     * outside a session, the same day). A session's unpaid break is taken off when
+     * the person was there at the middle of the session, where breaks fall.
      *
      * @param  Collection<int, AttendancePunch>  $punches
      */
     public function workedMinutes(Collection $punches, ?CarbonImmutable $now = null): int
     {
+        $tz = $this->settings->timezone();
         $total = 0;
         foreach ($punches->groupBy(fn ($p) => $p->timetable_id ?? 'rest') as $group) {
             $in = $group->first(fn ($p) => $p->type === PunchType::In);
@@ -208,13 +211,52 @@ class AttendanceService
             if ($in === null) {
                 continue;
             }
-            $end = $out?->punched_at ?? ($now !== null && $in->work_date->isSameDay($now) ? $now : null);
-            if ($end !== null && $end->greaterThan($in->punched_at)) {
-                $total += (int) floor($in->punched_at->diffInMinutes($end));
+            $t = $in->timetable_id !== null ? $in->timetable : null;
+            $date = $in->work_date->toDateString();
+            $end = $out?->punched_at;
+            if ($end === null && $now !== null) {
+                $open = $t !== null ? $now->lessThanOrEqualTo($t->endOn($date, $tz)->addMinutes($t->checkout_closes_after)) : $in->work_date->isSameDay($now);
+                $end = $open ? $now : null;
             }
+            if ($end === null || ! $end->greaterThan($in->punched_at)) {
+                continue;
+            }
+            $minutes = (int) floor($in->punched_at->diffInMinutes($end));
+            if ($t !== null && $t->break_minutes > 0) {
+                $start = $t->startOn($date, $tz);
+                $middle = $start->addSeconds((int) ($start->diffInSeconds($t->endOn($date, $tz)) / 2));
+                if ($in->punched_at->lessThanOrEqualTo($middle) && $end->greaterThanOrEqualTo($middle)) {
+                    $minutes = max(0, $minutes - $t->break_minutes);
+                }
+            }
+            $total += $minutes;
         }
 
         return $total;
+    }
+
+    /**
+     * The working day a punch now belongs to: yesterday while an overnight session
+     * that started yesterday is still open for a punch, otherwise today.
+     *
+     * @return array{0: array{date: string, working: bool, reason: ?string, holiday: ?string, shift: mixed}, 1: Collection<int, AttendancePunch>}
+     */
+    private function workDay(User $user, CarbonImmutable $now): array
+    {
+        $punchesOn = fn (string $date) => AttendancePunch::query()->where('user_id', $user->id)->whereDate('work_date', $date)->orderBy('punched_at')->get();
+        $yesterday = $this->calendar->day($user, $now->subDay());
+        if ($yesterday['working'] && $yesterday['shift']?->timetables->contains(fn (Timetable $t) => $t->endsNextDay())) {
+            $punches = $punchesOn($yesterday['date']);
+            $next = $this->nextAction($this->sessions($yesterday, $now), $punches, $now, true);
+            $started = $next !== null && ($next['type'] === PunchType::In
+                || $punches->contains(fn ($p) => $p->timetable_id === $next['timetable']?->id && $p->type === PunchType::In));
+            if ($started && $next['open'] && $next['timetable']?->endsNextDay()) {
+                return [$yesterday, $punches];
+            }
+        }
+        $today = $this->calendar->day($user, $now);
+
+        return [$today, $punchesOn($today['date'])];
     }
 
     /**
@@ -230,8 +272,8 @@ class AttendanceService
 
         return $day['shift']->timetables->map(fn (Timetable $t) => [
             'timetable' => $t,
-            'start' => CarbonImmutable::parse($day['date'].' '.$t->start_time, $tz),
-            'end' => CarbonImmutable::parse($day['date'].' '.$t->end_time, $tz),
+            'start' => $t->startOn($day['date'], $tz->getName()),
+            'end' => $t->endOn($day['date'], $tz->getName()),
         ])->sortBy('start')->values();
     }
 

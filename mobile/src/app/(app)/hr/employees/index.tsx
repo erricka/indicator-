@@ -31,7 +31,7 @@ export default function EmployeesScreen() {
           const role = p.role === 'staff' ? null : ROLE[p.role];
           return (
             <Card key={p.id} onPress={() => router.push({ pathname: '/hr/employees/[id]', params: { id: String(p.id) } })} style={styles.row}>
-              <Avatar name={p.name} size={44} />
+              <Avatar name={p.name} size={44} src={p.avatar_url} />
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <AppText weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</AppText>

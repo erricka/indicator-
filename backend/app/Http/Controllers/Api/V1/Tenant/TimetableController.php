@@ -46,7 +46,9 @@ class TimetableController extends Controller
         return $request->validate([
             'name' => [$req, 'string', 'max:100'],
             'start_time' => [$req, 'date_format:H:i'],
-            'end_time' => [$req, 'date_format:H:i', 'after:start_time'],
+            // An end time at or before the start is an overnight session (e.g. 22:00–06:00), not an error.
+            'end_time' => [$req, 'date_format:H:i'],
+            'break_minutes' => ['sometimes', 'integer', 'min:0', 'max:240'],
             'checkin_opens_before' => ['sometimes', 'integer', 'min:0', 'max:720'],
             'late_grace_minutes' => ['sometimes', 'integer', 'min:0', 'max:240'],
             'checkout_closes_after' => ['sometimes', 'integer', 'min:0', 'max:720'],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Auth\JwtService;
 use App\Auth\TokenIssuer;
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\TokenRequest;
 use App\Http\Resources\TenantResource;
@@ -12,6 +13,8 @@ use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\AuditTrail;
+use App\Services\PasswordReset;
+use App\Services\ProfilePhoto;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,15 +62,36 @@ class AuthController extends Controller
     }
 
     /**
-     * Personal preferences; for now the app language, which also sets the
-     * language of the notifications this person receives.
+     * What people may change about themselves: the app language (which also sets
+     * the language of their notifications) and their phone number. Name, email,
+     * position and the rest are kept by HR.
      */
     public function updateMe(Request $request): JsonResponse
     {
-        $data = $request->validate(['language' => ['required', Rule::in(['en', 'km'])]]);
+        $data = $request->validate([
+            'language' => ['sometimes', 'required', Rule::in(['en', 'km'])],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^\+?[0-9][0-9 ()\-]{5,28}$/'],
+        ]);
         $user = $request->user();
-        abort_if($user instanceof SuperAdmin, 422, 'Platform owners have no app language.');
-        $user->forceFill(['language' => $data['language']])->save();
+        abort_if($user instanceof SuperAdmin, 422, 'Platform owners have no app profile.');
+        $user->forceFill($data)->save();
+
+        return $this->me($request);
+    }
+
+    public function updatePhoto(Request $request, ProfilePhoto $photos): JsonResponse
+    {
+        $request->validate(['photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
+        abort_if($request->user() instanceof SuperAdmin, 422, 'Platform owners have no app profile.');
+        $photos->set($request->user(), $request->file('photo'));
+
+        return $this->me($request);
+    }
+
+    public function deletePhoto(Request $request, ProfilePhoto $photos): JsonResponse
+    {
+        abort_if($request->user() instanceof SuperAdmin, 422, 'Platform owners have no app profile.');
+        $photos->remove($request->user());
 
         return $this->me($request);
     }
@@ -88,6 +112,38 @@ class AuthController extends Controller
         $this->tokens->revokeAllFor($user instanceof SuperAdmin ? 'central' : 'tenant', $user->id);
 
         return response()->json(['message' => __('Password changed. Please sign in again on your other devices.')]);
+    }
+
+    /**
+     * "Forgot password": emails a one-time code, or asks HR when the account has
+     * no email. The answer is the same whatever happened, so it cannot be used to
+     * find out which accounts exist.
+     */
+    public function forgotPassword(Request $request, PasswordReset $resets): JsonResponse
+    {
+        $data = $request->validate(['company' => ['required', 'string', 'max:63'], 'username' => ['required', 'string', 'max:190']]);
+        $user = $this->companyUser($data['company'], $data['username']);
+        if ($user !== null) {
+            $resets->request($user);
+        }
+
+        return response()->json(['message' => __('If those details match an account, we have emailed it a code. No email on the account? We have asked HR to reset your password.'), 'code_length' => 6]);
+    }
+
+    public function resetPassword(Request $request, PasswordReset $resets): JsonResponse
+    {
+        $data = $request->validate([
+            'company' => ['required', 'string', 'max:63'],
+            'username' => ['required', 'string', 'max:190'],
+            'code' => ['required', 'string', 'size:6'],
+            'password' => ['required', 'string', 'confirmed', Password::min(8)],
+        ]);
+        $user = $this->companyUser($data['company'], $data['username']);
+        if ($user === null || ! $resets->reset($user, $data['code'], $data['password'])) {
+            throw new ApiException('INVALID_CODE', 'That code is wrong or has expired. Ask for a new one.');
+        }
+
+        return response()->json(['message' => __('Password changed. Sign in with your new password.')]);
     }
 
     /**
@@ -170,6 +226,23 @@ class AuthController extends Controller
         }
 
         return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), $record->family_id));
+    }
+
+    /**
+     * An active person in an active company, found by employee ID or email; null otherwise.
+     */
+    private function companyUser(string $company, string $username): ?User
+    {
+        $tenant = Tenant::query()->where('code', mb_strtolower(trim($company)))->first();
+        if ($tenant === null || ! $tenant->isActive() || $tenant->isExpired()) {
+            return null;
+        }
+        $this->tenancy->initialize($tenant);
+        $login = mb_strtolower(trim($username));
+
+        return User::query()->active()
+            ->where(fn ($q) => $q->whereRaw('lower(employee_code) = ?', [$login])->orWhereRaw('lower(email) = ?', [$login]))
+            ->first();
     }
 
     private function invalidGrant(string $message): JsonResponse

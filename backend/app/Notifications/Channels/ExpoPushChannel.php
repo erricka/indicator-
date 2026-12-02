@@ -3,10 +3,13 @@
 namespace App\Notifications\Channels;
 
 use App\Models\DeviceToken;
+use App\Models\Tenant;
+use App\Services\PushStats;
 use App\Tenancy\TenantManager;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Sends push notifications to the staff mobile app through Expo's push
@@ -43,6 +46,17 @@ class ExpoPushChannel
         });
     }
 
+    private function count(mixed $tenant, int $sent = 0, int $failed = 0, int $gone = 0): void
+    {
+        if ($tenant instanceof Tenant) {
+            try {
+                app(PushStats::class)->add($tenant->id, $sent, $failed, $gone);
+            } catch (Throwable $e) {
+                report($e);   // counting must never stop delivery
+            }
+        }
+    }
+
     /**
      * @param  list<array<string, mixed>>  $messages
      */
@@ -56,15 +70,25 @@ class ExpoPushChannel
             $response = $request->post(self::ENDPOINT, $chunk);
             if (! $response->successful()) {
                 Log::warning('Expo push failed', ['status' => $response->status()]);
+                $this->count($tenant, failed: count($chunk));
 
                 continue;
             }
+            $sent = $failed = $gone = 0;
             foreach ((array) $response->json('data') as $i => $ticket) {
-                if (($ticket['status'] ?? null) === 'error' && ($ticket['details']['error'] ?? null) === 'DeviceNotRegistered' && $tenant !== null) {
+                if (($ticket['status'] ?? null) !== 'error') {
+                    $sent++;
+
+                    continue;
+                }
+                $failed++;
+                if (($ticket['details']['error'] ?? null) === 'DeviceNotRegistered' && $tenant !== null) {
+                    $gone++;
                     $this->tenancy->initialize($tenant);
                     DeviceToken::query()->where('token', $chunk[$i]['to'])->delete();
                 }
             }
+            $this->count($tenant, $sent, $failed, $gone);
         }
     }
 }

@@ -19,7 +19,9 @@ php artisan demo:seed
 ```
 
 The database user needs `CREATEDB`. Set `TENANT_DB_TEMPLATE` to a migrated template database
-to make sign-ups near-instant.
+to make sign-ups near-instant. To run the tests, also grant it `pg_signal_backend`
+(`GRANT pg_signal_backend TO khcolo;`): each test drops its company databases with `FORCE`,
+which must be able to end PostgreSQL's own background connections to them.
 
 ## Useful commands
 

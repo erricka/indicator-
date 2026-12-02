@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar, Button, Card, Chip, cx, Empty, Field, Input, Modal, PageHeader, Select } from '@/components/ui';
 import { api } from '@/lib/api';
+import { iso } from '@/lib/format';
 import { fieldError, useAction, useDepartments, useShifts, useSites } from '@/lib/hooks';
 import type { Department, Employee } from '@/lib/types';
 import { tr } from '@/lib/i18n';
@@ -99,8 +100,14 @@ function UnitModal({ unit, all, onClose }: { unit: Partial<Department>; all: Dep
     name: unit.name ?? '', code: unit.code ?? '', kind: unit.kind ?? 'department', parent_id: unit.parent_id ? String(unit.parent_id) : '',
     head_user_id: unit.head ? String(unit.head.id) : '', default_shift_id: unit.default_shift_id ? String(unit.default_shift_id) : '', location_ids: unit.location_ids ?? [],
   });
-  const body = () => ({ ...form, code: form.code || null, parent_id: form.parent_id ? Number(form.parent_id) : null, head_user_id: form.head_user_id ? Number(form.head_user_id) : null, default_shift_id: form.default_shift_id ? Number(form.default_shift_id) : null });
-  const save = useAction(() => api(unit.id ? `/departments/${unit.id}` : '/departments', { method: unit.id ? 'PATCH' : 'POST', body: body() }), { success: tr('Structure saved.'), invalidate: [['departments']], onSuccess: onClose });
+  // Changing an existing unit's hours takes effect on a date; earlier days keep the old hours.
+  const [shiftFrom, setShiftFrom] = useState(() => iso(new Date()));
+  const shiftChanged = !!unit.id && form.default_shift_id !== (unit.default_shift_id ? String(unit.default_shift_id) : '');
+  const body = () => ({
+    ...form, code: form.code || null, parent_id: form.parent_id ? Number(form.parent_id) : null, head_user_id: form.head_user_id ? Number(form.head_user_id) : null,
+    default_shift_id: form.default_shift_id ? Number(form.default_shift_id) : null, ...(shiftChanged ? { effective_from: shiftFrom } : {}),
+  });
+  const save = useAction(() => api(unit.id ? `/departments/${unit.id}` : '/departments', { method: unit.id ? 'PATCH' : 'POST', body: body() }), { success: tr('Structure saved.'), invalidate: [['departments'], ['grid'], ['monthly'], ['daily'], ['dashboard']], onSuccess: onClose });
   const remove = useAction(() => api(`/departments/${unit.id}`, { method: 'DELETE' }), { success: tr('Unit removed.'), invalidate: [['departments']], onSuccess: onClose });
   const descendants = (id: number): number[] => all.filter((d) => d.parent_id === id).flatMap((d) => [d.id, ...descendants(d.id)]);
   const blocked = unit.id ? [unit.id, ...descendants(unit.id)] : [];
@@ -142,6 +149,11 @@ function UnitModal({ unit, all, onClose }: { unit: Partial<Department>; all: Dep
             {shifts.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </Field>
+        {shiftChanged && (
+          <Field label={tr('New hours take effect on')} className="sm:col-span-2" hint={tr('Days before keep the old hours in reports.')} error={fieldError(save.error, 'effective_from')}>
+            <Input type="date" value={shiftFrom} onChange={(e) => setShiftFrom(e.target.value)} />
+          </Field>
+        )}
         {sites.data && sites.data.length > 0 && (
           <div className="sm:col-span-2">
             <div className="mb-2 text-[13px] font-semibold text-ink-2">{tr('Check-in sites for this unit')}</div>
