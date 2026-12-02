@@ -35,7 +35,7 @@ class PasswordReset
         }
         RateLimiter::hit($key, $user->email ? 60 : 900);
 
-        if ($user->email) {
+        if ($user->email && $this->canEmail()) {
             $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
             DB::connection('tenant')->transaction(function () use ($user, $code) {
                 PasswordResetCode::query()->where('user_id', $user->id)->whereNull('used_at')->update(['used_at' => now()]);
@@ -82,6 +82,15 @@ class PasswordReset
         $this->audit->actingAs($user, fn () => $this->audit->record('employee.password_reset_by_code', $user));
 
         return true;
+    }
+
+    /**
+     * A production server whose mailer only writes to the log (or keeps mail in
+     * memory) cannot reach anyone: ask HR instead of promising an email.
+     */
+    private function canEmail(): bool
+    {
+        return ! app()->isProduction() || ! in_array(config('mail.default'), ['log', 'array'], true);
     }
 
     private function askHr(User $user): void
