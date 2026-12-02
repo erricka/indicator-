@@ -20,7 +20,7 @@ function look(kind: string): { icon: IconName; tone: Tone } {
   return { icon: 'notifications-outline', tone: 'blue' };
 }
 
-const TARGET: Record<string, string> = { leave: '/leave', corrections: '/missed', overtime: '/overtime', team: '/team', attendance: '/' };
+const TARGET: Record<string, string> = { leave: '/leave', corrections: '/missed', overtime: '/overtime', team: '/team', attendance: '/', employees: '/hr/employees', holidays: '/notifications' };
 
 export default function NotificationsScreen() {
   const q = useNotifications();

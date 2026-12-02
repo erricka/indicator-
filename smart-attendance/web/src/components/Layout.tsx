@@ -168,7 +168,7 @@ function NotificationsMenu() {
   const go = (n: Notice) => {
     setOpen(false);
     if (!n.read) api(`/notifications/${n.id}/read`, { method: 'POST' }).then(() => q.refetch());
-    const map: Record<string, string> = { leave: '/activities/leave', corrections: '/activities/missed', correction: '/activities/missed', overtime: '/activities/overtime', holidays: '/company/holidays' };
+    const map: Record<string, string> = { leave: '/activities/leave', corrections: '/activities/missed', correction: '/activities/missed', overtime: '/activities/overtime', holidays: '/company/holidays', password: '/company/employees' };
     const target = Object.entries(map).find(([k]) => n.kind.startsWith(k))?.[1];
     if (target) navigate(target);
   };

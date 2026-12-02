@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,8 +20,9 @@ const LAST_COMPANY = 'khatt.lastCompany';
 export default function SignInScreen() {
   const { signIn } = useAuth();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ reset?: string; username?: string }>();
   const [company, setCompany] = useState('');
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(params.username ?? '');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -86,13 +87,16 @@ export default function SignInScreen() {
             </Pressable>
           </View>
         </Field>
+        <Pressable onPress={() => router.push({ pathname: '/forgot-password', params: { company, username } })} style={{ alignSelf: 'flex-end', marginTop: -6 }} hitSlop={8} accessibilityRole="link">
+          <AppText variant="label" color={colors.primary} weight="semibold">{tr('Forgot password?')}</AppText>
+        </Pressable>
+        {params.reset === '1' && !error && <Banner tone="green" icon="checkmark-circle" text={tr('Password changed. Sign in with your new password.')} />}
         {error && <Banner text={error} />}
         <Button title={tr('Sign In')} onPress={submit} loading={busy} disabled={!company || !username || !password} style={{ marginTop: 4 }} />
         <Pressable onPress={() => (setCompany(config.demoCompany), setUsername('KH-0241'), setPassword('demo1234'))} style={{ alignSelf: 'center', padding: 8 }}>
           <AppText variant="label" color={colors.primary} weight="semibold">{tr('Try the demo company')}</AppText>
         </Pressable>
       </View>
-      <AppText variant="caption" muted style={{ textAlign: 'center', marginTop: 24 }}>{tr('Forgot your password? Ask HR to reset it.')}</AppText>
     </ScrollView>
   );
 }
