@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\AuditTrail;
 use App\Services\PasswordReset;
+use App\Services\ProfilePhoto;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,15 +62,36 @@ class AuthController extends Controller
     }
 
     /**
-     * Personal preferences; for now the app language, which also sets the
-     * language of the notifications this person receives.
+     * What people may change about themselves: the app language (which also sets
+     * the language of their notifications) and their phone number. Name, email,
+     * position and the rest are kept by HR.
      */
     public function updateMe(Request $request): JsonResponse
     {
-        $data = $request->validate(['language' => ['required', Rule::in(['en', 'km'])]]);
+        $data = $request->validate([
+            'language' => ['sometimes', 'required', Rule::in(['en', 'km'])],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^\+?[0-9][0-9 ()\-]{5,28}$/'],
+        ]);
         $user = $request->user();
-        abort_if($user instanceof SuperAdmin, 422, 'Platform owners have no app language.');
-        $user->forceFill(['language' => $data['language']])->save();
+        abort_if($user instanceof SuperAdmin, 422, 'Platform owners have no app profile.');
+        $user->forceFill($data)->save();
+
+        return $this->me($request);
+    }
+
+    public function updatePhoto(Request $request, ProfilePhoto $photos): JsonResponse
+    {
+        $request->validate(['photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
+        abort_if($request->user() instanceof SuperAdmin, 422, 'Platform owners have no app profile.');
+        $photos->set($request->user(), $request->file('photo'));
+
+        return $this->me($request);
+    }
+
+    public function deletePhoto(Request $request, ProfilePhoto $photos): JsonResponse
+    {
+        abort_if($request->user() instanceof SuperAdmin, 422, 'Platform owners have no app profile.');
+        $photos->remove($request->user());
 
         return $this->me($request);
     }

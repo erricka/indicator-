@@ -23,6 +23,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('me', [AuthController::class, 'me'])->name('me');
         Route::post('me/password', [AuthController::class, 'changePassword'])->name('me.password');
         Route::patch('me', [AuthController::class, 'updateMe'])->name('me.update');
+        Route::post('me/photo', [AuthController::class, 'updatePhoto'])->name('me.photo');
+        Route::delete('me/photo', [AuthController::class, 'deletePhoto'])->name('me.photo.delete');
 
         Route::prefix('central')->name('central.')->middleware('super.admin')->group(function () {
             Route::apiResource('tenants', TenantController::class)->except('destroy');

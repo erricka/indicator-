@@ -377,4 +377,10 @@ export const km: Record<string, string> = {
   "We will email a code to the address on your account. If your account has no email, HR is asked to reset your password.": "យើងនឹងផ្ញើលេខកូដទៅអ៊ីមែលនៃគណនីរបស់អ្នក។ ប្រសិនបើគណនីរបស់អ្នកគ្មានអ៊ីមែល ផ្នែកធនធានមនុស្សនឹងត្រូវបានស្នើឱ្យកំណត់ពាក្យសម្ងាត់ឡើងវិញ។",
   "Forgot password?": "ភ្លេចពាក្យសម្ងាត់?",
   "Password changed. Sign in with your new password.": "បានប្តូរពាក្យសម្ងាត់។ សូមចូលដោយប្រើពាក្យសម្ងាត់ថ្មីរបស់អ្នក។",
+  "Choose photo": "ជ្រើសរើសរូបថត",
+  "Saving…": "កំពុងរក្សាទុក…",
+  "Contact": "ទំនាក់ទំនង",
+  "Save phone number": "រក្សាទុកលេខទូរស័ព្ទ",
+  "Phone number saved.": "បានរក្សាទុកលេខទូរស័ព្ទ។",
+  "Your name, email and position are kept by HR. Ask them if something is wrong.": "ឈ្មោះ អ៊ីមែល និងតួនាទីរបស់អ្នកត្រូវបានគ្រប់គ្រងដោយផ្នែកធនធានមនុស្ស។ សូមសួរពួកគេប្រសិនបើមានអ្វីខុស។",
 };

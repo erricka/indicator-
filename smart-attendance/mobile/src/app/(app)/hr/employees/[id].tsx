@@ -68,7 +68,7 @@ export default function EmployeeScreen() {
       {p && (
         <>
           <Card style={styles.hero}>
-            <Avatar name={p.name} size={72} />
+            <Avatar name={p.name} size={72} src={p.avatar_url} />
             <AppText variant="title" style={{ marginTop: 10, textAlign: 'center' }}>{p.name}</AppText>
             <AppText muted>{p.position ?? tr(p.role === 'staff' ? 'Staff' : p.role === 'admin' ? 'Admin' : 'Supervisor')}</AppText>
             <View style={styles.chips}>

@@ -71,7 +71,7 @@ export default function HomeScreen() {
           <AppText variant="label" muted weight="regular">{greeting(now)}</AppText>
           <AppText variant="heading">{user.name}</AppText>
         </View>
-        <Pressable onPress={() => router.push('/profile')} accessibilityLabel={tr('Profile')}><Avatar name={user.name} size={46} /></Pressable>
+        <Pressable onPress={() => router.push('/profile')} accessibilityLabel={tr('Profile')}><Avatar name={user.name} size={46} src={user.avatar_url} /></Pressable>
       </View>
 
       {today.error && <View style={{ marginTop: 16 }}><Banner text={errorMessage(today.error) ?? ''} /></View>}

@@ -9,6 +9,8 @@ export const PERMISSIONS: Record<Role, string[]> = {
 };
 
 export type User = {
+  /** Demo only: the profile photo as a small JPEG data URL. */
+  photo?: string | null;
   id: number; employee_code: string; name: string; email: string | null; phone: string | null; password: string; role: Role;
   department_id: number | null; position: string | null; shift_id: number | null; hire_date: string | null; status: 'active' | 'inactive';
   language: 'en' | 'km'; attendance_rules: Record<string, unknown>; location_ids: number[]; must_change_password: boolean; last_login_at: string | null;

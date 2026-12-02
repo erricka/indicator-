@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\AuditTrail;
 use App\Services\EmploymentHistory;
 use App\Services\LeaveService;
+use App\Services\ProfilePhoto;
 use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
 use Carbon\CarbonImmutable;
@@ -134,6 +135,23 @@ class EmployeeController extends Controller
         app(AuditTrail::class)->record('employee.password_reset', $employee);
 
         return response()->json(['password' => $generated]);
+    }
+
+    /**
+     * HR sets or removes someone's profile photo (same people they may reset passwords for).
+     */
+    public function photo(Request $request, User $employee, ProfilePhoto $photos): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->hasPermission(Permission::StaffManage) || ($actor->hasPermission(Permission::StaffCreate) && $actor->manages($employee)), 403);
+        if ($request->isMethod('delete')) {
+            $photos->remove($employee);
+        } else {
+            $request->validate(['photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
+            $photos->set($employee, $request->file('photo'));
+        }
+
+        return response()->json(['data' => new UserResource($employee->fresh()->load('department', 'locations:id,name'))]);
     }
 
     /**

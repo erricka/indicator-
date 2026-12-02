@@ -45,12 +45,26 @@ export function resetDemo() {
   memory = null;
 }
 
+/** Like the API: a picture cropped to a square and shrunk (256 px here, to keep the demo's saved state small). */
+async function squarePhoto(file: Blob): Promise<string | null> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    canvas.getContext('2d')!.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 256, 256);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } catch {
+    return null;
+  }
+}
+
 async function readBody(init: RequestInit | undefined, req: Request | null): Promise<Record<string, unknown>> {
   const body = init?.body ?? (req ? await req.clone().text() : undefined);
   if (!body) return {};
   if (typeof FormData !== 'undefined' && body instanceof FormData) {
     const out: Record<string, unknown> = {};
-    body.forEach((v, k) => (out[k] = typeof v === 'string' ? v : true));
+    for (const [k, v] of body.entries()) out[k] = typeof v === 'string' ? v : k === 'photo' ? await squarePhoto(v) : true;
     return out;
   }
   if (typeof body === 'string') {

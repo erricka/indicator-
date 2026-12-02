@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Button, Sheet } from '@/components/ui/kit';
@@ -70,13 +70,13 @@ export function TimeSheet({ open, onClose, value, onChange, title = tr('Choose a
   );
 }
 
-export async function pickPhoto(source: 'camera' | 'library'): Promise<Photo | null> {
+export async function pickPhoto(source: 'camera' | 'library', { square = false } = {}): Promise<Photo | null> {
   const perm = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
     showMessage(tr('Permission needed'), source === 'camera' ? tr('Allow camera access to take a photo.') : tr('Allow photo access to attach a picture.'));
     return null;
   }
-  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, allowsEditing: false, cameraType: ImagePicker.CameraType.front };
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, allowsEditing: square, ...(square ? { aspect: [1, 1] as [number, number] } : {}), cameraType: ImagePicker.CameraType.front };
   const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
   if (res.canceled || !res.assets[0]) return null;
   const a = res.assets[0];
@@ -109,6 +109,12 @@ export function PhotoField({ value, onChange, label = tr('Add photo') }: { value
 /** Appends a picked photo to a multipart body in the shape React Native's fetch expects. */
 export function appendPhoto(form: FormData, field: string, photo: Photo) {
   form.append(field, { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob);
+}
+
+/** Like appendPhoto, but in the browser build the picture is sent as real bytes. */
+export async function appendPhotoFile(form: FormData, field: string, photo: Photo) {
+  if (Platform.OS === 'web') form.append(field, await (await fetch(photo.uri)).blob(), photo.name);
+  else appendPhoto(form, field, photo);
 }
 
 const styles = StyleSheet.create({
