@@ -676,6 +676,7 @@ const centralRoutes: CRoute[] = [
     return ok({ data: tenantResource(t), admins: x.state.companies[code].users.map((u, i) => ({ id: u.id, employee_code: u.employee_code, name: u.name, email: u.email, password: input[i]?.password ? null : u.password })) }, 201);
   }),
   C('GET', '/central/audit-log', (x) => ok(listChanges(x.state.platformLog ?? [], x.q))),
+  C('GET', '/central/monitoring', (x) => ok(monitoring(x.state))),
   C('GET', '/central/tenants/:id', (x) => {
     const t = tenantById(x.state, x.p[0]);
     const c = x.state.companies[t.code];
@@ -710,6 +711,41 @@ function employeePhoto(x: Ctx, set: boolean): Result {
   if (set && (typeof x.body.photo !== 'string' || !x.body.photo.startsWith('data:image/'))) invalid('photo', 'The photo field must be an image.');
   u.photo = set ? str(x.body.photo) : null;
   return ok({ data: userResource(x.c, u, true) });
+}
+
+/* ------------------------------------------------------------ monitoring */
+// The demo has no databases or push service: sizes are estimated from the saved
+// data, and push counts are the in-app notifications of the last 7 days.
+function monitoring(state: State) {
+  const day = today();
+  const week = addDays(day, -6);
+  const companies = state.tenants.map((t) => {
+    const c = state.companies[t.code];
+    const people = c?.users.filter((u) => u.status === 'active') ?? [];
+    const times = [...(c?.punches.map((p) => p.at) ?? []), ...people.map((u) => u.last_login_at ?? '')].filter(Boolean).sort();
+    const expired = !!t.expires_at && t.expires_at < day;
+    return {
+      id: t.id, code: t.code, name: t.name, status: t.status, expired, expires_at: t.expires_at, plan: t.plan, max_employees: t.max_employees,
+      database_mb: Math.round((8.2 + (c ? JSON.stringify(c).length / 1048576 * 6 : 0)) * 10) / 10,
+      employees: people.length, admins: people.filter((u) => u.role === 'admin').length, devices: people.filter((u) => u.last_login_at).length,
+      checkins_today: c?.punches.filter((p) => p.work_date === day && p.type === 'in').length ?? 0,
+      last_activity: times.at(-1) ?? null, error: null,
+      push: { sent: c?.notices.filter((n) => n.created_at.slice(0, 10) >= week).length ?? 0, failed: 0, gone: 0 },
+    };
+  });
+  const failed = (state.platformLog ?? []).filter((e) => e.action === 'company.create_failed').slice(0, 10)
+    .map((e) => ({ at: e.at, by: e.actor?.name ?? null, code: String(e.after?.code ?? ''), name: String(e.after?.name ?? ''), error: String(e.after?.error ?? '') }));
+  const sum = (f: (c: (typeof companies)[number]) => number) => companies.reduce((a, c) => a + f(c), 0);
+  return {
+    generated_at: isoNow(),
+    totals: {
+      companies: companies.length, active: companies.filter((c) => c.status === 'active').length, suspended: companies.filter((c) => c.status === 'suspended').length,
+      expired: companies.filter((c) => c.expired).length, employees: sum((c) => c.employees), checkins_today: sum((c) => c.checkins_today),
+      database_mb: Math.round(sum((c) => c.database_mb) * 10) / 10, central_mb: 9.4, push_sent_7d: sum((c) => c.push.sent), push_failed_7d: 0, failed_setups: failed.length,
+    },
+    companies,
+    failed_setups: failed,
+  };
 }
 
 /* ------------------------------------------------------- forgot password */

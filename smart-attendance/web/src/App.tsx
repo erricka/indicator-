@@ -24,6 +24,7 @@ import { SchedulesPage } from './pages/Schedules';
 import { SettingsPage } from './pages/Settings';
 import { SitesPage } from './pages/Sites';
 import { StructurePage } from './pages/Structure';
+import { MonitoringPage } from './platform/Monitoring';
 import { PlatformLayout } from './platform/PlatformLayout';
 import { TenantDetailPage } from './platform/TenantDetail';
 import { TenantsPage } from './platform/Tenants';
@@ -69,6 +70,7 @@ export function App() {
       <Route path="/platform" element={<RequirePlatform><PlatformLayout /></RequirePlatform>}>
         <Route index element={<TenantsPage />} />
         <Route path="tenants/:id" element={<TenantDetailPage />} />
+        <Route path="monitoring" element={<MonitoringPage />} />
       </Route>
       <Route element={<RequireCompany><AppLayout /></RequireCompany>}>
         <Route index element={<Home />} />

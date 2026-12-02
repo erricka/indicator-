@@ -248,13 +248,14 @@ export function demoState(): State {
       tenant('lotus-cafe', 'Lotus Café Group', 'starter', 200, { status: 'suspended', expires_at: addDays(now, -5) }),
     ],
     platformLog: [
+      ['angkor-dental', 'company.create_failed', -3, null, { name: 'Angkor Dental Clinic', code: 'angkor-dental', error: 'Could not create the database: no space left on device' }],
       ['lotus-cafe', 'company.updated', -5, { status: 'active' }, { status: 'suspended' }],
       ['bayon-hotel', 'company.created', -12, null, { name: 'Bayon Boutique Hotel', code: 'bayon-hotel', plan: 'enterprise', admins: ['ADMIN1', 'ADMIN2', 'ADMIN3'] }],
       ['mekong', 'company.created', -40, null, { name: 'Mekong Logistics', code: 'mekong', plan: 'starter', admins: ['ADMIN1', 'ADMIN2', 'ADMIN3'] }],
       ['demo', 'company.created', -120, null, { name: 'Angkor Trading Co., Ltd.', code: 'demo', plan: 'business', admins: ['ADMIN1', 'ADMIN2', 'ADMIN3'] }],
       ['lotus-cafe', 'company.created', -200, null, { name: 'Lotus Café Group', code: 'lotus-cafe', plan: 'starter', admins: ['ADMIN1', 'ADMIN2', 'ADMIN3'] }],
     ].map(([code, action, d, before, after], i) => ({
-      id: 5 - i, at: isoAt(addDays(now, d as number), 600), actor: { id: 1, name: 'Platform Owner' }, tenant_id: `t-${code}`, action: action as string,
+      id: 6 - i, at: isoAt(addDays(now, d as number), 600), actor: { id: 1, name: 'Platform Owner' }, tenant_id: `t-${code}`, action: action as string,
       subject: { type: 'company', id: `t-${code}`, label: `${String((after as { name?: string } | null)?.name ?? 'Lotus Café Group')} (${code})` },
       before: before as Record<string, unknown> | null, after: after as Record<string, unknown> | null, ip: '203.0.113.24',
     })),
