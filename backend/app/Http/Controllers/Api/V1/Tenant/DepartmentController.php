@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
+use App\Models\DepartmentShift;
+use App\Models\ShiftVersion;
 use App\Services\AuditTrail;
+use App\Services\TenantSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -29,7 +32,9 @@ class DepartmentController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $department = Department::query()->create($this->validated($request));
+        $department = Department::query()->create(collect($this->validated($request))->except('effective_from')->all());
+        // A new unit has no past: its default shift applies from the beginning.
+        DepartmentShift::query()->create(['department_id' => $department->id, 'shift_id' => $department->default_shift_id, 'effective_from' => ShiftVersion::SINCE, 'changed_by' => $request->user()->id]);
         $this->syncSites($department, $request->input('location_ids', []));
 
         return response()->json(['data' => $department], 201);
@@ -41,7 +46,19 @@ class DepartmentController extends Controller
         if (isset($data['parent_id']) && in_array($data['parent_id'], Department::descendantIdsOf([$department->id]), true)) {
             throw new ApiException('INVALID_PARENT', 'A unit cannot be moved under itself.');
         }
+        $effective = $data['effective_from'] ?? now(app(TenantSettings::class)->timezone())->toDateString();
+        unset($data['effective_from']);
+        $shiftBefore = $department->default_shift_id;
         $department->update($data);
+        if (array_key_exists('default_shift_id', $data) && $shiftBefore !== $department->default_shift_id) {
+            // First dated change: keep the unit's shift until now as its opening entry.
+            DepartmentShift::query()->firstOrCreate(['department_id' => $department->id, 'effective_from' => ShiftVersion::SINCE], ['shift_id' => $shiftBefore]);
+            // From that date on, people in the unit without their own shift work the new one; earlier days keep the old.
+            DepartmentShift::query()->updateOrCreate(
+                ['department_id' => $department->id, 'effective_from' => $effective],
+                ['shift_id' => $department->default_shift_id, 'changed_by' => $request->user()->id],
+            );
+        }
         if ($request->has('location_ids')) {
             $this->syncSites($department, $request->input('location_ids', []));
         }
@@ -88,6 +105,7 @@ class DepartmentController extends Controller
             'parent_id' => ['nullable', 'integer', Rule::exists('tenant.departments', 'id')],
             'head_user_id' => ['nullable', 'integer', Rule::exists('tenant.users', 'id')],
             'default_shift_id' => ['nullable', 'integer', Rule::exists('tenant.shifts', 'id')],
+            'effective_from' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'location_ids' => ['sometimes', 'array'],
             'location_ids.*' => ['integer', Rule::exists('tenant.locations', 'id')],
         ]);

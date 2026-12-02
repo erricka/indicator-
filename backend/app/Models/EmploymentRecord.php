@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ShapesCalendar;
 use App\Models\Concerns\StoresTimesInUtc;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -25,7 +26,7 @@ use Illuminate\Support\Carbon;
 ])]
 class EmploymentRecord extends Model
 {
-    use StoresTimesInUtc;
+    use ShapesCalendar, StoresTimesInUtc;
 
     /** The person's columns whose changes start a new period. */
     public const TRACKED = ['department_id', 'position', 'role', 'shift_id', 'status'];
