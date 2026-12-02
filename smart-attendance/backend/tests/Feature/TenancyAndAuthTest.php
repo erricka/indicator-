@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\TenantDatabase;
@@ -212,5 +213,16 @@ class TenancyAndAuthTest extends TestCase
             ->assertUnauthorized();
 
         $this->artisan('platform:owner', ['email' => 'not-an-email', '--password' => 'short'])->assertFailed();
+    }
+
+    public function test_starting_a_server_creates_the_platform_owner_only_once(): void
+    {
+        // What the container does on every start when PLATFORM_OWNER_EMAIL is set.
+        $start = fn (string $password) => $this->artisan('platform:owner', ['email' => 'owner@example.com', '--password' => $password, '--if-missing' => true])->assertSuccessful();
+        $start('first-password-1');
+        $start('another-password-2');   // a later start keeps the password the owner has
+
+        $this->postJson('/api/v1/auth/token', ['grant_type' => 'password', 'username' => 'owner@example.com', 'password' => 'first-password-1'])->assertOk();
+        $this->assertSame(1, SuperAdmin::query()->count());
     }
 }

@@ -4,11 +4,23 @@
 set -eu
 cd /var/www/html
 
+# Hosts that name things their own way (Render): the public address comes from
+# RENDER_EXTERNAL_URL, and a generated 32-byte base64 key gets Laravel's prefix.
+if [ -z "${APP_URL:-}" ] && [ -n "${RENDER_EXTERNAL_URL:-}" ]; then
+  export APP_URL="$RENDER_EXTERNAL_URL"
+fi
+case "${APP_KEY:-}" in
+  ""|base64:*) ;;
+  *) if [ "${#APP_KEY}" -eq 44 ]; then export APP_KEY="base64:${APP_KEY}"; fi ;;
+esac
+
 : "${APP_KEY:?APP_KEY is not set. Generate one with: docker compose run --rm --no-deps api php artisan key:generate --show}"
 
 # Everything except the php-fpm master runs as www-data, so files it writes
 # (logs, caches, keys, uploads) stay readable by the workers.
 as_app() { su-exec www-data "$@"; }
+# A freshly mounted (empty) storage disk needs Laravel's folders.
+mkdir -p storage/jwt storage/app/public storage/app/private storage/framework/cache storage/framework/views storage/logs
 chown -R www-data:www-data storage bootstrap/cache
 
 echo "Waiting for PostgreSQL at ${DB_HOST:-postgres}:${DB_PORT:-5432}..."
@@ -24,8 +36,13 @@ case "${CONTAINER_ROLE:-api}" in
     # Central schema, then every company database (each company has its own).
     as_app php artisan migrate --force
     as_app php artisan tenants:migrate
-    # The RS256 key pair lives on the storage volume so tokens survive restarts.
+    # The RS256 key pair: on the storage volume, with an encrypted copy in the
+    # central database that brings it back on hosts without a persistent disk.
     as_app php artisan jwt:keys
+    # Optional: create the platform owner on first start (never resets its password).
+    if [ -n "${PLATFORM_OWNER_EMAIL:-}" ] && [ -n "${PLATFORM_OWNER_PASSWORD:-}" ]; then
+      as_app php artisan platform:owner "$PLATFORM_OWNER_EMAIL" --name="${PLATFORM_OWNER_NAME:-Platform Owner}" --password="$PLATFORM_OWNER_PASSWORD" --if-missing
+    fi
     as_app php artisan storage:link >/dev/null 2>&1 || true
     ;;
   queue|scheduler)
@@ -38,7 +55,8 @@ as_app php artisan config:cache >/dev/null
 as_app php artisan route:cache >/dev/null
 as_app php artisan event:cache >/dev/null
 
-if [ "${1:-}" = "php-fpm" ]; then
-  exec "$@"
-fi
+case "${1:-}" in
+  # php-fpm and the one-container server start as root and drop privileges themselves.
+  php-fpm|khcolo-serve) exec "$@" ;;
+esac
 exec su-exec www-data "$@"
