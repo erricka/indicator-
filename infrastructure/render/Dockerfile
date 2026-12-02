@@ -33,6 +33,8 @@ RUN apk add --no-cache icu-libs libpq libzip libpng libjpeg-turbo libwebp freety
  && rm -rf /tmp/pear /tmp/redis.tgz
 
 COPY infrastructure/docker/php.ini /usr/local/etc/php/conf.d/zz-khcolo.ini
+# Only nginx in this container talks to php-fpm: keep it off the host's private network.
+RUN printf '[www]\nlisten = 127.0.0.1:9000\n' > /usr/local/etc/php-fpm.d/zzz-khcolo.conf && php-fpm -t
 WORKDIR /var/www/html
 COPY --chown=www-data:www-data backend/ .
 COPY --chown=www-data:www-data --from=vendor /app/vendor ./vendor

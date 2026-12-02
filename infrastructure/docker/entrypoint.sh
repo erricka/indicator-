@@ -36,6 +36,12 @@ case "${CONTAINER_ROLE:-api}" in
     # Central schema, then every company database (each company has its own).
     as_app php artisan migrate --force
     as_app php artisan tenants:migrate
+    # Each company gets its own database, so the database user must be allowed to create one.
+    if php -r '$p = new PDO("pgsql:host=".getenv("DB_HOST").";port=".(getenv("DB_PORT") ?: 5432).";dbname=".getenv("DB_DATABASE"), getenv("DB_USERNAME"), getenv("DB_PASSWORD")); exit($p->query("select rolcreatedb or rolsuper from pg_roles where rolname = current_user")->fetchColumn() ? 0 : 1);'; then
+      echo "Database user ${DB_USERNAME:-} can create company databases."
+    else
+      echo "WARNING: database user ${DB_USERNAME:-} cannot create databases, so new companies cannot be set up. As an administrator, run: ALTER ROLE \"${DB_USERNAME:-}\" CREATEDB;"
+    fi
     # The RS256 key pair: on the storage volume, with an encrypted copy in the
     # central database that brings it back on hosts without a persistent disk.
     as_app php artisan jwt:keys
