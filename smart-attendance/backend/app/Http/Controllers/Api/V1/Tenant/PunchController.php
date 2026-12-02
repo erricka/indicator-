@@ -63,8 +63,8 @@ class PunchController extends Controller
         if ($exists) {
             throw new ApiException('ALREADY_PUNCHED', 'That punch already exists. Edit it instead.', 409);
         }
-        $at = CarbonImmutable::parse($data['work_date'].' '.$data['time'], $this->settings->timezone());
         $timetable = isset($data['timetable_id']) ? Timetable::query()->find($data['timetable_id']) : null;
+        $at = $timetable?->at($data['work_date'], $data['time'], $this->settings->timezone()) ?? CarbonImmutable::parse($data['work_date'].' '.$data['time'], $this->settings->timezone());
         [$status, $offset] = $this->attendance->gradeAt($timetable, PunchType::from($data['type']), $data['work_date'], $at);
 
         $punch = AttendancePunch::query()->create([
@@ -87,7 +87,7 @@ class PunchController extends Controller
         ]);
         $before = $punch->only(['punched_at', 'status', 'offset_minutes']);
         $date = $punch->work_date->toDateString();
-        $at = CarbonImmutable::parse($date.' '.$data['time'], $this->settings->timezone());
+        $at = $punch->timetable?->at($date, $data['time'], $this->settings->timezone()) ?? CarbonImmutable::parse($date.' '.$data['time'], $this->settings->timezone());
         [$status, $offset] = $this->attendance->gradeAt($punch->timetable, $punch->type, $date, $at);
         $punch->update(['punched_at' => $at, 'status' => $status, 'offset_minutes' => $offset]);
         $this->audit($punch, $request->user(), 'update', $before, $data['reason']);

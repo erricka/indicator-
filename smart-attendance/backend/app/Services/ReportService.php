@@ -323,7 +323,7 @@ class ReportService
                 'site' => $p->location?->code ?? $p->location?->name,
                 'source' => $p->source,
             ])->values()->all(),
-            'worked_minutes' => $this->attendance->workedMinutes($punches, $key === $now->toDateString() ? $now : null),
+            'worked_minutes' => $this->attendance->workedMinutes($punches, $now),
             'overtime_minutes' => $overtime,
             'late_count' => $punches->where('type', PunchType::In)->where('status', 'late')->count(),
             'late_minutes' => (int) $punches->where('type', PunchType::In)->where('status', 'late')->sum('offset_minutes'),
@@ -350,13 +350,11 @@ class ReportService
         }
 
         $sessions = $day['shift']->timetables;
-        $isToday = $key === $now->toDateString();
         if ($punches->isEmpty()) {
-            if ($isToday) {
-                $first = $sessions->first();
-                $deadline = CarbonImmutable::parse($key.' '.$first->start_time, $tz)->addMinutes($first->late_grace_minutes);
-
-                return ['status' => $now->lessThan($deadline) ? 'not_yet' : 'absent'] + $base;
+            // Not late yet for the first session (today, or last night's overnight session).
+            $first = $sessions->sortBy('start_time')->first();
+            if ($now->lessThan($first->startOn($key, $tz)->addMinutes($first->late_grace_minutes))) {
+                return ['status' => 'not_yet'] + $base;
             }
 
             return ['status' => $leave !== null ? 'leave' : 'absent'] + $base;
@@ -365,10 +363,10 @@ class ReportService
         $missing = 0;
         $open = false;
         foreach ($sessions as $t) {
-            $end = CarbonImmutable::parse($key.' '.$t->end_time, $tz);
+            $end = $t->endOn($key, $tz);
             $hasIn = $punches->contains(fn ($p) => $p->timetable_id === $t->id && $p->type === PunchType::In);
             $hasOut = $punches->contains(fn ($p) => $p->timetable_id === $t->id && $p->type === PunchType::Out);
-            $finished = ! $isToday || $now->greaterThan($end->addMinutes($t->checkout_closes_after));
+            $finished = $now->greaterThan($end->addMinutes($t->checkout_closes_after));
             $partLeave = $leave !== null && ($leave->part !== 'full');
             if (! $hasIn && ($finished || $now->greaterThan($end)) && ! $partLeave) {
                 $missing++;
@@ -384,7 +382,7 @@ class ReportService
         $base['missing_punches'] = $missing;
 
         $status = match (true) {
-            $open && $isToday => 'in_progress',
+            $open => 'in_progress',
             $missing > 0 => 'incomplete',
             $base['late_count'] > 0 => 'late',
             $base['early_count'] > 0 => 'early',

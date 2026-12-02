@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A working day made of one or more timetables; the gaps between them are rest
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property bool $is_default
  */
 #[Connection('tenant')]
-#[Fillable(['name', 'color', 'is_default'])]
+#[Fillable(['name', 'color', 'is_default', 'weekdays'])]
 class Shift extends Model
 {
     use Audited, ShapesCalendar;
@@ -32,7 +33,15 @@ class Shift extends Model
      */
     protected function casts(): array
     {
-        return ['is_default' => 'boolean'];
+        return ['is_default' => 'boolean', 'weekdays' => 'array'];
+    }
+
+    /**
+     * @return HasMany<ShiftVersion, $this>
+     */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(ShiftVersion::class)->orderBy('effective_from');
     }
 
     public function timetables(): BelongsToMany

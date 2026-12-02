@@ -91,8 +91,10 @@ class CorrectionService
     {
         return $this->approvals->decide($correction, $actor, $approve, $note, 'correction', fn () => $this->describe($correction), function (AttendanceCorrection $c) use ($actor) {
             $date = $c->work_date->toDateString();
-            $at = CarbonImmutable::parse($date.' '.$c->requested_time, $this->settings->timezone());
             $timetable = $c->timetable_id ? Timetable::query()->find($c->timetable_id) : null;
+            $tz = $this->settings->timezone();
+            // In an overnight session, a time before its start is on the next morning.
+            $at = $timetable?->at($date, (string) $c->requested_time, $tz) ?? CarbonImmutable::parse($date.' '.$c->requested_time, $tz);
             [$status, $offset] = $this->attendance->gradeAt($timetable, $c->punch_type, $date, $at);
             $punch = AttendancePunch::query()->create([
                 'user_id' => $c->user_id,
