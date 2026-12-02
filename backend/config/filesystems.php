@@ -104,8 +104,9 @@ return [
             'endpoint' => env('MINIO_ENDPOINT', 'http://minio:9000'),
             'use_path_style_endpoint' => true,
             'temporary_url' => env('MINIO_PUBLIC_URL', env('APP_URL')),
-            // Anonymous read is allowed on this prefix only (set by the minio-init container).
-            'url' => rtrim((string) env('MINIO_PUBLIC_URL', env('APP_URL', 'http://localhost')), '/').'/'.env('MINIO_BUCKET', 'khcolo-atten').'/public',
+            // Anonymous read is allowed on the public/ prefix only (set by the minio-init container).
+            // No "/public" here: the driver adds the disk's root to every address itself.
+            'url' => rtrim((string) env('MINIO_PUBLIC_URL', env('APP_URL', 'http://localhost')), '/').'/'.env('MINIO_BUCKET', 'khcolo-atten'),
             'root' => 'public',
             'throw' => true,
             'report' => true,

@@ -9,6 +9,7 @@ use App\Models\LeaveType;
 use App\Models\Setting;
 use App\Models\Timetable;
 use App\Models\User;
+use App\Services\FileStore;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -137,6 +138,15 @@ class DirectUploadTest extends TestCase
         $key = $this->upload($admin, 'avatar', 'image/png', $this->png());
         $this->actingAsTenantUser($admin)->postJson("/api/v1/employees/{$staff->id}/photo", ['photo_key' => $key])->assertOk();
         $this->assertNotSame($path, $staff->fresh()->avatar_path);
+    }
+
+    public function test_profile_photo_links_in_minio_point_at_the_stored_object(): void
+    {
+        // The disk exactly as configured for Docker; building an address needs no connection.
+        config(['filesystems.public_files' => 'minio-public']);
+
+        // Stored as public/avatars/... in the bucket, so the address has public/ exactly once.
+        $this->assertSame(rtrim((string) config('app.url'), '/').'/khcolo-atten/public/avatars/acme/a.jpg', app(FileStore::class)->publicUrl('avatars/acme/a.jpg'));
     }
 
     public function test_a_selfie_can_be_sent_as_an_upload_key(): void
