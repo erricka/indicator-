@@ -70,9 +70,15 @@ export function dayInfo(c: Company, u: User, date: string): DayInfo {
   if (ov?.kind === 'day_off') return { date, working: false, reason: 'day_off', holiday: null, shift: null, timetables: [] };
   const forced = ov?.kind === 'work_day';
   if (holiday && !forced) return { date, working: false, reason: 'holiday', holiday: holiday.name, shift: null, timetables: [] };
-  if (c.settings.weekend_days.includes(dow(date)) && !forced) return { date, working: false, reason: 'weekend', holiday: null, shift: null, timetables: [] };
   const shift = shiftFor(c, u, ov?.kind === 'shift' ? ov.shift_id : null);
-  return { date, working: !!shift, reason: shift ? null : 'no_shift', holiday: null, shift, timetables: timetablesOf(c, shift) };
+  let timetables = timetablesOf(c, shift);
+  if (shift?.weekdays) {
+    // A shift with a weekday pattern decides its own rest days (the company weekend does not apply).
+    const ids = shift.weekdays[String(dow(date))] ?? [];
+    if (!ids.length && !forced) return { date, working: false, reason: 'weekend', holiday: null, shift: null, timetables: [] };
+    if (ids.length) timetables = timetables.filter((t) => ids.includes(t.id));
+  } else if (c.settings.weekend_days.includes(dow(date)) && !forced) return { date, working: false, reason: 'weekend', holiday: null, shift: null, timetables: [] };
+  return { date, working: !!shift && timetables.length > 0, reason: shift ? null : 'no_shift', holiday: null, shift, timetables };
 }
 function ancestors(c: Company, id: number) {
   const out: number[] = [];
@@ -120,15 +126,47 @@ export const leaveOn = (c: Company, u: User, date: string): Leave | undefined =>
 /* ------------------------------------------------------------ attendance */
 export const punchesOn = (c: Company, u: User, date: string) => c.punches.filter((p) => p.user_id === u.id && p.work_date === date).sort((a, b) => a.at.localeCompare(b.at));
 
-export function workedMinutes(punches: Punch[], isToday: boolean) {
+/** An overnight session (22:00–06:00) ends the next day; it belongs to the day it starts. */
+export const overnight = (t: Timetable) => t.end_time.slice(0, 5) <= t.start_time.slice(0, 5);
+export const endMin = (t: Timetable) => toMin(t.end_time) + (overnight(t) ? 1440 : 0);
+/** A clock time inside a session, in minutes from the session day's midnight: in an overnight session, times before the start are the next morning. */
+export const sessionMinute = (t: Timetable | null | undefined, min: number) => (t && overnight(t) && min < toMin(t.start_time) ? min + 1440 : min);
+
+/** Worked minutes; open sessions count up to now; a session's unpaid break is taken off when the person was there at its middle. */
+export function workedMinutes(punches: Punch[], isToday: boolean, timetables: Timetable[] = []) {
   let total = 0;
   const now = nowMinutes();
   for (const p of punches.filter((x) => x.type === 'in')) {
     const out = punches.find((x) => x.type === 'out' && x.timetable_id === p.timetable_id && x.at > p.at);
-    const end = out ? minOf(out.at) : isToday ? now : null;
-    if (end !== null && end > minOf(p.at)) total += Math.floor(end - minOf(p.at));
+    const start = minOf(p.at);
+    let end = out ? minOf(out.at) : isToday ? now : null;
+    if (end !== null && end < start) end += 1440; // past midnight
+    if (end === null || end <= start) continue;
+    let minutes = Math.floor(end - start);
+    const t = timetables.find((x) => x.id === p.timetable_id);
+    if (t?.break_minutes) {
+      const middle = (toMin(t.start_time) + endMin(t)) / 2;
+      if (start <= middle && end >= middle) minutes = Math.max(0, minutes - t.break_minutes);
+    }
+    total += minutes;
   }
   return total;
+}
+
+/** The working day a punch now belongs to: yesterday while its overnight session is still open, else today. `nowMin` counts from that day's midnight. */
+export function currentWorkDay(c: Company, u: User) {
+  const day = today();
+  const now = nowMinutes();
+  const y = addDays(day, -1);
+  const yDay = dayInfo(c, u, y);
+  if (yDay.working && yDay.timetables.some(overnight)) {
+    const ps = punchesOn(c, u, y);
+    const nx = nextAction(yDay, ps, now + 1440);
+    if (nx?.open && nx.timetable && overnight(nx.timetable) && (nx.type === 'in' || ps.some((p) => p.timetable_id === nx.timetable!.id && p.type === 'in'))) {
+      return { date: y, day: yDay, punches: ps, nowMin: now + 1440 };
+    }
+  }
+  return { date: day, day: dayInfo(c, u, day), punches: punchesOn(c, u, day), nowMin: now };
 }
 
 export type Next = { type: 'in' | 'out'; timetable: Timetable | null; open: boolean; opensAt: number | null; closesAt: number | null; scheduledAt: number | null };
@@ -142,8 +180,8 @@ export function nextAction(day: DayInfo, punches: Punch[], nowMin = nowMinutes()
   for (let i = 0; i < tts.length; i++) {
     const t = tts[i];
     const start = toMin(t.start_time);
-    const end = toMin(t.end_time);
-    const nextStart = tts[i + 1] ? toMin(tts[i + 1].start_time) : 24 * 60;
+    const end = endMin(t);
+    const nextStart = tts[i + 1] ? toMin(tts[i + 1].start_time) : 48 * 60;
     const hasIn = punches.find((p) => p.timetable_id === t.id && p.type === 'in');
     const hasOut = punches.find((p) => p.timetable_id === t.id && p.type === 'out');
     if (!hasIn) {
@@ -173,7 +211,7 @@ export function classify(c: Company, u: User, date: string) {
     date, scheduled: day.working, holiday: day.holiday, shift: day.shift?.name ?? null,
     leave: leave && lt ? { code: lt.code, name: lt.name, color: lt.color, part: leave.part, days_on_date: day.working ? (leave.part === 'full' ? 1 : leave.days) : 0 } : null,
     punches: punches.map((p) => ({ type: p.type, time: timeOf(p.at), status: p.status, timetable_id: p.timetable_id, site: site(p.location_id)?.code ?? site(p.location_id)?.name ?? null, source: p.source })),
-    worked_minutes: workedMinutes(punches, date === now),
+    worked_minutes: workedMinutes(punches, date === now || date === addDays(now, -1), day.timetables),
     overtime_minutes: ot,
     late_count: punches.filter((p) => p.type === 'in' && p.status === 'late').length,
     late_minutes: punches.filter((p) => p.type === 'in' && p.status === 'late').reduce((a, p) => a + p.offset_minutes, 0),
@@ -194,20 +232,22 @@ export function classify(c: Company, u: User, date: string) {
   }
   let missing = 0;
   let open = false;
+  // Minutes since this day's midnight (yesterday's overnight sessions run past today's).
+  const rel = isToday ? nowMin : date === addDays(now, -1) ? nowMin + 1440 : Infinity;
   for (const t of day.timetables) {
-    const end = toMin(t.end_time);
+    const end = endMin(t);
     const hasIn = punches.some((p) => p.timetable_id === t.id && p.type === 'in');
     const hasOut = punches.some((p) => p.timetable_id === t.id && p.type === 'out');
-    const finished = !isToday || nowMin > end + t.checkout_closes_after;
+    const finished = rel > end + t.checkout_closes_after;
     const part = !!leave && leave.part !== 'full';
-    if (!hasIn && (finished || nowMin > end) && !part) missing++;
+    if (!hasIn && (finished || rel > end) && !part) missing++;
     if (t.require_checkout && !hasOut) {
       if (finished && !part) missing++;
       else if (hasIn) open = true;
     }
   }
   base.missing_punches = missing;
-  const status = open && isToday ? 'in_progress' : missing > 0 ? 'incomplete' : base.late_count > 0 ? 'late' : base.early_count > 0 ? 'early' : 'present';
+  const status = open ? 'in_progress' : missing > 0 ? 'incomplete' : base.late_count > 0 ? 'late' : base.early_count > 0 ? 'early' : 'present';
   return { status, ...base };
 }
 export type DayRow = ReturnType<typeof classify>;

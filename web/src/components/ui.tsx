@@ -122,7 +122,7 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
 
 export function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode }) {
   return (
-    <button type="button" onClick={() => onChange(!checked)} className="flex items-center gap-2.5 text-sm text-ink-2">
+    <button type="button" role="checkbox" aria-checked={checked} onClick={() => onChange(!checked)} className="flex items-center gap-2.5 text-sm text-ink-2">
       <span className={cx('grid size-[18px] place-items-center rounded-[5px] border transition', checked ? 'border-brand-500 bg-brand-500 text-white' : 'border-line-strong bg-surface')}>
         {checked && <Check className="size-3.5" strokeWidth={3} />}
       </span>

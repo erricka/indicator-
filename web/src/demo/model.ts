@@ -16,8 +16,8 @@ export type User = {
   language: 'en' | 'km'; attendance_rules: Record<string, unknown>; location_ids: number[]; must_change_password: boolean; last_login_at: string | null;
 };
 export type Department = { id: number; name: string; code: string | null; kind: string | null; parent_id: number | null; head_user_id: number | null; default_shift_id: number | null; location_ids: number[] };
-export type Timetable = { id: number; name: string; start_time: string; end_time: string; checkin_opens_before: number; late_grace_minutes: number; checkout_closes_after: number; require_checkout: boolean };
-export type Shift = { id: number; name: string; color: string | null; is_default: boolean; timetable_ids: number[] };
+export type Timetable = { id: number; name: string; start_time: string; end_time: string; break_minutes?: number; checkin_opens_before: number; late_grace_minutes: number; checkout_closes_after: number; require_checkout: boolean };
+export type Shift = { id: number; name: string; color: string | null; is_default: boolean; timetable_ids: number[]; weekdays?: Record<string, number[]> | null };
 export type Holiday = { id: number; date: string; name: string; local_name: string | null; type: string; source: string; active?: boolean };
 export type Site = {
   id: number; name: string; code: string | null; address: string | null; kind: 'circle' | 'polygon'; latitude: number | null; longitude: number | null;
