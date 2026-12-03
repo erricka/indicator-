@@ -1,4 +1,5 @@
-import * as FileSystem from 'expo-file-system/legacy';
+import { File } from 'expo-file-system';
+import { fetch as expoFetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 
 import { api, ApiError } from '@/lib/api/client';
@@ -35,14 +36,14 @@ export async function uploadFile(purpose: UploadPurpose, file: LocalFile): Promi
     return data.key;
   }
 
-  const info = await FileSystem.getInfoAsync(file.uri);
-  const size = info.exists ? info.size : 0;
-  const { data } = await api<{ data: Ticket }>('/uploads', { method: 'POST', body: { purpose, content_type: type, size: Math.max(size, 1) } });
-  const res = await FileSystem.uploadAsync(data.url, file.uri, {
-    httpMethod: 'PUT',
-    uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+  const local = new File(file.uri);
+  if (!local.exists || !local.size) throw failed();
+  const { data } = await api<{ data: Ticket }>('/uploads', { method: 'POST', body: { purpose, content_type: type, size: local.size } });
+  const res = await expoFetch(data.url, {
+    method: data.method,
     headers: { ...data.headers, 'Content-Type': type },
+    body: local,
   }).catch(() => null);
-  if (!res || res.status < 200 || res.status >= 300) throw failed();
+  if (!res?.ok) throw failed();
   return data.key;
 }

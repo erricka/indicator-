@@ -460,6 +460,8 @@ class ReportService
                 'timetable_id' => $p->timetable_id,
                 'site' => $p->location?->code ?? $p->location?->name,
                 'source' => $p->source,
+                'mode' => $p->mode->value,
+                'reason' => $p->status === 'late' ? $p->note : null,
             ])->values()->all(),
             'worked_minutes' => $this->attendance->workedMinutes($punches, $now),
             'overtime_minutes' => $overtime,

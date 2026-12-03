@@ -44,7 +44,7 @@ export default function HomeScreen() {
 
   const actions: { icon: IconName; label: string; tone: Tone; to: string }[] = [
     { icon: 'airplane-outline', label: tr('Leave'), tone: 'purple', to: '/leave' },
-    { icon: 'finger-print-outline', label: tr('Fix punch'), tone: 'amber', to: '/missed' },
+    { icon: 'calendar-outline', label: tr('Public Holidays'), tone: 'amber', to: '/holidays' },
     { icon: 'timer-outline', label: tr('Overtime'), tone: 'orange', to: '/overtime' },
     can('requests.approve') ? { icon: 'people-outline', label: tr('My team'), tone: 'green', to: '/team' } : { icon: 'calendar-outline', label: tr('Calendar'), tone: 'blue', to: '/history' },
   ];

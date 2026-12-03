@@ -17,7 +17,7 @@ import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-const SCREEN_FOR: Record<string, string> = { leave: '/leave', corrections: '/missed', overtime: '/overtime', notifications: '/notifications', team: '/team', attendance: '/', employees: '/hr/employees' };
+const SCREEN_FOR: Record<string, string> = { leave: '/leave', overtime: '/overtime', notifications: '/notifications', team: '/team', attendance: '/', employees: '/hr/employees' };
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({

@@ -14,7 +14,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: APP_NAME,
   slug: 'smart-attendance',
-  version: '1.0.1',
+  version: '1.2',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: 'smartattendance',
@@ -23,6 +23,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     bundleIdentifier: IOS_BUNDLE_ID,
     supportsTablet: false,
+    buildNumber: '2',
     googleServicesFile: process.env.GOOGLE_SERVICES_PLIST || undefined,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
@@ -30,7 +31,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: ANDROID_PACKAGE,
-    versionCode: 2,
+    versionCode: 4,
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON || undefined,
     adaptiveIcon: {
       backgroundColor: '#2B45F4',

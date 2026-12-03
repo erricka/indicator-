@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
@@ -121,7 +122,7 @@ export function PhotoField({ value, onChange, label = tr('Add photo') }: { value
 /** Appends a picked photo to a multipart body in the shape React Native's fetch expects. */
 export async function appendPhotoFile(form: FormData, field: string, photo: Photo) {
   if (Platform.OS === 'web') form.append(field, await (await fetch(photo.uri)).blob(), photo.name);
-  else form.append(field, { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob);
+  else form.append(field, new File(photo.uri), photo.name);
 }
 
 const styles = StyleSheet.create({

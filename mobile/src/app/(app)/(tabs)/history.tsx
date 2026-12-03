@@ -24,7 +24,7 @@ export default function HistoryScreen() {
   const today = companyToday();
 
   return (
-    <Screen title={tr('History')} tabBar refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.primary} />}>
+    <Screen title={tr('My Report')} tabBar refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.primary} />}>
       <View style={styles.monthBar}>
         <Pressable onPress={() => shift(-1)} style={styles.nav} accessibilityLabel={tr('Previous month')}><Ionicons name="chevron-back" size={18} color={colors.text} /></Pressable>
         <AppText variant="heading">{fmt.month(month)}</AppText>
@@ -99,11 +99,15 @@ export default function HistoryScreen() {
             </View>
             {open.punches.length === 0 && <AppText muted style={{ textAlign: 'center' }}>{open.holiday ?? open.leave?.name ?? tr('No check-ins on this day.')}</AppText>}
             {open.punches.map((p, i) => (
-              <View key={i} style={styles.punch}>
+              <View key={i} style={{ gap: 4 }}>
+              <View style={styles.punch}>
                 <Ionicons name={p.type === 'in' ? 'enter-outline' : 'exit-outline'} size={20} color={p.type === 'in' ? colors.green : colors.primary} />
                 <AppText weight="medium" style={{ flex: 1 }}>{p.type === 'in' ? tr('Clock in') : tr('Clock out')}{p.site ? ` · ${p.site}` : ''}</AppText>
                 <AppText weight="semibold">{p.time}</AppText>
-                {p.status !== 'normal' && <Chip label={p.status} tone="amber" />}
+                <Chip label={tr(p.status === 'normal' ? 'On time' : p.status === 'late' ? 'Late' : p.status === 'early' ? 'Early' : p.status)} tone={p.status === 'normal' ? 'green' : 'amber'} />
+              </View>
+              {p.mode && <AppText variant="caption" muted>{tr('Attendance mode')}: {tr(p.mode === 'office' ? 'Office' : p.mode === 'remote' ? 'Remote' : 'Field')}</AppText>}
+              {p.reason && <AppText variant="caption">{tr('Reason')}: {p.reason}</AppText>}
               </View>
             ))}
             <View style={{ flexDirection: 'row', gap: 10 }}>

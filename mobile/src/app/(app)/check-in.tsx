@@ -10,15 +10,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AttendanceMap } from '@/components/attendance/AttendanceMap';
 import { appendPhotoFile, pickPhoto, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
-import { Banner, Button, Segmented, Sheet } from '@/components/ui/kit';
-import { config } from '@/config';
+import { Banner, Button, Input, Segmented, Sheet } from '@/components/ui/kit';
 import { useNow } from '@/hooks/useNow';
 import { api, ApiError } from '@/lib/api/client';
 import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, keys, useToday } from '@/lib/api/queries';
 import type { AllowedArea, Today, WorkMode } from '@/lib/api/types';
 import { checkinRule, minutesUntil, remainingMinutes } from '@/lib/attendance';
-import { verifyIdentity } from '@/lib/auth/biometrics';
 import { fmt } from '@/lib/format';
 import { formatDistance, measureAll } from '@/lib/geo/geofence';
 import { useLiveLocation } from '@/lib/location/useLiveLocation';
@@ -46,6 +44,7 @@ export default function CheckInScreen() {
   const [selectedMode, setMode] = useState<WorkMode | null>(null);
   const [selfie, setSelfie] = useState<Photo | null>(null);
   const [qr, setQr] = useState<string | null>(null);
+  const [lateNote, setLateNote] = useState({ key: '', text: '' });
   const [busy, setBusy] = useState(false);
   const punching = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,14 +58,19 @@ export default function CheckInScreen() {
   const next = t?.next ?? null;
   const target = t?.sessions.find((s) => s.timetable_id === next?.timetable_id) ?? null;
   const actionKey = next ? `${t?.date}:${next.timetable_id}:${next.type}` : null;
-  const confirmOut = next?.type === 'out' && next.open && checkoutToConfirm !== null && checkoutToConfirm === actionKey;
   const areas = useMemo(() => (t ? toAreas(t) : []), [t]);
   const nearest = loc.fix && areas.length ? measureAll(loc.fix, areas)[0] : null;
   const inside = nearest ? nearest.inside : null;
   const allowedModes: WorkMode[] = t?.rules.allowed_modes ?? ['office'];
-  const mode = selectedMode && allowedModes.includes(selectedMode) ? selectedMode : allowedModes[0] ?? 'office';
+  const assignedMode = t?.rules.assigned_mode ?? null;
+  const fallbackMode = selectedMode && allowedModes.includes(selectedMode) ? selectedMode : allowedModes[0] ?? 'office';
+  const mode = assignedMode ?? fallbackMode;
+  const reason = lateNote.key === actionKey ? lateNote.text : '';
+  const reasonRequired = next?.requires_reason === true;
+  const confirmOut = next?.type === 'out' && next.open && checkoutToConfirm !== null && checkoutToConfirm === actionKey && (!reasonRequired || !!reason.trim());
+  const assignedOffice = assignedMode === 'office';
   const onSiteRequired = mode === 'office';
-  const rule = checkinRule(t?.rules);
+  const rule = checkinRule(assignedOffice ? { verification: 'gps' } : t?.rules);
   const isOut = next?.type === 'out';
   const waitMin = next && !next.open ? minutesUntil(next.opens_at, now) : 0;
   const distance = nearest && !nearest.inside ? nearest.distanceToEdge : 0;
@@ -75,18 +79,15 @@ export default function CheckInScreen() {
   const networkCheckIn = onSiteRequired && locationOff && rule.networkAlone;
 
   const punch = async () => {
-    if (!t || !next?.open || punching.current) return;
+    if (!t || !next?.open || (reasonRequired && !reason.trim()) || punching.current) return;
     punching.current = true;
     setBusy(true);
     setError(null);
     try {
-      if (config.requireBiometricPunch && Platform.OS !== 'web') {
-        const ok = await verifyIdentity(isOut ? tr('Confirm clock out') : tr('Confirm clock in'));
-        if (ok === null) throw new Error(tr('Identity check was cancelled.'));
-      }
-      const fix = await loc.getFreshFix().catch(() => loc.fix);
+      const needsGps = !onSiteRequired || (rule.methods.includes('gps') && !(qr && rule.qrAlternative));
+      const fix = needsGps ? await loc.getFreshFix(t.rules.max_gps_accuracy_meters).catch(() => null) : loc.fix;
       const fields: Record<string, string | number | boolean | null | undefined> = {
-        mode, latitude: fix?.latitude, longitude: fix?.longitude, accuracy: fix?.accuracy, mocked: fix?.mocked ?? false, timestamp: fix?.timestamp,
+        mode, note: reasonRequired ? reason.trim() : undefined, latitude: fix?.latitude, longitude: fix?.longitude, accuracy: fix?.accuracy, mocked: fix?.mocked ?? false, timestamp: fix?.timestamp,
         expected_type: next.type, expected_timetable_id: next.timetable_id ?? undefined, qr: qr ?? undefined, device: `${Device.modelName ?? Platform.OS}`,
       };
       let body: FormData | Record<string, unknown>;
@@ -110,7 +111,7 @@ export default function CheckInScreen() {
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => undefined);
       setCheckoutToConfirm(null);
-      if (e instanceof ApiError && e.status === 409) void today.refetch();
+      if (e instanceof ApiError && (e.status === 409 || e.code === 'LATE_REASON_REQUIRED' || e.code === 'MODE_NOT_ALLOWED')) void today.refetch();
       setError(e instanceof Error && !('status' in e) ? e.message : errorMessage(e));
     } finally {
       punching.current = false;
@@ -155,12 +156,12 @@ export default function CheckInScreen() {
         <Pressable onPress={() => setRecenter((n) => n + 1)} style={styles.round} accessibilityLabel={tr('Re-centre map')}><Ionicons name="locate" size={20} color={colors.primary} /></Pressable>
       </View>
 
-      <ScrollView style={[styles.sheet, { maxHeight: height - insets.top - 86, bottom: insets.bottom + 12 }]} contentContainerStyle={styles.sheetBody}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={[styles.sheet, { maxHeight: height - insets.top - 86, bottom: insets.bottom + 12 }]} contentContainerStyle={styles.sheetBody}>
         <AppText weight="semibold" style={{ fontSize: 16, lineHeight: 23 }}>{headline}</AppText>
         <AppText variant="label" muted weight="regular" style={{ marginTop: 2 }}>{sub}</AppText>
 
         {(loc.permission === 'denied' || loc.permission === 'blocked' || loc.permission === 'undetermined') && (
-          <Button title={tr('Allow location')} variant="secondary" icon="navigate-outline" onPress={loc.permission === 'undetermined' ? loc.requestPermission : loc.openSettings} style={{ marginTop: 12 }} />
+          <Button title={tr(loc.permission === 'undetermined' ? 'Allow location' : 'Open location settings')} variant="secondary" icon="navigate-outline" onPress={loc.permission === 'undetermined' ? loc.requestPermission : loc.openSettings} style={{ marginTop: 12 }} />
         )}
 
         <AppText variant="label" weight="medium" style={{ marginTop: 14, marginBottom: 8 }}>{tr('Estimated')}</AppText>
@@ -187,7 +188,12 @@ export default function CheckInScreen() {
           </AppText>
         </View>
 
-        {next && allowedModes.length > 1 && (
+        {next && (assignedMode || allowedModes.length <= 1) && (
+          <AppText style={{ marginTop: 12 }} weight="semibold">
+            {tr('Attendance mode')}: {tr(mode === 'office' ? 'Office' : mode === 'remote' ? 'Remote' : 'Field')}
+          </AppText>
+        )}
+        {next && !assignedMode && allowedModes.length > 1 && (
           <View style={{ marginTop: 12 }}>
             <Segmented value={mode} onChange={setMode} items={allowedModes.map((m) => ({ value: m, label: m === 'office' ? tr('Office') : m === 'remote' ? tr('Remote') : tr('Field') }))} />
           </View>
@@ -208,12 +214,18 @@ export default function CheckInScreen() {
             )}
           </View>
         )}
+        {reasonRequired && (
+          <View style={{ marginTop: 12, gap: 6 }}>
+            <AppText variant="label">{tr('Late reason (required)')}</AppText>
+            <Input value={reason} onChangeText={(value) => setLateNote({ key: actionKey ?? '', text: value })} placeholder={tr('Enter your reason')} maxLength={250} multiline />
+          </View>
+        )}
         {error && <View style={{ marginTop: 12 }}><Banner text={error} /></View>}
         {next ? (
           <Button
             title={isOut ? tr('Clock Out') : next.open ? tr('Clock In Now') : `Clock In from ${next.opens_at ? fmt.clock(next.opens_at) : ''}`}
             icon={isOut ? 'exit-outline' : 'enter-outline'}
-            disabled={!next.open || (t?.rules.require_selfie && !selfie) || (onSiteRequired && rule.qrRequired && !qr)}
+            disabled={!next.open || (reasonRequired && !reason.trim()) || (t?.rules.require_selfie && !selfie) || (onSiteRequired && rule.qrRequired && !qr)}
             loading={busy && !confirmOut}
             onPress={() => (isOut ? setCheckoutToConfirm(actionKey) : punch())}
             style={{ marginTop: 14 }}

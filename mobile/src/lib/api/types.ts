@@ -44,16 +44,16 @@ export type Site = {
 export type Today = {
   date: string; working: boolean; reason: string | null; holiday: string | null; shift: { id: number; name: string } | null;
   sessions: Session[]; extra_punches: PunchSummary[];
-  next: { type: 'in' | 'out'; timetable_id: number | null; label: string; open: boolean; opens_at: string | null; closes_at: string | null; scheduled_at: string | null } | null;
+  next: { type: 'in' | 'out'; timetable_id: number | null; label: string; open: boolean; opens_at: string | null; closes_at: string | null; scheduled_at: string | null; requires_reason?: boolean } | null;
   worked_minutes: number;
-  rules: { verification: 'gps' | 'ip' | 'gps_or_ip' | 'gps_and_ip' | 'qr'; methods?: CheckinMethod[]; require_all?: boolean; allowed_modes: WorkMode[]; require_selfie: boolean; max_gps_accuracy_meters: number };
+  rules: { verification: 'gps' | 'ip' | 'gps_or_ip' | 'gps_and_ip' | 'qr'; methods?: CheckinMethod[]; require_all?: boolean; allowed_modes: WorkMode[]; assigned_mode?: WorkMode | null; require_selfie: boolean; max_gps_accuracy_meters: number };
   locations: Site[]; server_time: string; timezone: string;
 };
 
 export type DayStatus =
   | 'present' | 'late' | 'early' | 'incomplete' | 'in_progress' | 'absent' | 'not_yet' | 'leave' | 'holiday' | 'weekend' | 'day_off' | 'rest_day_work' | 'upcoming' | 'not_started';
 
-export type DayPunch = { type: 'in' | 'out'; time: string; status: string; timetable_id: number | null; site: string | null; source: string };
+export type DayPunch = { type: 'in' | 'out'; time: string; status: string; timetable_id: number | null; site: string | null; source: string; mode?: WorkMode; reason?: string | null };
 export type Day = {
   date: string; status: DayStatus; scheduled: boolean; holiday: string | null; shift: string | null;
   leave: { code: string; name: string; color: string | null; part: string; days_on_date: number } | null;

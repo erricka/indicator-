@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Models\Timetable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AttendancePunchTest extends TestCase
@@ -157,6 +158,78 @@ class AttendancePunchTest extends TestCase
             ->assertJsonPath('data.reason', 'holiday')->assertJsonPath('data.holiday', 'Company Year-End');
         $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps())
             ->assertCreated()->assertJsonPath('punch.status', 'rest_day');
+    }
+
+    public static function cutoffCases(): array
+    {
+        return [
+            ['in', '17:29', false], ['in', '17:30', false], ['in', '17:31', true],
+            ['out', '17:29', false], ['out', '17:30', false], ['out', '17:31', true],
+        ];
+    }
+
+    #[DataProvider('cutoffCases')]
+    public function test_late_reason_is_required_strictly_after_the_cutoff(string $type, string $time, bool $late): void
+    {
+        ['staff' => $staff] = $this->company();
+        $session = Timetable::query()->where('name', 'Afternoon')->firstOrFail();
+        $session->update(['checkout_closes_after' => 30]);
+        $api = $this->actingAsTenantUser($staff);
+        if ($type === 'out') {
+            $this->at('2026-12-02 13:00');
+            $api->postJson('/api/v1/attendance/punch', $this->gps() + [
+                'expected_type' => 'in', 'expected_timetable_id' => $session->id,
+            ])->assertCreated();
+        }
+
+        $this->at("2026-12-02 {$time}");
+        $fields = $this->gps() + ['expected_type' => $type, 'expected_timetable_id' => $session->id];
+        $api->getJson('/api/v1/attendance/today')->assertJsonPath('data.next.requires_reason', $late);
+        if ($late) {
+            $api->postJson('/api/v1/attendance/punch', $fields)->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
+            $api->postJson('/api/v1/attendance/punch', $fields + ['note' => "  "])->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
+            $api->postJson('/api/v1/attendance/punch', $fields + ['note' => "\u{00A0}"])->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
+        }
+        $response = $api->postJson('/api/v1/attendance/punch', $fields + ($late ? ['note' => '  Traffic  '] : []))->assertCreated();
+        if ($late) {
+            $response->assertJsonPath('punch.status', 'late');
+        }
+        $saved = AttendancePunch::query()->where('type', $type)->sole();
+        $this->assertSame($late ? 'Traffic' : null, $saved->note);
+        $this->assertSame(now()->getTimestamp(), $saved->punched_at->getTimestamp());
+        $report = $api->getJson('/api/v1/attendance/history?month=2026-12')->assertOk()->json('data.1.punches');
+        $this->assertSame($late ? 'Traffic' : null, collect($report)->firstWhere('type', $type)['reason']);
+    }
+
+    public function test_assigned_remote_mode_is_saved_and_history_is_scoped_to_the_employee(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $staff->update(['attendance_rules' => ['allowed_modes' => ['remote']]]);
+        $this->at('2026-12-02 08:00');
+        $api = $this->actingAsTenantUser($staff);
+        $api->getJson('/api/v1/attendance/today')->assertJsonPath('data.rules.assigned_mode', 'remote');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 9000))->assertCreated();
+        $this->assertSame('remote', AttendancePunch::query()->sole()->mode->value);
+        $api->getJson('/api/v1/attendance/history?month=2026-12')->assertJsonPath('data.1.punches.0.mode', 'remote');
+        $this->actingAsTenantUser($admin)->getJson('/api/v1/attendance/history?month=2026-12')
+            ->assertJsonPath('data.1.punches', []);
+    }
+
+    public function test_assigned_office_requires_geofence_even_on_office_wifi(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $staff->update(['attendance_rules' => ['allowed_modes' => ['office']]]);
+        $this->at('2026-12-02 08:00');
+        $api = $this->actingAsTenantUser($staff)->withServerVariables(['REMOTE_ADDR' => '203.0.113.42']);
+        $api->getJson('/api/v1/attendance/today')->assertJsonPath('data.rules.assigned_mode', 'office');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 400))->assertUnprocessable()->assertJsonPath('error', 'OUTSIDE_AREA');
+        $api->postJson('/api/v1/attendance/punch', $this->gps())->assertCreated()->assertJsonPath('punch.verified_by', 'gps');
+        $this->assertSame('office', AttendancePunch::query()->sole()->mode->value);
+
+        $staff->update(['attendance_rules' => ['allowed_modes' => ['field']]]);
+        $api->getJson('/api/v1/attendance/today')->assertJsonPath('data.rules.assigned_mode', 'field');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 400) + ['expected_type' => 'out', 'expected_timetable_id' => Timetable::query()->where('name', 'Morning')->value('id')])->assertCreated();
+        $this->assertSame('field', AttendancePunch::query()->where('type', 'out')->sole()->mode->value);
     }
 
     public function test_a_selfie_is_required_and_stored_when_the_company_turns_it_on(): void

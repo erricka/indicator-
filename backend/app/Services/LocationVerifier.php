@@ -25,6 +25,12 @@ class LocationVerifier
 
     public function __construct(private TenantSettings $settings) {}
 
+    public function assignedMode(User $user): ?WorkMode
+    {
+        $modes = array_values((array) (($user->attendance_rules ?? [])['allowed_modes'] ?? []));
+        return count($modes) === 1 ? WorkMode::tryFrom((string) $modes[0]) : null;
+    }
+
     /**
      * @param  array{latitude?: ?float, longitude?: ?float, accuracy?: ?float, mocked?: ?bool, timestamp?: ?int}|null  $fix
      * @return array{location: ?Location, distance: ?int, verified_by: string}
@@ -35,6 +41,15 @@ class LocationVerifier
         $allowedModes = $rules['allowed_modes'] ?? $this->settings->get('allowed_modes');
         if (! in_array($mode->value, (array) $allowedModes, true)) {
             throw new ApiException('MODE_NOT_ALLOWED', 'You are not set up for :mode check-in. Contact HR.', 403, ['mode' => __($mode->value)]);
+        }
+
+        if ($this->assignedMode($user) === WorkMode::Office) {
+            $sites = $this->sitesFor($user);
+            if ($sites->isEmpty()) {
+                throw new ApiException('NO_ALLOWED_AREA', 'No check-in location is set up for you. Contact HR.');
+            }
+
+            return $this->byGps($sites, $fix);
         }
 
         if (! empty($rules['location_exempt'])) {

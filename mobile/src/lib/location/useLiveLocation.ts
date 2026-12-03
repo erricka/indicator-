@@ -15,13 +15,13 @@ export type LiveLocation = {
   error: string | null;
   requestPermission(): Promise<void>;
   /** A brand-new, highest-accuracy reading for a check-in/out. Throws when none is available. */
-  getFreshFix(): Promise<LocationFix>;
+  getFreshFix(maxAccuracy?: number): Promise<LocationFix>;
   openSettings(): void;
   /** Android: asks the OS to turn on location; elsewhere opens Settings. */
   enableServices(): Promise<void>;
 };
 
-const FRESH_FIX_TIMEOUT_MS = 15_000;
+const FRESH_FIX_TIMEOUT_MS = 5_000;
 const WATCHED_FIX_MAX_AGE_MS = 10_000;
 
 export function toFix(loc: Location.LocationObject): LocationFix {
@@ -82,7 +82,7 @@ export function useLiveLocation(active: boolean): LiveLocation {
       if (!enabled) return;
       try {
         sub = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.High, timeInterval: 4000, distanceInterval: 3 },
+          { accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false, timeInterval: 4000, distanceInterval: 3 },
           (loc) => {
             const next = toFix(loc);
             latest.current = next;
@@ -104,15 +104,28 @@ export function useLiveLocation(active: boolean): LiveLocation {
 
   const requestPermission = useCallback(async () => {
     try {
+      const current = await Location.getForegroundPermissionsAsync();
+      if (current.granted || !current.canAskAgain) {
+        setPermission(permissionFrom(current));
+        return;
+      }
       setPermission(permissionFrom(await Location.requestForegroundPermissionsAsync()));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to request location permission.');
     }
   }, []);
 
-  const getFreshFix = useCallback(async () => {
+  const getFreshFix = useCallback(async (maxAccuracy = 50) => {
+    const current = await Location.getForegroundPermissionsAsync();
+    if (!current.granted) {
+      setPermission(permissionFrom(current));
+      throw new Error('Location permission is required.');
+    }
+    const previous = latest.current;
+    if (previous && !previous.mocked && previous.accuracy !== null && previous.accuracy <= maxAccuracy &&
+      Math.abs(Date.now() - previous.timestamp) <= WATCHED_FIX_MAX_AGE_MS) return previous;
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), FRESH_FIX_TIMEOUT_MS));
-    const reading = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest }).then(toFix);
+    const reading = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }).then(toFix);
     const result = await Promise.race([reading, timeout]).catch(() => null);
     if (result) {
       latest.current = result;

@@ -76,7 +76,7 @@ export default function ProfileScreen() {
   };
   const items: { icon: IconName; tone: Tone; label: string; to: string; show?: boolean }[] = [
     { icon: 'airplane-outline', tone: 'purple', label: tr('My leave'), to: '/leave' },
-    { icon: 'finger-print-outline', tone: 'amber', label: tr('Missed punch requests'), to: '/missed' },
+    { icon: 'calendar-outline', tone: 'amber', label: tr('Public Holidays'), to: '/holidays' },
     { icon: 'timer-outline', tone: 'orange', label: tr('Overtime requests'), to: '/overtime' },
     { icon: 'people-outline', tone: 'green', label: tr('My team & approvals'), to: '/team', show: can('requests.approve') },
     { icon: 'key-outline', tone: 'blue', label: tr('Change password'), to: '/password' },

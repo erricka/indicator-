@@ -69,7 +69,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: tr('Home') }} />
       <Tabs.Screen name="manage" options={{ title: tr('Manage') }} />
       <Tabs.Screen name="notifications" options={{ title: tr('Notifications') }} />
-      <Tabs.Screen name="history" options={{ title: tr('History') }} />
+      <Tabs.Screen name="history" options={{ title: tr('My Report') }} />
       <Tabs.Screen name="profile" options={{ title: tr('Profile') }} />
     </Tabs>
   );
