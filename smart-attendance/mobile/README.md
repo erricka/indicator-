@@ -92,6 +92,17 @@ Share `android/app/build/outputs/apk/release/app-release.apk` with testers. This
 
 The test build disables R8 minification to preserve AndroidX WorkManager's reflective database initialization.
 
+### Test on phones before the stores
+
+The Render test server (see `render.yaml`) has a demo company (`DEMO_COMPANY=demo`:
+`ADMIN1`, `KH-0242`, `KH-0241`, password `demo1234`) and serves this app's browser
+version at `/app`, which opens on any iPhone or Android phone. For the real Android app,
+build the APK above with `EXPO_PUBLIC_API_URL` set to the Render address and share it.
+Firebase builds need a `google-services.json`; for a test APK without notifications, any
+file with the `com.khcolo.atten` package name works. Uninstall a test APK before
+installing the Google Play version: they are signed with different keys. A real iPhone
+build needs the Apple Developer account and TestFlight (see below).
+
 ## Attendance map
 
 The Android and iOS apps show OpenStreetMap using MapLibre, with work-site boundaries,
