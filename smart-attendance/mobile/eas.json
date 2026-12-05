@@ -11,7 +11,21 @@
     },
     "preview": {
       "distribution": "internal",
-      "environment": "preview"
+      "environment": "preview",
+      "env": {
+        "APP_NAME": "KHCOLO Atten",
+        "ANDROID_PACKAGE": "com.khcolo.atten",
+        "IOS_BUNDLE_ID": "com.khcolo.atten",
+        "EAS_PROJECT_ID": "02756622-84fd-4d01-a7f8-a8af1cb0c24b",
+        "EXPO_PUBLIC_API_URL": "https://att-dev.khcolo.com/api/v1",
+        "EXPO_PUBLIC_BRAND_NAME": "KHCOLO Atten",
+        "EXPO_PUBLIC_MAX_GPS_ACCURACY_M": "50",
+        "EXPO_PUBLIC_REQUIRE_BIOMETRIC_PUNCH": "true",
+        "EXPO_PUBLIC_DEMO_COMPANY": "demo"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     },
     "production": {
       "autoIncrement": true,

@@ -27,7 +27,7 @@ weekday patterns, night sessions, unpaid breaks). See the [change log](#change-l
 What the plan asks for that is **not built yet**, most important first:
 
 1. **NFC attendance** (§8.4). QR entrance codes exist as an alternative. Needs decision 8.
-2. **Leave eligibility rules** and a company-defined leave year (§6.1, §6.3). Need decisions 3–5.
+2. **A company-defined leave year** and further eligibility rules (probation) (§6.1, §6.3). Need decisions 3–5. Minimum service per leave type is built.
 3. **Frontend and performance tests** (§14 phase 9).
 4. **Hardening**: a database login per company (decision 1), database TLS, an OpenAPI file,
    dependency scanning.
@@ -128,7 +128,7 @@ by department scope (`User::manages()`).
 | Default types 18 / 7 / 90 / 30 days | ✅ | Seeded per company, editable. See decisions 4 and 5. |
 | Create, edit, activate / deactivate types, paid / unpaid, attachment required | ✅ | |
 | Change entitlements | ✅ | Per type and per person (balance adjustment). |
-| Eligibility rules | ❌ | No minimum service, probation or other rules. |
+| Eligibility rules | 🟡 | Per leave type, *months of service required* (counted from the hire date; 0 = anyone), refused with `NOT_ELIGIBLE`. Test: `test_leave_with_a_minimum_service_rule_is_refused_until_the_person_is_eligible`. Probation status and other rules are not built. |
 | Workflow steps 1–10 | ✅ | Counted in working days; half-day and hourly leave. Tests: `test_leave_is_counted_in_working_days_and_routed_to_the_department_head`, `test_head_approves_balance_is_used_and_the_staff_member_gets_a_push`, `test_hourly_and_half_day_leave_count_a_share_of_the_day`. |
 | Balances checked | ✅ | Test: `test_leave_beyond_the_balance_is_refused`; cancelling or revoking restores it (`test_cancelling_pending_leave_…`). |
 | Automatic yearly renewal, history kept | ✅ | `leave:rollover` daily; one balance row per person, type and leave year. Tests: `test_balances_renew_every_year_and_old_years_are_kept`, `test_leave_can_renew_on_the_hire_anniversary_instead`. |
@@ -167,7 +167,7 @@ by department scope (`User::manages()`).
 | Late, early, absence, leave, missed | ✅ | Counted per person in the monthly summary and dashboard; the **daily report** (`GET /reports/daily`) lists each late arrival, early departure, absence, missing punch and leave day, with totals per kind. Test: `test_the_daily_report_lists_late_absent_and_leave_days_with_filters`. |
 | Check-in / check-out history | ✅ | Web *Check-ins* by date range; phone history. |
 | Supervisor and staff scopes | ✅ | Test: `test_reports_are_scoped_by_role`. |
-| Calculation rules | ✅ except overnight | Holidays, weekends, schedules, late, early, missing punches, approved leave vs absence, part-day leave, several sessions, rest days, and days before someone started (hire date, or account creation) are never absences. Tests: `test_monthly_summary_counts_only_working_days`, `test_nobody_is_absent_before_their_first_day` and others. Overnight shifts ❌. |
+| Calculation rules | ✅ | Holidays, weekends, schedules, late, early, missing punches, approved leave vs absence, part-day leave, several sessions, rest days, and days before someone started (hire date, or account creation) are never absences. Tests: `test_monthly_summary_counts_only_working_days`, `test_nobody_is_absent_before_their_first_day` and others. Overnight shifts are covered too (see §5.3). |
 | Filters: date range, department, employee, location | ✅ | `from`, `to`, `month`, `department_id`, `user_id`, `location_id`, `search`, all on the web report screen. |
 | Filters: status, leave type, shift | ✅ | `status` (late, early, absent, missing, leave, present, rest-day work), `leave_type_id`, `shift_id` (own shift, else the unit's, else the company default). Test: `test_monthly_filters_and_excel_export`. |
 | Export CSV | ✅ | Monthly summary and daily timesheet; opens correctly in Excel; formula injection blocked. Test: `test_csv_export_is_excel_friendly_and_safe`. |
@@ -220,7 +220,7 @@ database credentials, database TLS between servers (configuration), automated se
 
 ## §15 Acceptance tests
 
-93 backend feature tests (660 assertions) run against real PostgreSQL databases
+96 backend feature tests (672 assertions) run against real PostgreSQL databases
 (`php artisan test`). Phone app: 18 unit tests (`npm test`). Web: type checks only.
 
 | Area | Criterion | Test / status |
@@ -236,7 +236,7 @@ database credentials, database TLS between servers (configuration), automated se
 | | Overnight shifts | ✅ `test_an_overnight_session_belongs_to_the_day_it_starts`, `test_a_missed_overnight_check_out_lands_on_the_next_morning` |
 | Leave | Balances, approval uses balance, rejection does not | ✅ `test_head_approves_balance_is_used_…`, `test_rejected_requests_tell_the_staff_member_why`, `test_leave_beyond_the_balance_is_refused` |
 | | Yearly reset keeps history | ✅ `test_balances_renew_every_year_and_old_years_are_kept`, `test_a_new_leave_year_opens_with_its_own_grant_and_old_rows_stay`, `test_every_change_is_a_ledger_row_and_the_balance_always_matches_it` |
-| | Ineligible employees refused | 🟡 balance and active-type checks only; no eligibility rules |
+| | Ineligible employees refused | ✅ `test_leave_with_a_minimum_service_rule_is_refused_until_the_person_is_eligible` (minimum service); 🟡 no probation or other rules |
 | Missed attendance | Submit, approve / reject, notify, corrects attendance, audited | ✅ `test_missed_attendance_with_a_photo_is_approved_into_a_punch`, `test_rejected_requests_tell_the_staff_member_why`, `test_only_the_requesters_managers_can_decide` |
 | Reporting | Holidays, weekends, leave vs absence | ✅ `test_weekends_holidays_leave_and_days_off_are_not_counted_as_absent`, `test_monthly_summary_counts_only_working_days`, `test_a_switched_off_holiday_is_an_ordinary_working_day` |
 | | Filters and exports | ✅ `test_the_daily_report_lists_late_absent_and_leave_days_with_filters`, `test_monthly_filters_and_excel_export`, `test_csv_export_is_excel_friendly_and_safe` |
@@ -299,7 +299,7 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 | 5 | ✅ **Overnight shifts** (done 2 Dec 2026): work date anchored to the session start, punch windows across midnight, reports, reminders. | §5.3, §9.2 | M | 4 |
 | 6 | **NFC attendance**: `nfc_tags` per site, admin registration, phone reading (react-native-nfc-manager), signed rotating payloads, replay protection, tests. | §8.4 | M | decision 8 |
 | 7 | ✅ **Reports** (done 1 Dec 2026): daily report of late, early, absent, missing-punch and leave days; Excel and print/PDF; filters by status, leave type, shift, site and employee on the web. Still open: a repeat-missed-punch report. | §9 | M | 4 |
-| 8 | **Leave rules**: eligibility (minimum service, probation), company-defined leave year, per-request limits (decisions 3–5). | §6.1, §6.3 | M | 2 |
+| 8 | **Leave rules**: ✅ minimum service per leave type (done 2 Dec 2026). Still open: probation, company-defined leave year, per-request limits (decisions 3–5). | §6.1, §6.3 | M | 2 |
 | 9 | ✅ **Holidays** (done 1 Dec 2026): switch off, automatic yearly import with admin notification. Still open: a curated official source (decision 6). | §5.1 | S | decision 6 |
 | 10 | ✅ **Accounts** (done 1–2 Dec 2026): forgot password by email code or HR, staff phone and photo, all staff requests on the web. Still open: SMS codes. | §2.2, §3.4, §12.1 | M | — |
 | 11 | ✅ **Platform monitoring** (done 2 Dec 2026): company sizes, database sizes, push delivery and failed company setups on the platform owner's Monitoring page. | §3.1, §11.1 | M | — |
@@ -314,3 +314,4 @@ Ordered by dependency and value. Each step is finished only when its acceptance 
 | 2026-12-01 | Roadmap 1–3: audit log (company and platform), leave ledger, job history, each with API, web, phone and demo, and tests. Work sites from a Google Maps link; the demo company's head office is the KHCOLO office. Fix: nobody is counted absent before their first day. README walkthrough with screenshots. |
 | 2026-12-01 | Roadmap 7 and 9, part of 10: daily report, Excel and print/PDF, report filters (status, leave type, shift, site, employee); holidays can be switched off and are imported automatically every year; staff request and withdraw leave on the web. Fix: the work calendar no longer keeps stale holidays and rosters in long-running workers. |
 | 2026-12-02 | Roadmap 4, 5, 10 and 11: dated shift changes (people, units, shift sessions), weekday patterns, overnight sessions, unpaid breaks; forgot password (email code or HR); staff phone and photo; missed-punch and overtime requests on the staff web portal; platform Monitoring page with push delivery counts and failed setups. |
+| 2026-12-02 | Review fixes: stale documentation corrected; Telegram bot token encrypted at rest; explicit `config/cors.php` (`CORS_ALLOWED_ORIGINS`); minimum-service leave eligibility; `tests/Unit` added so `php artisan test` runs without a path. |

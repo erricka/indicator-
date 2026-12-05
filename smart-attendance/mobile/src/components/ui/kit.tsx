@@ -87,14 +87,14 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.button,
-        size === 'sm' && { height: 40, paddingHorizontal: 14 },
+        size === 'sm' && { minHeight: 40, paddingHorizontal: 14 },
         { backgroundColor: bg, borderColor: variant === 'secondary' ? colors.borderStrong : bg, opacity: disabled ? 0.5 : pressed ? 0.88 : 1 },
         style,
       ]}>
       {loading ? <ActivityIndicator color={fg} /> : (
         <>
           {icon && <Ionicons name={icon} size={size === 'sm' ? 16 : 18} color={fg} />}
-          <AppText variant={size === 'sm' ? 'label' : 'body'} weight="medium" color={fg}>{title}</AppText>
+          <AppText variant={size === 'sm' ? 'label' : 'body'} weight="medium" color={fg} style={{ flexShrink: 1, textAlign: 'center' }}>{title}</AppText>
         </>
       )}
     </Pressable>
@@ -188,7 +188,9 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
       <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
         <View style={styles.handle} />
         {title && <AppText variant="heading" style={{ textAlign: 'center', marginBottom: 16 }}>{title}</AppText>}
-        {children}
+        <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+          {children}
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -239,7 +241,7 @@ export const styles = StyleSheet.create({
   back: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   footer: { paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.canvas, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   card: { backgroundColor: colors.card, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, padding: 16 },
-  button: { height: 52, borderRadius: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18 },
+  button: { minHeight: 52, borderRadius: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   segment: { flexDirection: 'row', backgroundColor: '#EBEFF6', borderRadius: 12, padding: 4, gap: 4 },
   segmentItem: { flex: 1, height: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },

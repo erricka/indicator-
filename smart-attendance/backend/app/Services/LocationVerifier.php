@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\CheckinVerification;
 use App\Enums\WorkMode;
 use App\Exceptions\ApiException;
 use App\Models\Location;
@@ -14,8 +13,9 @@ use Symfony\Component\HttpFoundation\IpUtils;
 /**
  * Decides whether a punch is made from an allowed place.
  *
- * Office mode: GPS inside a site, office IP, both, either, or the site's QR
- * poster — as chosen in the company's check-in settings. Remote and field mode:
+ * Office mode: any combination of GPS inside a site, the office IP and the site's
+ * QR poster, as ticked in the company's check-in settings. Either any one of them
+ * is enough, or all of them are needed (and must point at the same site). Remote and field mode:
  * any place, but the GPS reading must be genuine (not mocked) and accurate.
  */
 class LocationVerifier
@@ -24,6 +24,12 @@ class LocationVerifier
     private const MAX_FIX_AGE_MS = 120_000;
 
     public function __construct(private TenantSettings $settings) {}
+
+    public function assignedMode(User $user): ?WorkMode
+    {
+        $modes = array_values((array) (($user->attendance_rules ?? [])['allowed_modes'] ?? []));
+        return count($modes) === 1 ? WorkMode::tryFrom((string) $modes[0]) : null;
+    }
 
     /**
      * @param  array{latitude?: ?float, longitude?: ?float, accuracy?: ?float, mocked?: ?bool, timestamp?: ?int}|null  $fix
@@ -35,6 +41,15 @@ class LocationVerifier
         $allowedModes = $rules['allowed_modes'] ?? $this->settings->get('allowed_modes');
         if (! in_array($mode->value, (array) $allowedModes, true)) {
             throw new ApiException('MODE_NOT_ALLOWED', 'You are not set up for :mode check-in. Contact HR.', 403, ['mode' => __($mode->value)]);
+        }
+
+        if ($this->assignedMode($user) === WorkMode::Office) {
+            $sites = $this->sitesFor($user);
+            if ($sites->isEmpty()) {
+                throw new ApiException('NO_ALLOWED_AREA', 'No check-in location is set up for you. Contact HR.');
+            }
+
+            return $this->byGps($sites, $fix);
         }
 
         if (! empty($rules['location_exempt'])) {
@@ -52,13 +67,64 @@ class LocationVerifier
             throw new ApiException('NO_ALLOWED_AREA', 'No check-in location is set up for you. Contact HR.');
         }
 
-        return match ($this->settings->verification()) {
-            CheckinVerification::Gps => $this->byGps($sites, $fix),
-            CheckinVerification::Ip => $this->byIp($sites, $ip) ?? throw $this->ipError(),
-            CheckinVerification::GpsOrIp => $this->byIp($sites, $ip) ?? $this->byGps($sites, $fix),
-            CheckinVerification::GpsAndIp => $this->byBoth($sites, $fix, $ip),
-            CheckinVerification::Qr => $this->byQr($sites, $qr, $fix),
-        };
+        ['methods' => $methods, 'require_all' => $requireAll] = $this->settings->checkinMethods();
+
+        return $requireAll ? $this->byAll($methods, $sites, $fix, $ip, $qr) : $this->byAny($methods, $sites, $fix, $ip, $qr);
+    }
+
+    /**
+     * Any one ticked method is enough. The office network is checked first (nothing for
+     * the person to do), then a scanned QR code, then GPS. When none works, the error is
+     * the one for what the person can still do: move closer (GPS), scan, or join the Wi-Fi.
+     *
+     * @param  list<string>  $methods
+     * @param  Collection<int, Location>  $sites
+     * @param  array<string, mixed>|null  $fix
+     * @return array{location: ?Location, distance: ?int, verified_by: string}
+     */
+    private function byAny(array $methods, Collection $sites, ?array $fix, ?string $ip, ?string $qr): array
+    {
+        if (in_array('ip', $methods, true) && ($network = $this->byIp($sites, $ip)) !== null) {
+            return $network;
+        }
+        if (in_array('qr', $methods, true) && $qr !== null && $qr !== '') {
+            return $this->byQr($sites, $qr, $fix);
+        }
+        if (in_array('gps', $methods, true)) {
+            return $this->byGps($sites, $fix);
+        }
+        if (in_array('qr', $methods, true)) {
+            throw new ApiException('QR_REQUIRED', 'Scan the QR code at the entrance to clock in.');
+        }
+
+        throw $this->ipError();
+    }
+
+    /**
+     * Every ticked method must pass, all at the same site.
+     *
+     * @param  list<string>  $methods
+     * @param  Collection<int, Location>  $sites
+     * @param  array<string, mixed>|null  $fix
+     * @return array{location: ?Location, distance: ?int, verified_by: string}
+     */
+    private function byAll(array $methods, Collection $sites, ?array $fix, ?string $ip, ?string $qr): array
+    {
+        $result = null;
+        $passed = [];
+        foreach ($methods as $method) {
+            $candidates = $result === null ? $sites : collect([$result['location']]);
+            $check = match ($method) {
+                'gps' => $this->byGps($candidates, $fix),
+                'ip' => $this->byIp($candidates, $ip) ?? throw $this->ipError(),
+                'qr' => $this->byQr($candidates, $qr, $fix),
+            };
+            $result ??= $check;
+            $result['distance'] ??= $check['distance'];
+            $passed[] = $check['verified_by'];
+        }
+
+        return ['location' => $result['location'], 'distance' => $result['distance'], 'verified_by' => implode('+', $passed)];
     }
 
     /**
@@ -125,22 +191,6 @@ class LocationVerifier
         }
 
         return null;
-    }
-
-    /**
-     * @param  Collection<int, Location>  $sites
-     * @param  array<string, mixed>|null  $fix
-     * @return array{location: Location, distance: int, verified_by: string}
-     */
-    private function byBoth(Collection $sites, ?array $fix, ?string $ip): array
-    {
-        $gps = $this->byGps($sites, $fix);
-        $network = $this->byIp(collect([$gps['location']]), $ip);
-        if ($network === null) {
-            throw $this->ipError();
-        }
-
-        return ['location' => $gps['location'], 'distance' => $gps['distance'], 'verified_by' => 'gps+ip'];
     }
 
     /**

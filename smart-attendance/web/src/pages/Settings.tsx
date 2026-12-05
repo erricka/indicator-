@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Camera, MapPin, Pencil, Plus, QrCode, Send, ShieldCheck, Wifi } from 'lucide-react';
+import { Camera, Check, MapPin, Pencil, Plus, QrCode, Send, Wifi } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Checkbox, Chip, cx, Field, Input, Modal, PageHeader, Section, Toggle } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -10,21 +10,31 @@ import type { CorrectionType, LeaveType } from '@/lib/types';
 import { tr } from '@/lib/i18n';
 
 type Settings = {
-  weekend_days: number[]; checkin_verification: string; max_gps_accuracy_meters: number; leave_reset_basis: string; require_selfie: boolean;
+  weekend_days: number[]; checkin_verification: string; checkin_methods: Method[]; checkin_require_all: boolean; max_gps_accuracy_meters: number; leave_reset_basis: string; require_selfie: boolean;
   allowed_modes: string[]; telegram_bot_token: string | null; telegram_chat_id: string | null; telegram_events: string[];
 };
 
-const VERIFICATION: { value: string; title: string; body: string; icon: ReactNode }[] = [
-  { value: 'gps_or_ip', title: tr('GPS or office Wi-Fi'), body: tr('Inside a site geofence, or on an office IP. Recommended.'), icon: <ShieldCheck className="size-5" /> },
-  { value: 'gps', title: tr('GPS only'), body: tr('Must be inside a site geofence.'), icon: <MapPin className="size-5" /> },
-  { value: 'ip', title: tr('Office Wi-Fi / IP only'), body: tr('Must be on the office network.'), icon: <Wifi className="size-5" /> },
-  { value: 'gps_and_ip', title: tr('GPS and Wi-Fi'), body: tr('Both must match. Strictest.'), icon: <ShieldCheck className="size-5" /> },
+const SETTING_DEFAULTS: Settings = {
+  weekend_days: [0, 6], checkin_verification: 'gps_or_ip', checkin_methods: ['gps', 'ip'], checkin_require_all: false, max_gps_accuracy_meters: 50, leave_reset_basis: 'calendar_year', require_selfie: false,
+  allowed_modes: ['office', 'remote', 'field'], telegram_bot_token: null, telegram_chat_id: null, telegram_events: ['punch', 'request'],
+};
+
+type Method = 'gps' | 'ip' | 'qr';
+
+/** Ways to prove someone is at the office. HR ticks one or more. */
+const METHODS: { value: Method; title: string; body: string; icon: ReactNode }[] = [
+  { value: 'gps', title: tr('GPS'), body: tr('Inside a work site geofence.'), icon: <MapPin className="size-5" /> },
+  { value: 'ip', title: tr('Office Wi-Fi / IP'), body: tr('On the office network. Works with location off.'), icon: <Wifi className="size-5" /> },
   { value: 'qr', title: tr('Scan QR poster'), body: tr('Scan the code printed at the site entrance.'), icon: <QrCode className="size-5" /> },
 ];
 
 export function SettingsPage() {
   const { can } = useAuth();
-  const q = useQuery({ queryKey: ['settings'], enabled: can('settings.manage'), queryFn: () => api<{ data: Settings; company: { name: string; code: string; timezone: string } }>('/settings') });
+  const q = useQuery({
+    queryKey: ['settings'], enabled: can('settings.manage'),
+    // A company made before a setting existed may not send it yet: fill the gaps so the page never breaks.
+    queryFn: () => api<{ data: Partial<Settings>; company: { name: string; code: string; timezone: string } }>('/settings').then((r) => ({ ...r, data: { ...SETTING_DEFAULTS, ...r.data } as Settings })),
+  });
   const [s, setS] = useState<Settings | null>(null);
   useEffect(() => { if (q.data) setS(q.data.data); }, [q.data]);
   const save = useAction((body: Partial<Settings>) => api('/settings', { method: 'PUT', body }), { success: tr('Settings saved.'), invalidate: [['settings'], ['grid'], ['dashboard']] });
@@ -52,13 +62,38 @@ export function SettingsPage() {
             </Section>
 
             <Section title={tr('Check-in verification')} description={tr('How the app proves someone is at work when they tap Clock In.')}>
-              <div className="grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-3">
-                {VERIFICATION.map((v) => (
-                  <button key={v.value} onClick={() => set('checkin_verification', v.value)} className={cx('flex gap-3 rounded-2xl border p-4 text-left transition', s.checkin_verification === v.value ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-line hover:border-line-strong')}>
-                    <span className={cx('grid size-10 shrink-0 place-items-center rounded-xl', s.checkin_verification === v.value ? 'bg-brand-500 text-white' : 'bg-subtle text-ink-2')}>{v.icon}</span>
-                    <span><span className="block font-semibold text-ink">{v.title}</span><span className="mt-0.5 block text-[13px] text-muted">{v.body}</span></span>
-                  </button>
-                ))}
+              <div className="space-y-4 p-5">
+                <div className="text-sm font-semibold text-ink">{tr('Accepted methods')} <span className="font-normal text-muted">· {tr('tick one or more')}</span></div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {METHODS.map((m) => {
+                    const on = s.checkin_methods.includes(m.value);
+                    const last = on && s.checkin_methods.length === 1;
+                    return (
+                      <button key={m.value} type="button" role="checkbox" aria-checked={on} disabled={last} title={last ? tr('At least one method is needed.') : undefined}
+                        onClick={() => set('checkin_methods', on ? s.checkin_methods.filter((x) => x !== m.value) : METHODS.map((x) => x.value).filter((x) => x === m.value || s.checkin_methods.includes(x)))}
+                        className={cx('relative flex gap-3 rounded-2xl border p-4 text-left transition', on ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-line hover:border-line-strong', last && 'cursor-default')}>
+                        <span className={cx('grid size-10 shrink-0 place-items-center rounded-xl', on ? 'bg-brand-500 text-white' : 'bg-subtle text-ink-2')}>{m.icon}</span>
+                        <span className="pr-6"><span className="block font-semibold text-ink">{m.title}</span><span className="mt-0.5 block text-[13px] text-muted">{m.body}</span></span>
+                        <span className={cx('absolute right-4 top-4 grid size-[18px] place-items-center rounded-[5px] border', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-line-strong bg-surface')}>{on && <Check className="size-3" strokeWidth={3} />}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {s.checkin_methods.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="inline-flex rounded-xl border border-line bg-subtle p-1" role="radiogroup" aria-label={tr('How many methods must pass')}>
+                      {[[false, tr('Any one is enough')], [true, tr('All are required')]].map(([v, l]) => (
+                        <button key={String(v)} type="button" role="radio" aria-checked={s.checkin_require_all === v} onClick={() => set('checkin_require_all', v as boolean)}
+                          className={cx('rounded-lg px-3 py-1.5 text-sm font-medium transition', s.checkin_require_all === v ? 'bg-surface text-ink shadow-card' : 'text-muted hover:text-ink')}>{l as string}</button>
+                      ))}
+                    </div>
+                    <span className="text-[13px] text-muted">
+                      {s.checkin_require_all
+                        ? tr('Strictest: every ticked check must pass, at the same site.')
+                        : tr('Staff can clock in with whichever ticked method works for them.')}
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="grid gap-5 border-t border-line p-5 md:grid-cols-2">
                 <Field label={`Reject GPS worse than ±${s.max_gps_accuracy_meters} m`} hint={tr('Fake-location apps and stale fixes are always rejected.')}>
@@ -138,7 +173,7 @@ function LeaveTypes() {
 }
 
 function LeaveTypeModal({ t, onClose }: { t: Partial<LeaveType>; onClose: () => void }) {
-  const [f, setF] = useState({ name: t.name ?? '', code: t.code ?? '', days_per_year: t.days_per_year ?? 0, is_paid: t.is_paid ?? true, requires_attachment: t.requires_attachment ?? false, color: t.color ?? '#8B5CF6', active: t.active ?? true });
+  const [f, setF] = useState({ name: t.name ?? '', code: t.code ?? '', days_per_year: t.days_per_year ?? 0, is_paid: t.is_paid ?? true, requires_attachment: t.requires_attachment ?? false, min_service_months: t.min_service_months ?? 0, color: t.color ?? '#8B5CF6', active: t.active ?? true });
   const save = useAction(() => api(t.id ? `/leave/types/${t.id}` : '/leave/types', { method: t.id ? 'PATCH' : 'POST', body: f }), { success: tr('Leave type saved.'), invalidate: [['leave-types'], ['balances']], onSuccess: onClose });
   return (
     <Modal open onClose={onClose} title={t.id ? `Edit ${t.name}` : tr('New leave type')} footer={<><Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
@@ -146,6 +181,7 @@ function LeaveTypeModal({ t, onClose }: { t: Partial<LeaveType>; onClose: () => 
         <Field label={tr('Name')} error={fieldError(save.error, 'name')}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={tr('Maternity leave')} /></Field>
         <Field label={tr('Code')} error={fieldError(save.error, 'code')}><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder={tr('maternity')} /></Field>
         <Field label={tr('Days per year')} error={fieldError(save.error, 'days_per_year')}><Input type="number" min={0} step={0.5} value={f.days_per_year} onChange={(e) => setF({ ...f, days_per_year: Number(e.target.value) })} /></Field>
+        <Field label={tr('Months of service required')} error={fieldError(save.error, 'min_service_months')}><Input type="number" min={0} step={1} value={f.min_service_months} onChange={(e) => setF({ ...f, min_service_months: Number(e.target.value) })} /></Field>
         <Field label={tr('Colour')}><Input type="color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} className="p-1" /></Field>
         <div className="space-y-4 sm:col-span-2">
           <Toggle checked={f.is_paid} onChange={(v) => setF({ ...f, is_paid: v })} label={tr('Paid leave')} />

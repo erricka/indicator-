@@ -1,23 +1,23 @@
 import { KantumruyPro_400Regular, KantumruyPro_500Medium, KantumruyPro_600SemiBold, KantumruyPro_700Bold } from '@expo-google-fonts/kantumruy-pro';
 import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, useFonts } from '@expo-google-fonts/poppins';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import * as Notifications from 'expo-notifications';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { ApiError } from '@/lib/api/client';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthProvider';
 import { DialogHost } from '@/lib/dialog';
 import { loadLang, useLang } from '@/lib/i18n';
+import { listenForPush } from '@/lib/push';
 import { useInviteScanAllowed } from '@/lib/scan';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-const SCREEN_FOR: Record<string, string> = { leave: '/leave', corrections: '/missed', overtime: '/overtime', notifications: '/notifications', team: '/team', attendance: '/', employees: '/hr/employees' };
+const SCREEN_FOR: Record<string, string> = { leave: '/leave', overtime: '/overtime', notifications: '/notifications', team: '/team', attendance: '/', employees: '/hr/employees' };
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -31,6 +31,11 @@ export default function RootLayout() {
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2 } } }),
   );
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const subscription = AppState.addEventListener('change', (state) => focusManager.setFocused(state === 'active'));
+    return () => subscription.remove();
+  }, []);
   // In the browser demo, the HR web app and this app share data: refresh when it changes.
   useEffect(() => {
     const demo = (globalThis as { khattDemo?: { onChange: (fn: () => void) => () => void } }).khattDemo;
@@ -63,12 +68,10 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   // Tapping a push notification opens the related screen.
   useEffect(() => {
     if (Platform.OS === 'web' || status !== 'signedIn') return;
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-      const screen = (r.notification.request.content.data as { screen?: string } | undefined)?.screen;
-      const target = screen ? SCREEN_FOR[screen] : undefined;
+    return listenForPush((screen) => {
+      const target = SCREEN_FOR[screen];
       if (target) router.push(target as never);
     });
-    return () => sub.remove();
   }, [status]);
 
   if (!ready) return null;

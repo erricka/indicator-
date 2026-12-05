@@ -40,7 +40,7 @@ const FIELD: Record<string, string> = {
   late_grace_minutes: 'Late after (min)', checkout_closes_after: 'Check-out closes after (min)', require_checkout: 'Check-out required',
   color: 'Colour', is_default: 'Default', date: 'Date', local_name: 'Khmer name', type: 'Type', source: 'Source', address: 'Address',
   latitude: 'Latitude', longitude: 'Longitude', radius_meters: 'Radius (m)', polygon: 'Area', ip_ranges: 'Office IP ranges', qr_secret: 'Entrance QR code',
-  active: 'Active', value: 'Value', days_per_year: 'Days per year', is_paid: 'Paid', requires_attachment: 'Attachment required', position_order: 'Order',
+  active: 'Active', value: 'Value', days_per_year: 'Days per year', is_paid: 'Paid', requires_attachment: 'Attachment required', min_service_months: 'Months of service required', position_order: 'Order',
   start_date: 'From', end_date: 'To', note: 'Note', user_id: 'Person', created_by: 'Created by', plan: 'Plan', max_employees: 'Max employees',
   max_admins: 'Admin seats', expires_at: 'Paid until', timezone: 'Timezone', country_code: 'Country', contact_name: 'Contact person',
   contact_email: 'Contact email', database: 'Database', admins: 'Admin accounts', year: 'Year', imported: 'Imported', title: 'Title', body: 'Message',

@@ -446,7 +446,6 @@ The full guide is [infrastructure/deployment/README.md](infrastructure/deploymen
 - Run `php artisan schedule:work` (or cron `schedule:run`) for leave renewal and check-in
   reminders. Push messages are sent right after each response; no queue worker is needed.
 - Set `TRUSTED_PROXIES` only to your load balancer, or IP-based check-in can be spoofed.
-- Set `EXPO_ACCESS_TOKEN` (optional) and `EAS_PROJECT_ID` for push notifications;
-  Google Maps keys for the native maps (see `mobile/README.md`).
+- Configure Firebase Cloud Messaging for notifications and rebuild the phone app. See [mobile setup](mobile/README.md#firebase-cloud-messaging).
 - `php artisan tenants:migrate` runs new company migrations against every company database.
 - Back up the central and every company database daily: `infrastructure/deployment/backup.sh`.

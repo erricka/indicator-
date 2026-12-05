@@ -10,11 +10,11 @@ use App\Models\AttendanceCorrection;
 use App\Models\CorrectionType;
 use App\Services\ApprovalWorkflow;
 use App\Services\CorrectionService;
+use App\Services\FileStore;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Missed attendance ("I forgot to punch"): staff apply with a reason and an
@@ -64,8 +64,9 @@ class CorrectionController extends Controller
             'correction_type_id' => ['nullable', 'integer', Rule::exists('tenant.correction_types', 'id')],
             'reason' => ['required', 'string', 'max:1000'],
             'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,heic,webp,pdf', 'max:8192'],
+            'photo_key' => ['nullable', 'string', 'max:255'],
         ]);
-        $correction = $this->corrections->submit($request->user(), $data, $request->file('photo'));
+        $correction = $this->corrections->submit($request->user(), $data, $request->file('photo') ?? $data['photo_key'] ?? null);
 
         return response()->json(['data' => $this->present($correction->load('user', 'approver', 'decider', 'correctionType', 'timetable'))], 201);
     }
@@ -87,13 +88,13 @@ class CorrectionController extends Controller
         return response()->json(['data' => $this->present($correction->refresh()->load('user', 'approver', 'decider', 'correctionType', 'timetable'))]);
     }
 
-    public function attachment(Request $request, AttendanceCorrection $correction): StreamedResponse
+    public function attachment(Request $request, AttendanceCorrection $correction, FileStore $files): Response
     {
         $actor = $request->user();
         abort_unless($correction->user_id === $actor->id || $actor->manages($correction->user), 403);
         abort_if($correction->attachment_path === null, 404);
 
-        return Storage::disk('local')->response($correction->attachment_path);
+        return $files->serve($request, $correction->attachment_path);
     }
 
     private function decide(Request $request, AttendanceCorrection $correction, bool $approve): JsonResponse

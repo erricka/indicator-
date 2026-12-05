@@ -81,9 +81,9 @@ class AuthController extends Controller
 
     public function updatePhoto(Request $request, ProfilePhoto $photos): JsonResponse
     {
-        $request->validate(['photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
+        $request->validate(['photo' => ['required_without:photo_key', 'file', 'mimes:jpg,jpeg,png,webp', 'max:8192'], 'photo_key' => ['nullable', 'string', 'max:255']]);
         abort_if($request->user() instanceof SuperAdmin, 422, 'Platform owners have no app profile.');
-        $photos->set($request->user(), $request->file('photo'));
+        $photos->set($request->user(), $request->file('photo') ?? $request->string('photo_key')->toString());
 
         return $this->me($request);
     }

@@ -13,13 +13,13 @@ use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\ApprovalWorkflow;
 use App\Services\AuditTrail;
+use App\Services\FileStore;
 use App\Services\LeaveLedger;
 use App\Services\LeaveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Leave: types (admin), balances, requests and approvals.
@@ -166,8 +166,9 @@ class LeaveController extends Controller
             'end_time' => ['nullable', 'required_if:part,time', 'date_format:H:i'],
             'reason' => ['required', 'string', 'max:1000'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,heic,webp,pdf', 'max:8192'],
+            'attachment_key' => ['nullable', 'string', 'max:255'],
         ]);
-        $leave = $this->leave->submit($request->user(), $data, $request->file('attachment'));
+        $leave = $this->leave->submit($request->user(), $data, $request->file('attachment') ?? $data['attachment_key'] ?? null);
 
         return response()->json(['data' => $this->present($leave->load('leaveType', 'user', 'approver', 'decider'))], 201);
     }
@@ -189,13 +190,13 @@ class LeaveController extends Controller
         return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider'))]);
     }
 
-    public function attachment(Request $request, LeaveRequest $leave): StreamedResponse
+    public function attachment(Request $request, LeaveRequest $leave, FileStore $files): Response
     {
         $actor = $request->user();
         abort_unless($leave->user_id === $actor->id || $actor->manages($leave->user), 403);
         abort_if($leave->attachment_path === null, 404);
 
-        return Storage::disk('local')->response($leave->attachment_path);
+        return $files->serve($request, $leave->attachment_path);
     }
 
     private function decide(Request $request, LeaveRequest $leave, bool $approve): JsonResponse
@@ -241,6 +242,7 @@ class LeaveController extends Controller
             'days_per_year' => [$req, 'numeric', 'min:0', 'max:366'],
             'is_paid' => ['sometimes', 'boolean'],
             'requires_attachment' => ['sometimes', 'boolean'],
+            'min_service_months' => ['sometimes', 'integer', 'min:0', 'max:600'],
             'color' => ['sometimes', 'string', 'max:9'],
             'active' => ['sometimes', 'boolean'],
             'position' => ['sometimes', 'integer', 'min:0'],

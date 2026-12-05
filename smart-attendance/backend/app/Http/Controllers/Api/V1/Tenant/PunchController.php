@@ -12,13 +12,13 @@ use App\Models\AttendancePunch;
 use App\Models\Timetable;
 use App\Models\User;
 use App\Services\AttendanceService;
+use App\Services\FileStore;
 use App\Services\TenantSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Staff check-in control: HR and supervisors review, add, fix or remove
@@ -116,12 +116,12 @@ class PunchController extends Controller
         return response()->json(['data' => $audits]);
     }
 
-    public function selfie(Request $request, AttendancePunch $punch): StreamedResponse
+    public function selfie(Request $request, AttendancePunch $punch, FileStore $files): Response
     {
         $this->authorizeFor($request->user(), $punch->user, allowSelf: true);
         abort_if($punch->selfie_path === null, 404);
 
-        return Storage::disk('local')->response($punch->selfie_path);
+        return $files->serve($request, $punch->selfie_path);
     }
 
     private function authorizeFor(User $actor, User $employee, bool $allowSelf = false): void

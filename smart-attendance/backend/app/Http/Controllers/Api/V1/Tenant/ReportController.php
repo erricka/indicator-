@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\LeaveType;
 use App\Models\Shift;
 use App\Models\User;
+use App\Services\FileStore;
 use App\Services\ReportService;
 use App\Services\TenantSettings;
 use App\Support\XlsxWriter;
@@ -16,7 +17,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Reports: admins see everyone, supervisors their department (read-only),
@@ -41,6 +42,21 @@ class ReportController extends Controller
     public function monthly(Request $request): JsonResponse
     {
         return response()->json(['data' => $this->monthlyRows($request)]);
+    }
+
+    /**
+     * The HR attendance sheet for a month: one per person in scope (narrow with
+     * `user_id`, `department_id`, …), each a row per session with the
+     * late / early / forgot tallies and the score, ready to print and sign.
+     */
+    public function sheets(Request $request): JsonResponse
+    {
+        $people = $this->people($request);
+        abort_if($request->integer('user_id') && $people->isEmpty(), 404);
+        abort_if($people->count() > 300, 422, 'Too many people for one printout. Choose a department.');
+        $month = $this->month($request);
+
+        return response()->json(['data' => $people->map(fn (User $u) => $this->reports->sheet($u, $month))->values()]);
     }
 
     /**
@@ -88,8 +104,11 @@ class ReportController extends Controller
      * Download: `type=monthly` (one line per person) or `type=daily` (timesheet, a month or
      * `from`–`to`), as `format=csv` (default) or `xlsx`. Takes the same filters as the screens,
      * and the figures come from the same code, so files and screens always agree.
+     *
+     * Every file is kept in storage (exports/<company>/<month>/...). With `link=1` the answer
+     * is a short-lived signed link to download it straight from storage; otherwise the file itself.
      */
-    public function export(Request $request, TenantManager $tenancy): Response
+    public function export(Request $request, TenantManager $tenancy, FileStore $files): Response
     {
         $request->validate(['format' => ['nullable', 'in:csv,xlsx'], 'type' => ['nullable', 'in:monthly,daily']]);
         $daily = $request->string('type')->toString() === 'daily';
@@ -104,7 +123,13 @@ class ReportController extends Controller
         }
         $name = sprintf('%s-attendance-%s-%s.%s', $tenancy->tenant()->code, $daily ? 'daily' : 'monthly', $period, $xlsx ? 'xlsx' : 'csv');
 
-        return response($xlsx ? XlsxWriter::build($table, $daily ? 'Timesheet' : 'Monthly summary') : $this->reports->csv($table), 200, [
+        $contents = $xlsx ? XlsxWriter::build($table, $daily ? 'Timesheet' : 'Monthly summary') : $this->reports->csv($table);
+        $path = $files->putExport($name, $contents);
+        if ($request->boolean('link')) {
+            return response()->json(['url' => $files->link($path, $name), 'name' => $name, 'expires_in' => 600]);
+        }
+
+        return response($contents, 200, [
             'Content-Type' => $xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$name.'"',
         ]);

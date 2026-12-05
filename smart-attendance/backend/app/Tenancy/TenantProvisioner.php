@@ -80,6 +80,36 @@ class TenantProvisioner
      */
     private function seed(array $admins): array
     {
+        $headOffice = $this->seedDefaults();
+
+        $created = [];
+        foreach (array_values($admins) as $i => $admin) {
+            $number = $i + 1;
+            $generated = empty($admin['password']) ? Str::password(12, symbols: false) : null;
+            $user = User::query()->create([
+                'employee_code' => $admin['employee_code'] ?? "ADMIN{$number}",
+                'name' => $admin['name'] ?? "Administrator {$number}",
+                'email' => $admin['email'] ?? null,
+                'password' => $admin['password'] ?? $generated,
+                'role' => Role::Admin,
+                'department_id' => $headOffice->id,
+                'hire_date' => now()->toDateString(),
+                'must_change_password' => $generated !== null,
+            ]);
+            $created[] = ['user' => $user, 'password' => $generated];
+        }
+        $headOffice->forceFill(['head_user_id' => $created[0]['user']->id])->save();
+
+        return $created;
+    }
+
+    /**
+     * A new company's starting set-up: settings, the standard shift, leave and
+     * missed-punch types and a Head Office unit (returned). Also used when a
+     * company's data is reset to a fresh start.
+     */
+    public function seedDefaults(): Department
+    {
         foreach (config('tenancy.defaults') as $key => $value) {
             Setting::query()->create(['key' => $key, 'value' => $value]);
         }
@@ -106,26 +136,6 @@ class TenantProvisioner
             CorrectionType::query()->create(['name' => $name, 'code' => $typeCode]);
         }
 
-        $headOffice = Department::query()->create(['name' => 'Head Office', 'code' => 'HQ', 'kind' => 'branch', 'default_shift_id' => $shift->id]);
-
-        $created = [];
-        foreach (array_values($admins) as $i => $admin) {
-            $number = $i + 1;
-            $generated = empty($admin['password']) ? Str::password(12, symbols: false) : null;
-            $user = User::query()->create([
-                'employee_code' => $admin['employee_code'] ?? "ADMIN{$number}",
-                'name' => $admin['name'] ?? "Administrator {$number}",
-                'email' => $admin['email'] ?? null,
-                'password' => $admin['password'] ?? $generated,
-                'role' => Role::Admin,
-                'department_id' => $headOffice->id,
-                'hire_date' => now()->toDateString(),
-                'must_change_password' => $generated !== null,
-            ]);
-            $created[] = ['user' => $user, 'password' => $generated];
-        }
-        $headOffice->forceFill(['head_user_id' => $created[0]['user']->id])->save();
-
-        return $created;
+        return Department::query()->create(['name' => 'Head Office', 'code' => 'HQ', 'kind' => 'branch', 'default_shift_id' => $shift->id]);
     }
 }

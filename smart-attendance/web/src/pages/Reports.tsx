@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ArrowDownUp, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Info, Printer, Search, X } from 'lucide-react';
+import { ArrowDownUp, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, FileText, Info, Printer, Search, X } from 'lucide-react';
+import { Link } from 'react-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { STATUS_META } from '@/components/attendance';
 import { Avatar, Button, Card, Chip, cx, Input, PageHeader, Select, Skeleton, Tabs, useToast } from '@/components/ui';
@@ -122,6 +123,9 @@ export function ReportsPage() {
           subtitle={tr('Monthly attendance per person. Weekends, public holidays, approved leave and rostered days off are never counted as absent.')}
           actions={
             <>
+              <Link to={`/reports/sheet?month=${month}${department ? `&department=${department}` : ''}${wide ? '' : `&user=${me?.user.id ?? ''}`}`}>
+                <Button icon={<ClipboardList className="size-4" />}>{tr('Attendance sheet')}</Button>
+              </Link>
               <Button icon={<Printer className="size-4" />} onClick={() => window.print()}>{tr('Print / PDF')}</Button>
               <Button icon={<FileText className="size-4" />} loading={busy === 'csv'} onClick={() => exportFile('csv')}>CSV</Button>
               <Button variant="primary" icon={<FileSpreadsheet className="size-4" />} loading={busy === 'xlsx'} onClick={() => exportFile('xlsx')}>{tr('Download Excel')}</Button>
@@ -221,7 +225,7 @@ export function ReportsPage() {
               {!monthly.isLoading && rows.length === 0 && <EmptyRow cols={10} filtered={filtered} />}
               {rows.map((r) => (
                 <tr key={r.user.id} className="break-inside-avoid border-t border-line hover:bg-subtle/50">
-                  <td className="px-4 py-3"><Person user={r.user} /></td>
+                  <td className="px-4 py-3"><Link to={`/reports/sheet?month=${month}&user=${r.user.id}`} title={tr('Attendance sheet')} className="hover:underline print:no-underline"><Person user={r.user} /></Link></td>
                   <td className="px-4 py-3 text-right text-muted tabular-nums">{r.working_days_to_date}/{r.scheduled_days}</td>
                   <td className="px-4 py-3 text-right font-semibold text-ink tabular-nums">{r.present_days}</td>
                   <td className={cx('px-4 py-3 text-right tabular-nums', r.absent_days ? 'font-semibold text-red-600' : 'text-muted')}>{r.absent_days}</td>

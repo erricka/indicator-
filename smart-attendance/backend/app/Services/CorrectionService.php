@@ -34,7 +34,7 @@ class CorrectionService
     /**
      * @param  array{work_date: string, timetable_id?: ?int, punch_type: string, requested_time: string, correction_type_id?: ?int, reason: string}  $data
      */
-    public function submit(User $user, array $data, ?UploadedFile $attachment = null): AttendanceCorrection
+    public function submit(User $user, array $data, UploadedFile|string|null $attachment = null): AttendanceCorrection
     {
         $timezone = $this->settings->timezone();
         $today = CarbonImmutable::now($timezone)->startOfDay();
@@ -78,7 +78,7 @@ class CorrectionService
             'requested_time' => $data['requested_time'],
             'correction_type_id' => $type?->id,
             'reason' => $data['reason'],
-            'attachment_path' => $attachment?->store('correction-attachments', 'local'),
+            'attachment_path' => app(FileStore::class)->keep($user, 'correction_attachment', $attachment),
             'status' => RequestStatus::Pending,
             'approver_id' => $this->approvals->approverFor($user)?->id,
         ]);

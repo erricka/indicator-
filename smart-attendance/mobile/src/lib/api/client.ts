@@ -1,3 +1,6 @@
+import { fetch as expoFetch } from 'expo/fetch';
+import { Platform } from 'react-native';
+
 import { config } from '@/config';
 import { getLang } from '@/lib/i18n';
 import { secureStorage } from '@/lib/storage/secureStorage';
@@ -133,7 +136,8 @@ async function send(path: string, opts: Options, retry = true): Promise<Response
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   let res: Response;
   try {
-    res = await fetch(url(path, opts.query), {
+    const request = isForm && Platform.OS !== 'web' ? expoFetch : fetch;
+    res = await request(url(path, opts.query), {
       method: opts.method ?? 'GET',
       headers: {
         Accept: 'application/json',

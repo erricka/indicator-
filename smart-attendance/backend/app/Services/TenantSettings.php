@@ -6,6 +6,8 @@ use App\Enums\CheckinVerification;
 use App\Enums\LeaveResetBasis;
 use App\Models\Setting;
 use App\Tenancy\TenantManager;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * Company settings with defaults from config/tenancy.php.
@@ -16,6 +18,12 @@ class TenantSettings
     private ?array $cache = null;
 
     private ?string $cachedFor = null;
+
+    /** Settings stored encrypted at rest. */
+    private const SECRETS = ['telegram_bot_token'];
+
+    /** Ways an office punch can be proven, in the order they are tried. */
+    public const CHECKIN_METHODS = ['gps', 'ip', 'qr'];
 
     public function __construct(private TenantManager $tenancy) {}
 
@@ -41,7 +49,7 @@ class TenantSettings
         if ($this->cache === null || $this->cachedFor !== $tenantId) {
             $this->cache = array_merge(
                 config('tenancy.defaults'),
-                Setting::query()->pluck('value', 'key')->all(),
+                $this->revealSecrets(Setting::query()->pluck('value', 'key')->all()),
             );
             $this->cachedFor = $tenantId;
         }
@@ -55,9 +63,40 @@ class TenantSettings
     public function put(array $values): void
     {
         foreach ($values as $key => $value) {
+            // An empty value (e.g. a cleared Telegram chat ID) removes the setting.
+            if ($value === null) {
+                Setting::query()->whereKey($key)->delete();
+
+                continue;
+            }
+            if (in_array($key, self::SECRETS, true) && is_string($value) && $value !== '') {
+                $value = Crypt::encryptString($value);
+            }
             Setting::query()->updateOrCreate(['key' => $key], ['value' => $value]);
         }
         $this->cache = null;
+    }
+
+    /**
+     * Decrypts secret settings. A value saved before encryption was added is
+     * still plain text; it is returned as is and encrypted on the next save.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function revealSecrets(array $values): array
+    {
+        foreach (self::SECRETS as $key) {
+            if (isset($values[$key]) && is_string($values[$key]) && $values[$key] !== '') {
+                try {
+                    $values[$key] = Crypt::decryptString($values[$key]);
+                } catch (DecryptException) {
+                    // legacy plain-text value
+                }
+            }
+        }
+
+        return $values;
     }
 
     public function timezone(): string
@@ -73,9 +112,54 @@ class TenantSettings
         return array_map('intval', (array) $this->get('weekend_days'));
     }
 
+    /**
+     * How an office punch is proven: the methods HR ticked (gps, ip, qr) and whether
+     * all of them are needed or any one is enough. A company that only ever saved the
+     * older single choice (checkin_verification) gets the same rule expressed this way.
+     *
+     * @return array{methods: list<string>, require_all: bool}
+     */
+    public function checkinMethods(): array
+    {
+        $methods = array_values(array_intersect(self::CHECKIN_METHODS, (array) $this->get('checkin_methods')));
+        if ($methods !== []) {
+            return ['methods' => $methods, 'require_all' => count($methods) > 1 && (bool) $this->get('checkin_require_all')];
+        }
+
+        return match (CheckinVerification::tryFrom((string) $this->get('checkin_verification')) ?? CheckinVerification::GpsOrIp) {
+            CheckinVerification::Gps => ['methods' => ['gps'], 'require_all' => false],
+            CheckinVerification::Ip => ['methods' => ['ip'], 'require_all' => false],
+            CheckinVerification::GpsOrIp => ['methods' => ['gps', 'ip'], 'require_all' => false],
+            CheckinVerification::GpsAndIp => ['methods' => ['gps', 'ip'], 'require_all' => true],
+            CheckinVerification::Qr => ['methods' => ['qr'], 'require_all' => false],
+        };
+    }
+
+    /**
+     * The nearest single choice, for app versions that only know one (`rules.verification`).
+     *
+     * @param  list<string>  $methods
+     */
+    public static function legacyVerification(array $methods, bool $requireAll): CheckinVerification
+    {
+        $gps = in_array('gps', $methods, true);
+        $ip = in_array('ip', $methods, true);
+        $qr = in_array('qr', $methods, true);
+        if (($requireAll && $qr) || (! $gps && ! $ip)) {
+            return CheckinVerification::Qr;
+        }
+        if ($gps && $ip) {
+            return $requireAll ? CheckinVerification::GpsAndIp : CheckinVerification::GpsOrIp;
+        }
+
+        return $gps ? CheckinVerification::Gps : CheckinVerification::Ip;
+    }
+
     public function verification(): CheckinVerification
     {
-        return CheckinVerification::from((string) $this->get('checkin_verification'));
+        ['methods' => $methods, 'require_all' => $all] = $this->checkinMethods();
+
+        return self::legacyVerification($methods, $all);
     }
 
     public function maxGpsAccuracy(): int

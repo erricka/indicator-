@@ -22,7 +22,8 @@ export default function NewOvertimeScreen() {
   const [picker, setPicker] = useState<'date' | 'start' | 'end' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const minutes = toMin(end) - toMin(start);
+  // An end at or before the start is the next morning (22:00 → 01:00), as the server counts it.
+  const minutes = (toMin(end) - toMin(start) + 1440) % 1440;
 
   const submit = async () => {
     setBusy(true);

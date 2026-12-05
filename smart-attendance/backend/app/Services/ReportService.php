@@ -109,6 +109,144 @@ class ReportService
         })->values()->all();
     }
 
+    /** Session cell codes on the HR attendance sheet. */
+    public const SHEET_CODES = ['N', 'L', 'LP', 'E', 'EP', 'F', 'FP', 'H', 'LV'];
+
+    /**
+     * One person's month as the HR attendance sheet: a row per session
+     * (Morning, Afternoon, …) of every working day and public holiday up to
+     * today, the late / early / forgot tallies and the attendance score.
+     *
+     * Cell codes: N normal, L late, E left early, F forgot to clock in/out,
+     * LP / EP / FP the same with permission (the punch came from an approved
+     * missed-attendance request), H public holiday, LV on leave.
+     *
+     * The score is 1 − (L + E + F) ÷ expected punches, where expected punches
+     * = finished working days (leave days left out) × 2 × the sessions in a
+     * full working day.
+     *
+     * @return array{
+     *     user: array<string, mixed>, month: string, rows: list<array<string, mixed>>,
+     *     tally: array<string, int>, working_days: int, expected_punches: int, score: ?float,
+     *     leave_by_type: list<array{code: string, name: string, days: float}>
+     * }
+     */
+    public function sheet(User $user, CarbonImmutable $month): array
+    {
+        $tz = $this->settings->timezone();
+        $now = CarbonImmutable::now($tz);
+        $from = $month->startOfMonth();
+        $to = $month->endOfMonth()->startOfDay()->min($now->startOfDay());
+        $punches = AttendancePunch::query()->where('user_id', $user->id)
+            ->whereBetween('work_date', [$from->toDateString(), $month->endOfMonth()->toDateString()])
+            ->orderBy('punched_at')->get()
+            ->groupBy(fn (AttendancePunch $p) => $p->work_date->toDateString());
+        $leaves = LeaveRequest::query()->where('user_id', $user->id)->where('status', RequestStatus::Approved)
+            ->whereDate('start_date', '<=', $month->endOfMonth()->toDateString())->whereDate('end_date', '>=', $from->toDateString())
+            ->with('leaveType:id,name,code')->get();
+
+        $rows = [];
+        $tally = array_fill_keys(['L', 'LP', 'E', 'EP', 'F', 'FP'], 0);
+        $workingDays = 0;
+        $sessionsPerDay = 0;
+        $leaveByType = [];
+        foreach (CarbonPeriod::create($from->toDateString(), $month->endOfMonth()->toDateString()) as $date) {
+            $key = $date->toDateString();
+            $day = $this->calendar->day($user, CarbonImmutable::parse($key, $tz));
+            $leave = $leaves->first(fn (LeaveRequest $l) => $l->start_date->toDateString() <= $key && $l->end_date->toDateString() >= $key);
+            if ($day['working']) {
+                $sessionsPerDay = max($sessionsPerDay, $day['shift']->timetables->count());
+                if ($leave !== null) {
+                    $code = $leave->leaveType->code;
+                    $leaveByType[$code] ??= ['code' => $code, 'name' => $leave->leaveType->name, 'days' => 0.0];
+                    $leaveByType[$code]['days'] += $leave->part === 'full' ? 1.0 : (float) $leave->days;
+                }
+            }
+            if ($key > $to->toDateString()) {
+                continue;
+            }
+
+            if ($day['reason'] === 'holiday') {
+                $sessions = $this->calendar->day($user, CarbonImmutable::parse($key, $tz), ignoreHoliday: true)['shift']?->timetables ?? collect();
+                foreach ($sessions->sortBy('start_time') as $t) {
+                    $rows[] = ['date' => $key, 'session' => $t->name, 'in' => null, 'out' => null, 'late' => 'H', 'early' => 'H', 'absent' => false, 'reason' => $day['holiday']];
+                }
+
+                continue;
+            }
+            if (! $day['working']) {
+                continue;
+            }
+
+            $fullLeave = $leave !== null && $leave->part === 'full';
+            $dayOver = $day['shift']->timetables->every(fn ($t) => $now->greaterThan($t->endOn($key, $tz)));
+            if (! $fullLeave && $dayOver) {
+                $workingDays++;
+            }
+            $dayPunches = $punches->get($key, collect());
+            foreach ($day['shift']->timetables->sortBy('start_time') as $t) {
+                $in = $dayPunches->first(fn (AttendancePunch $p) => $p->timetable_id === $t->id && $p->type === PunchType::In);
+                $out = $dayPunches->first(fn (AttendancePunch $p) => $p->timetable_id === $t->id && $p->type === PunchType::Out);
+                $end = $t->endOn($key, $tz);
+                if ($fullLeave) {
+                    $late = $early = 'LV';
+                } else {
+                    $late = $this->sheetCell($in, 'late', 'L', $now->greaterThan($end));
+                    $early = $this->sheetCell($out, 'early', 'E', $t->require_checkout && $now->greaterThan($end->addMinutes($t->checkout_closes_after)));
+                    if ($leave !== null && $late === 'F' && $early === 'F') {
+                        $late = $early = 'LV';
+                    }
+                }
+                foreach ([$late, $early] as $code) {
+                    if ($code !== null && isset($tally[$code])) {
+                        $tally[$code]++;
+                    }
+                }
+                $notes = collect([$in?->note, $out?->note])->filter()->unique();
+                $rows[] = [
+                    'date' => $key,
+                    'session' => $t->name,
+                    'in' => $in?->punched_at->setTimezone($tz)->format('H:i'),
+                    'out' => $out?->punched_at->setTimezone($tz)->format('H:i'),
+                    'late' => $late,
+                    'early' => $early,
+                    'absent' => $late === 'F' && in_array($early, ['F', null], true),
+                    'reason' => $leave !== null ? trim($leave->leaveType->name.' '.($leave->part !== 'full' ? strtoupper($leave->part) : '')) : ($notes->implode(' · ') ?: null),
+                ];
+            }
+        }
+
+        $expected = $workingDays * 2 * $sessionsPerDay;
+        $deducted = $tally['L'] + $tally['E'] + $tally['F'];
+
+        return [
+            'user' => ['id' => $user->id, 'employee_code' => $user->employee_code, 'name' => $user->name, 'position' => $user->position, 'department' => $user->department?->name],
+            'month' => $month->format('Y-m'),
+            'rows' => $rows,
+            'tally' => $tally,
+            'working_days' => $workingDays,
+            'expected_punches' => $expected,
+            'score' => $expected > 0 ? round(max(0, 1 - $deducted / $expected), 3) : null,
+            'leave_by_type' => array_values(array_map(fn (array $l) => ['days' => round($l['days'], 2)] + $l, $leaveByType)),
+        ];
+    }
+
+    /**
+     * The sheet code for one punch slot: blank while the session is still open.
+     */
+    private function sheetCell(?AttendancePunch $punch, string $offStatus, string $offCode, bool $closed): ?string
+    {
+        if ($punch === null) {
+            return $closed ? 'F' : null;
+        }
+        $approved = $punch->source === 'correction';
+        if ($punch->status === $offStatus) {
+            return $approved ? $offCode.'P' : $offCode;
+        }
+
+        return $approved ? 'FP' : 'N';
+    }
+
     /**
      * Today's figures and lists for the admin dashboard.
      *
@@ -322,6 +460,8 @@ class ReportService
                 'timetable_id' => $p->timetable_id,
                 'site' => $p->location?->code ?? $p->location?->name,
                 'source' => $p->source,
+                'mode' => $p->mode->value,
+                'reason' => $p->status === 'late' ? $p->note : null,
             ])->values()->all(),
             'worked_minutes' => $this->attendance->workedMinutes($punches, $now),
             'overtime_minutes' => $overtime,

@@ -1,7 +1,7 @@
 import { Camera, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Avatar, Button, useToast } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, DIRECT_FILES, uploadFile } from '@/lib/api';
 import { tr } from '@/lib/i18n';
 
 /** Shrinks a picture to at most `max` px on its long side before upload; the server crops and resizes it again. */
@@ -39,8 +39,10 @@ export function PhotoPicker<T>({ name, src, endpoint, size = 88, onSaved }: { na
     }
   };
   const upload = (file: File) => run('up', async () => {
+    const photo = await shrink(file);
+    if (DIRECT_FILES) return api<T>(endpoint, { method: 'POST', body: { photo_key: await uploadFile('avatar', photo, file.name) } });
     const form = new FormData();
-    form.append('photo', await shrink(file), 'photo.jpg');
+    form.append('photo', photo, 'photo.jpg');
     return api<T>(endpoint, { method: 'POST', body: form });
   }, tr('Photo updated.'));
 

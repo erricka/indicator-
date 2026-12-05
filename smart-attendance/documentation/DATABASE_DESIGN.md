@@ -22,7 +22,7 @@ foreign keys declared in the database.
 | `refresh_tokens` | Platform owners' refresh tokens. | `user_id` · `token_hash` unique (SHA-256) · `family_id` · `expires_at` · `revoked_at` · `client`, `ip`, `user_agent` |
 | `push_stats` | Push notifications per company per day, for monitoring. | `tenant_id` → tenants · `date` · `sent` · `failed` · `gone` (device tokens reported gone) · primary key (`tenant_id`, `date`) |
 | `platform_audit_logs` | What platform owners did (company created, edited, suspended, admin password reset, failed company setups). Rows are only added. | `actor_id` → super_admins · `actor_name` · `tenant_id` → tenants · `action` · `subject_type`, `subject_id`, `subject_label` · `before`, `after` jsonb · `ip` · `user_agent` · `created_at` |
-| `jobs`, `job_batches`, `failed_jobs` | Laravel queue tables (unused until queued jobs are added). | |
+| `jobs`, `job_batches`, `failed_jobs` | Laravel queue tables (unused today: push messages are sent with Laravel's `defer()` after the response, not through the queue; a queue would add a delivery log and later retries). | |
 | `cache`, `cache_locks` | Database cache fallback (Redis is used in production). | |
 
 ## Company database
@@ -80,7 +80,7 @@ for daily reports.
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `leave_types` | Configurable leave types. | `name` · `code` unique · `days_per_year` · `is_paid` · `requires_attachment` · `color` · `active` · `position` |
+| `leave_types` | Configurable leave types. | `name` · `code` unique · `days_per_year` · `is_paid` · `requires_attachment` · `min_service_months` (0 = anyone) · `color` · `active` · `position` |
 | `leave_balances` | One row per person, type and leave year. | `user_id` · `leave_type_id` · `period_start`, `period_end` · `entitled_days` · `used_days` · unique (`user_id`, `leave_type_id`, `period_start`) |
 | `leave_requests` | Leave applications. | `user_id` · `leave_type_id` · `start_date`, `end_date` · `part` (`full`, `am`, `pm`, `time`) · `start_time`, `end_time` · `days` (working days) · `reason` · `attachment_path` · status and decision columns as above · index (`user_id`, `start_date`, `end_date`) |
 
@@ -102,18 +102,18 @@ older ones.
 | platform_users | `super_admins` | |
 | authentication_clients | `refresh_tokens.client` | Clients are `web` / `mobile`; no third-party client registry. |
 | roles, permissions, role_permissions, user_roles | `users.role` + code (`Role::permissions()`) | Three fixed roles. Tables are needed only for custom roles. |
-| tenant_provisioning_logs | `platform_audit_logs` (`company.created`) | Failed attempts are not stored yet (roadmap 11). |
+| tenant_provisioning_logs | `platform_audit_logs` (`company.created`) | Failed attempts are logged in `platform_audit_logs` and shown on the Monitoring page. |
 | platform_audit_logs | `platform_audit_logs` | |
 | company_settings | `settings` | |
 | departments, organizational_units, branches | `departments` with `kind` and `parent_id` | One tree for all three. |
 | employees, employee_profiles | `users` | One table; profile fields on the row. |
 | employee_employment_history | `employment_history` | |
 | public_holidays | `holidays` | With an `active` flag. |
-| working_days | `settings.weekend_days` + `schedule_overrides` | Weekly pattern per shift **to add** (roadmap 4). |
+| working_days | `settings.weekend_days` + `schedule_overrides` | Weekly pattern per shift: `shifts.weekdays` / `shift_versions.weekdays`. |
 | working_hours, timetables | `timetables` | |
-| break_periods | gaps between timetables | Explicit breaks **to add** (roadmap 4). |
+| break_periods | gaps between timetables | Gaps between timetables, plus `timetables.break_minutes` (unpaid break). |
 | shifts | `shifts`, `shift_timetable` | |
-| shift_assignments | `users.shift_id`, `departments.default_shift_id`, `schedule_overrides` | Effective-dated assignments **to add** (roadmap 4). |
+| shift_assignments | `users.shift_id`, `departments.default_shift_id`, `schedule_overrides` | Effective-dated through `employment_history`, `department_shift_history` and `shift_versions`. |
 | work_locations | `locations`, `department_location`, `location_user` | |
 | nfc_tags | — | **To add** (roadmap 6). |
 | attendance_records, attendance_events | `attendance_punches` | Day records are computed, not stored. |
@@ -144,17 +144,10 @@ older ones.
 
 ## Tables still to add (sketch)
 
-```sql
--- Roadmap 4: effective-dated shift assignment with a weekly pattern.
-create table shift_assignments (
-  id bigint generated always as identity primary key,
-  user_id bigint references users(id),
-  department_id bigint references departments(id),
-  effective_from date not null, effective_to date,
-  pattern jsonb not null,               -- {"1": shift_id, ..., "7": null} by ISO weekday
-  check (user_id is not null or department_id is not null)
-);
+The effective-dated shift assignment table sketched earlier is no longer needed: dated
+shifts are covered by `employment_history`, `department_shift_history` and `shift_versions`.
 
+```sql
 -- Roadmap 6: NFC tags.
 create table nfc_tags (
   id bigint generated always as identity primary key,

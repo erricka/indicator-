@@ -147,8 +147,8 @@ class EmployeeController extends Controller
         if ($request->isMethod('delete')) {
             $photos->remove($employee);
         } else {
-            $request->validate(['photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
-            $photos->set($employee, $request->file('photo'));
+            $request->validate(['photo' => ['required_without:photo_key', 'file', 'mimes:jpg,jpeg,png,webp', 'max:8192'], 'photo_key' => ['nullable', 'string', 'max:255']]);
+            $photos->set($employee, $request->file('photo') ?? $request->string('photo_key')->toString(), $actor);
         }
 
         return response()->json(['data' => new UserResource($employee->fresh()->load('department', 'locations:id,name'))]);

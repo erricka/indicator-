@@ -9,6 +9,7 @@ import { AppText } from '@/components/ui/AppText';
 import { appendPhotoFile, pickPhoto } from '@/components/forms/pickers';
 import { Avatar, Banner, Button, Card, Chip, IconTile, Input, Screen, SectionTitle, type IconName, type Tone } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
+import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, useBalances } from '@/lib/api/queries';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { colors } from '@/theme';
@@ -36,36 +37,46 @@ export default function ProfileScreen() {
   const balances = useBalances();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [photoFeedback, setPhotoFeedback] = useState<{ error: boolean; text: string } | null>(null);
   const [phone, setPhone] = useState(user.phone ?? '');
   const [saved, setSaved] = useState(false);
   // Profile changes go to the API, then the signed-in profile is loaded again.
   const run = async (key: string, fn: () => Promise<unknown>) => {
+    if (busy) return false;
     setBusy(key);
     setError(null);
     setSaved(false);
+    if (key === 'photo') setPhotoFeedback(null);
     try {
-      await fn();
+      if (await fn() === false) return false;
       await reload();
       return true;
     } catch (e) {
-      setError(errorMessage(e));
+      const text = errorMessage(e) ?? tr('Something went wrong. Please try again.');
+      if (key === 'photo') setPhotoFeedback({ error: true, text });
+      else setError(text);
       return false;
     } finally {
       setBusy(null);
     }
   };
   const changePhoto = async (source: 'camera' | 'library') => {
-    const photo = await pickPhoto(source, { square: true });
-    if (!photo) return;
-    await run('photo', async () => {
+    const uploaded = await run('photo', async () => {
+      const photo = await pickPhoto(source, { square: true });
+      if (!photo) return false;
+      if (directUploads()) {
+        await api('/me/photo', { method: 'POST', body: { photo_key: await uploadFile('avatar', photo) } });
+        return true;
+      }
       const form = new FormData();
       await appendPhotoFile(form, 'photo', photo);
       await api('/me/photo', { method: 'POST', body: form });
     });
+    if (uploaded) setPhotoFeedback({ error: false, text: tr('Profile photo saved.') });
   };
   const items: { icon: IconName; tone: Tone; label: string; to: string; show?: boolean }[] = [
     { icon: 'airplane-outline', tone: 'purple', label: tr('My leave'), to: '/leave' },
-    { icon: 'finger-print-outline', tone: 'amber', label: tr('Missed punch requests'), to: '/missed' },
+    { icon: 'calendar-outline', tone: 'amber', label: tr('Public Holidays'), to: '/holidays' },
     { icon: 'timer-outline', tone: 'orange', label: tr('Overtime requests'), to: '/overtime' },
     { icon: 'people-outline', tone: 'green', label: tr('My team & approvals'), to: '/team', show: can('requests.approve') },
     { icon: 'key-outline', tone: 'blue', label: tr('Change password'), to: '/password' },
@@ -75,7 +86,7 @@ export default function ProfileScreen() {
     <Screen title={tr('Profile')} tabBar>
       <Card style={styles.hero}>
         <Avatar name={user.name} size={84} src={user.avatar_url} />
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 10 }}>
           <Pressable onPress={() => void changePhoto('camera')} style={styles.pill} accessibilityRole="button" disabled={!!busy}>
             <Ionicons name="camera-outline" size={16} color={colors.primary} /><AppText variant="caption" weight="semibold" color={colors.primary}>{tr('Take photo')}</AppText>
           </Pressable>
@@ -88,6 +99,7 @@ export default function ProfileScreen() {
             </Pressable>
           )}
         </View>
+        {photoFeedback && <View style={{ alignSelf: 'stretch', marginTop: 10 }}><Banner tone={photoFeedback.error ? 'red' : 'green'} text={photoFeedback.text} /></View>}
         <AppText variant="title" style={{ marginTop: 10 }}>{user.name}</AppText>
         <AppText muted>{user.position ?? user.role}</AppText>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -103,7 +115,7 @@ export default function ProfileScreen() {
         <Input icon="call-outline" value={phone} onChangeText={(v) => (setPhone(v), setSaved(false))} placeholder="+855 12 345 678" keyboardType="phone-pad" textContentType="telephoneNumber" />
         {error && <Banner text={error} />}
         {saved && !error && <Banner tone="green" icon="checkmark-circle" text={tr('Phone number saved.')} />}
-        <Button title={tr('Save phone number')} size="sm" variant="secondary" loading={busy === 'phone'} disabled={phone.trim() === (user.phone ?? '')}
+        <Button title={tr('Save phone number')} size="sm" variant="secondary" loading={busy === 'phone'} disabled={!!busy || phone.trim() === (user.phone ?? '')}
           onPress={() => void run('phone', () => api('/me', { method: 'PATCH', body: { phone: phone.trim() || null } })).then((ok) => setSaved(ok))} />
       </Card>
 

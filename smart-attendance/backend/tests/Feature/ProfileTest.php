@@ -31,12 +31,12 @@ class ProfileTest extends TestCase
         ['staff' => $staff] = $this->company();
         $api = $this->actingAsTenantUser($staff);
 
-        $first = $api->post('/api/v1/me/photo', ['photo' => UploadedFile::fake()->image('me.png', 1200, 800)], ['Accept' => 'application/json'])
+        $first = $api->post('https://attendance.example.test/api/v1/me/photo', ['photo' => UploadedFile::fake()->image('me.png', 1200, 800)], ['Accept' => 'application/json'])
             ->assertOk()->json('user.avatar_url');
         $path = $staff->fresh()->avatar_path;
         $this->assertStringStartsWith('avatars/acme/', $path);
         $this->assertStringEndsWith('.jpg', $path);
-        $this->assertStringContainsString($path, (string) $first);
+        $this->assertSame('https://attendance.example.test/storage/'.$path, $first);
         [$width, $height, $type] = getimagesizefromstring(Storage::disk('public')->get($path));
         $this->assertSame([512, 512, IMAGETYPE_JPEG], [$width, $height, $type]);
 

@@ -3,7 +3,7 @@ import { Camera, History, MapPin, Pencil, Plus, Search, ShieldCheck, Trash2, Wif
 import { useState } from 'react';
 import { DatePicker } from '@/components/DatePicker';
 import { Avatar, Button, Card, Chip, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, useToast } from '@/components/ui';
-import { api, blobUrl } from '@/lib/api';
+import { api, fileUrl } from '@/lib/api';
 import { fmt, iso } from '@/lib/format';
 import { fieldError, useAction, useTimetables } from '@/lib/hooks';
 import type { AdminPunch, Employee } from '@/lib/types';
@@ -31,7 +31,7 @@ export function CheckinsPage() {
   const nameOf = (id: number) => people.data?.find((p) => p.id === id)?.name ?? `#${id}`;
   const selfie = async (p: AdminPunch) => {
     try {
-      window.open(await blobUrl(`/punches/${p.id}/selfie`), '_blank');
+      window.open(await fileUrl(`/punches/${p.id}/selfie`), '_blank');
     } catch {
       toast('error', tr('Could not load the selfie.'));
     }

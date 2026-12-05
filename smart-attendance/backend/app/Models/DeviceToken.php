@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * An Expo push token for one of a person's devices.
+ * A push token for one of a person's devices.
  */
 #[Connection('tenant')]
 #[Fillable(['user_id', 'token', 'platform', 'last_seen_at'])]

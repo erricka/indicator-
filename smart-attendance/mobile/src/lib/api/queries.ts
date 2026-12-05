@@ -10,7 +10,7 @@ export const keys = {
   balances: ['balances'] as const,
 };
 
-export const useToday = () => useQuery({ queryKey: keys.today, queryFn: () => api<{ data: Today }>('/attendance/today').then((r) => r.data), refetchInterval: 60_000 });
+export const useToday = () => useQuery({ queryKey: keys.today, queryFn: () => api<{ data: Today }>('/attendance/today').then((r) => r.data), refetchInterval: 15_000, refetchOnWindowFocus: 'always' });
 export const useHistory = (month: string) =>
   useQuery({ queryKey: keys.history(month), queryFn: () => api<{ data: Day[]; summary: MonthSummary }>('/attendance/history', { query: { month } }) });
 export const useNotifications = () =>

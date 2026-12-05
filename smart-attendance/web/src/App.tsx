@@ -8,13 +8,14 @@ import { AccountPage } from './pages/Account';
 import { AuditLogPage } from './pages/AuditLog';
 import { AnnouncementsPage } from './pages/Announcements';
 import { AttendancePage } from './pages/Attendance';
+import { AttendanceSheetPage } from './pages/AttendanceSheet';
 import { CalendarPage } from './pages/Calendar';
 import { CheckinsPage } from './pages/Checkins';
 import { DashboardPage } from './pages/Dashboard';
 import { EmployeesPage } from './pages/Employees';
 import { HolidaysPage } from './pages/Holidays';
 import { LeavePage } from './pages/Leave';
-import { LoginPage } from './pages/Login';
+import { LoginPage, PORTAL_PATH } from './pages/Login';
 import { MissedPage } from './pages/Missed';
 import { MyAttendancePage } from './pages/MyAttendance';
 import { OvertimePage } from './pages/Overtime';
@@ -47,7 +48,7 @@ function RequireCompany({ children }: { children: ReactNode }) {
 
 function RequirePlatform({ children }: { children: ReactNode }) {
   const { me, loading, signedIn } = useAuth();
-  if (!signedIn) return <Navigate to="/login" replace />;
+  if (!signedIn) return <Navigate to={PORTAL_PATH} replace />;
   if (loading || !me) return <Loading />;
   if (me.type !== 'super_admin') return <Navigate to="/" replace />;
   return children;
@@ -67,6 +68,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path={PORTAL_PATH} element={<LoginPage portal />} />
       <Route path="/platform" element={<RequirePlatform><PlatformLayout /></RequirePlatform>}>
         <Route index element={<TenantsPage />} />
         <Route path="tenants/:id" element={<TenantDetailPage />} />
@@ -89,6 +91,7 @@ export function App() {
         <Route path="activities/overtime" element={<Gate perms={['requests.approve']}><OvertimePage /></Gate>} />
         <Route path="activities/check-ins" element={<Gate perms={['checkin.control', 'corrections.edit']}><CheckinsPage /></Gate>} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="reports/sheet" element={<AttendanceSheetPage />} />
         <Route path="announcements" element={<Gate perms={['settings.manage']}><AnnouncementsPage /></Gate>} />
         <Route path="settings" element={<Gate perms={['settings.manage', 'leave.manage']}><SettingsPage /></Gate>} />
         <Route path="account" element={<AccountPage />} />

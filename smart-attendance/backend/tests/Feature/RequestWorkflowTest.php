@@ -86,6 +86,25 @@ class RequestWorkflowTest extends TestCase
             ->assertStatus(409)->assertJsonPath('error', 'OVERLAPPING_LEAVE');
     }
 
+    public function test_leave_with_a_minimum_service_rule_is_refused_until_the_person_is_eligible(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $this->at('2026-12-02 09:00');
+        $annual = LeaveType::query()->where('code', 'annual')->firstOrFail();
+        $staff->forceFill(['hire_date' => '2026-09-01'])->save();
+
+        $this->actingAsTenantUser($admin)->patchJson("/api/v1/leave/types/{$annual->id}", ['min_service_months' => 6])
+            ->assertOk()->assertJsonPath('data.min_service_months', 6);
+
+        $request = ['leave_type_id' => $annual->id, 'start_date' => '2026-12-07', 'end_date' => '2026-12-07', 'reason' => 'Rest'];
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', $request)
+            ->assertUnprocessable()->assertJsonPath('error', 'NOT_ELIGIBLE');
+
+        // From the day the six months are complete the same request is accepted.
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/leave/requests', [...$request, 'start_date' => '2027-03-01', 'end_date' => '2027-03-01'])
+            ->assertCreated();
+    }
+
     public function test_leave_beyond_the_balance_is_refused(): void
     {
         ['staff' => $staff] = $this->company();
@@ -210,6 +229,42 @@ class RequestWorkflowTest extends TestCase
         Http::assertSent(fn (Request $r) => collect($r->data())->contains(fn ($m) => $m['to'] === 'ExponentPushToken[abc]' && $m['title'] === 'Office closed Friday'));
         $this->actingAsTenantUser($staff)->getJson('/api/v1/notifications')->assertJsonPath('unread', 1)->assertJsonPath('data.0.data.title', 'Office closed Friday');
         $this->actingAsTenantUser($staff)->postJson('/api/v1/notifications/broadcast', ['title' => 'x', 'body' => 'y'])->assertForbidden();
+    }
+
+    public function test_firebase_delivers_announcements_and_removes_unregistered_devices(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $token = 'example:'.str_repeat('a', 45);
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/devices', ['token' => $token, 'platform' => 'ios'])->assertOk();
+
+        $credentials = tempnam(sys_get_temp_dir(), 'test-fcm-');
+        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $key);
+        file_put_contents($credentials, json_encode(['client_email' => 'firebase@example.test', 'private_key' => $key], JSON_THROW_ON_ERROR));
+        config(['services.fcm.project_id' => 'attendance-test', 'services.fcm.credentials' => $credentials]);
+        $endpoint = 'https://fcm.googleapis.com/v1/projects/attendance-test/messages:send';
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'test-access-token']),
+            $endpoint => Http::response(['error' => ['details' => [[
+                '@type' => 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
+                'errorCode' => 'UNREGISTERED',
+            ]]]], 404),
+        ]);
+
+        try {
+            $this->actingAsTenantUser($admin)->postJson('/api/v1/notifications/broadcast', [
+                'title' => 'Office closed', 'body' => 'Water festival', 'user_ids' => [$staff->id],
+            ])->assertOk()->assertJsonPath('sent_to', 1);
+        } finally {
+            unlink($credentials);
+        }
+
+        Http::assertSent(fn (Request $request) => $request->url() === $endpoint
+            && $request->hasHeader('Authorization', 'Bearer test-access-token')
+            && $request['message']['token'] === $token
+            && $request['message']['notification']['title'] === 'Office closed'
+            && $request['message']['data']['screen'] === 'notifications');
+        Http::assertSentCount(2);
+        $this->assertFalse(DeviceToken::query()->where('token', $token)->exists());
     }
 
     public function test_devices_expo_reports_as_gone_are_removed(): void

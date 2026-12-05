@@ -70,6 +70,47 @@ class ReportAndStructureTest extends TestCase
         $this->assertSame(480, $days[0]['worked_minutes']);
     }
 
+    public function test_the_hr_sheet_lists_each_session_with_late_early_forgot_codes_and_a_score(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor, 'admin' => $admin] = $this->week();
+        // Mon 7th: no clock-out in the morning (forgot), afternoon clock-out sent later as a missed-attendance request.
+        $morning = Timetable::query()->where('name', 'Morning')->firstOrFail();
+        $afternoon = Timetable::query()->where('name', 'Afternoon')->firstOrFail();
+        $punch = fn (Timetable $t, string $type, string $time, string $source = 'app', ?string $note = null) => AttendancePunch::query()->create([
+            'user_id' => $staff->id, 'work_date' => '2026-12-07', 'timetable_id' => $t->id, 'type' => $type,
+            'punched_at' => CarbonImmutable::parse("2026-12-07 {$time}", 'Asia/Phnom_Penh'), 'status' => 'normal', 'offset_minutes' => 0,
+            'mode' => 'office', 'source' => $source, 'verified_by' => 'gps', 'note' => $note,
+        ]);
+        $punch($morning, 'in', '07:55');
+        $punch($afternoon, 'in', '12:58');
+        $punch($afternoon, 'out', '17:00', 'correction', 'Visited a client site');
+
+        $sheet = $this->actingAsTenantUser($admin)->getJson("/api/v1/reports/sheets?month=2026-12&user_id={$staff->id}")
+            ->assertOk()->json('data.0');
+
+        $rows = collect($sheet['rows'])->groupBy('date');
+        $this->assertSame(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-09'], $rows->keys()->all());
+        $this->assertSame([null, null], [$rows['2026-12-09'][0]['late'], $rows['2026-12-09'][0]['early']]);
+        $this->assertSame(['Morning', 'Afternoon'], $rows['2026-12-01']->pluck('session')->all());
+        $this->assertSame([['08:00', '12:00', 'N', 'N']], $rows['2026-12-01']->take(1)->map(fn ($r) => [$r['in'], $r['out'], $r['late'], $r['early']])->values()->all());
+        $this->assertSame('L', $rows['2026-12-02'][0]['late']);
+        $this->assertSame(['LV', 'LV'], [$rows['2026-12-03'][0]['late'], $rows['2026-12-03'][1]['early']]);
+        $this->assertSame(['H', 'Company Day'], [$rows['2026-12-04'][0]['late'], $rows['2026-12-04'][0]['reason']]);
+        $this->assertSame(['N', 'F'], [$rows['2026-12-07'][0]['late'], $rows['2026-12-07'][0]['early']]);
+        $this->assertSame(['N', 'FP', 'Visited a client site'], [$rows['2026-12-07'][1]['late'], $rows['2026-12-07'][1]['early'], $rows['2026-12-07'][1]['reason']]);
+
+        $this->assertSame(['L' => 1, 'LP' => 0, 'E' => 0, 'EP' => 0, 'F' => 1, 'FP' => 1], $sheet['tally']);
+        // Finished working days: 1st, 2nd and 7th (3rd on leave, 8th rostered off, 9th still under way).
+        $this->assertSame(3, $sheet['working_days']);
+        $this->assertSame(12, $sheet['expected_punches']);
+        $this->assertSame(round(1 - 2 / 12, 3), $sheet['score']);
+        $this->assertEquals([['days' => 1, 'code' => 'annual', 'name' => 'Annual leave']], $sheet['leave_by_type']);
+
+        // Staff see only their own sheet; supervisors their department.
+        $this->actingAsTenantUser($staff)->getJson("/api/v1/reports/sheets?month=2026-12&user_id={$supervisor->id}")->assertNotFound();
+        $this->assertCount(2, $this->actingAsTenantUser($supervisor)->getJson('/api/v1/reports/sheets?month=2026-12')->json('data'));
+    }
+
     public function test_monthly_summary_counts_only_working_days(): void
     {
         ['staff' => $staff] = $this->week();

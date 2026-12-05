@@ -31,5 +31,7 @@ return [
         // Add public holidays every year (this year if missing, next year from November).
         'holidays_auto_import' => true,
         'holidays_imported_years' => [],
+        // Which Telegram alerts are sent once a bot token and chat ID are saved.
+        'telegram_events' => ['punch', 'request'],
     ],
 ];

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Central;
 
 use App\Auth\TokenIssuer;
 use App\Enums\Role;
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Central\StoreTenantRequest;
 use App\Http\Requests\Central\UpdateTenantRequest;
@@ -11,6 +12,7 @@ use App\Http\Resources\TenantResource;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\AuditTrail;
+use App\Tenancy\TenantDataReset;
 use App\Tenancy\TenantManager;
 use App\Tenancy\TenantProvisioner;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Throwable;
 
@@ -138,5 +141,26 @@ class TenantController extends Controller
             'admin' => ['id' => $admin->id, 'employee_code' => $admin->employee_code, 'name' => $admin->name],
             'password' => $generated,
         ]);
+    }
+
+    /**
+     * Wipes a company's data: `scope` "attendance" (records only) or "everything" (back to a
+     * fresh company, admins kept). `confirm` must repeat the company code exactly.
+     */
+    public function resetData(Request $request, Tenant $tenant, TenantDataReset $reset): JsonResponse
+    {
+        $data = $request->validate([
+            'scope' => ['required', Rule::in(TenantDataReset::SCOPES)],
+            'confirm' => ['required', 'string'],
+        ]);
+        if ($data['confirm'] !== $tenant->code) {
+            throw new ApiException('CONFIRMATION_MISMATCH', 'Type the company code exactly to confirm.');
+        }
+        abort_if($tenant->status === Tenant::STATUS_PROVISIONING, 409, 'The company is still being set up.');
+
+        $deleted = $reset->reset($tenant, $data['scope']);
+        app(AuditTrail::class)->record('company.data_reset', $tenant, null, ['scope' => $data['scope'], 'deleted' => array_filter($deleted)]);
+
+        return response()->json(['scope' => $data['scope'], 'deleted' => $deleted]);
     }
 }

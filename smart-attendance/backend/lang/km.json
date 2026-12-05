@@ -11,6 +11,7 @@
     "You are :distance m outside :site. Move closer to clock in.": "អ្នកនៅក្រៅ :site ចម្ងាយ :distance ម៉ែត្រ។ សូមចូលទៅជិតដើម្បីចុះវត្តមាន។",
     ":type needs a photo or document.": ":type តម្រូវឱ្យមានរូបថត ឬឯកសារ។",
     ":type needs a supporting document.": ":type តម្រូវឱ្យមានឯកសារភ្ជាប់។",
+    ":type is open after :months month(s) of service, from :date.": ":type អាចស្នើសុំបានបន្ទាប់ពីធ្វើការ :months ខែ គឺចាប់ពី :date។",
     "Only :days day(s) of :type left.": "នៅសល់ :type តែ :days ថ្ងៃប៉ុណ្ណោះ។",
     "Clock-in opens at :time.": "ការចុះវត្តមានចូលបើកនៅម៉ោង :time។",
     "Your plan allows :count employees. Contact your provider to add more.": "គម្រោងរបស់អ្នកអនុញ្ញាតបុគ្គលិក :count នាក់។ សូមទាក់ទងអ្នកផ្តល់សេវាដើម្បីបន្ថែម។",
