@@ -12,6 +12,7 @@ use App\Models\Shift;
 use App\Models\Timetable;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class ReportAndStructureTest extends TestCase
@@ -285,6 +286,27 @@ class ReportAndStructureTest extends TestCase
         $this->actingAsTenantUser($staff)->postJson('/api/v1/employees', ['employee_code' => 'X', 'name' => 'X'])->assertForbidden();
         $this->actingAsTenantUser($admin)->getJson("/api/v1/employees/{$staff->id}/invite")
             ->assertOk()->assertJsonPath('payload', 'khatt-invite:acme:KH-0241');
+    }
+
+    public function test_an_empty_password_from_the_form_generates_a_temporary_one(): void
+    {
+        ['admin' => $admin] = $this->company();
+
+        // The web form sends every field, with empty strings for the ones left blank.
+        $response = $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', [
+            'employee_code' => 'KH-0600', 'name' => 'Blank Password', 'email' => 'blank@example.test', 'phone' => '', 'position' => '',
+            'role' => 'staff', 'password' => '', 'hire_date' => '', 'language' => 'en',
+        ])->assertCreated();
+
+        $generated = $response->json('password');
+        $this->assertIsString($generated);
+        $person = User::query()->where('employee_code', 'KH-0600')->firstOrFail();
+        $this->assertTrue(Hash::check($generated, $person->password));
+        $this->assertTrue($person->must_change_password);
+
+        $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', ['employee_code' => 'KH-0601', 'name' => 'Chosen Password', 'password' => 'chosen-pass-1'])
+            ->assertCreated()->assertJsonPath('password', null);
+        $this->assertTrue(Hash::check('chosen-pass-1', User::query()->where('employee_code', 'KH-0601')->value('password')));
     }
 
     public function test_plan_limits_cap_admin_and_employee_seats(): void

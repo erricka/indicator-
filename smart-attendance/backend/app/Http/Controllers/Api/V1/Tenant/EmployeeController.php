@@ -67,7 +67,8 @@ class EmployeeController extends Controller
         $this->assertSeatAvailable($role);
 
         $generated = empty($data['password']) ? Str::password(10, symbols: false) : null;
-        $employee = User::query()->create(collect($data)->except('location_ids')->all() + [
+        // The form sends an empty password to mean "generate one", so it must not be copied as is.
+        $employee = User::query()->create(collect($data)->except(['location_ids', 'password', 'role'])->all() + [
             'role' => $role, 'password' => $data['password'] ?? $generated, 'must_change_password' => $generated !== null,
         ]);
         $this->syncSites($employee, $data['location_ids'] ?? []);

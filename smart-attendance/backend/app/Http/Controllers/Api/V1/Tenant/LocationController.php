@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Tenant;
 
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Location;
 use App\Services\MapLinkResolver;
@@ -22,14 +23,18 @@ class LocationController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $location = Location::query()->create($this->validated($request) + ['qr_secret' => Str::random(40)]);
+        $location = new Location($this->validated($request) + ['qr_secret' => Str::random(40)]);
+        $this->assertCheckInPossible($location);
+        $location->save();
 
         return response()->json(['data' => $location], 201);
     }
 
     public function update(Request $request, Location $location): JsonResponse
     {
-        $location->update($this->validated($request, true));
+        $location->fill($this->validated($request, true));
+        $this->assertCheckInPossible($location);
+        $location->save();
 
         return response()->json(['data' => $location]);
     }
@@ -42,10 +47,6 @@ class LocationController extends Controller
     }
 
     /**
-     * The QR poster text for the entrance. `?rotate=1` issues a new code and
-     * invalidates printed copies.
-     */
-    /**
      * Coordinates (and place name) from a Google Maps link, to fill in the site form.
      */
     public function mapLink(Request $request, MapLinkResolver $maps): JsonResponse
@@ -55,6 +56,10 @@ class LocationController extends Controller
         return response()->json(['data' => $maps->resolve($data['url'])]);
     }
 
+    /**
+     * The QR poster text for the entrance. `?rotate=1` issues a new code and
+     * invalidates printed copies.
+     */
     public function qr(Request $request, Location $location): JsonResponse
     {
         if ($request->boolean('rotate') || $location->qr_secret === null) {
@@ -75,8 +80,8 @@ class LocationController extends Controller
             'code' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:255'],
             'kind' => ['sometimes', 'in:circle,polygon'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             'radius_meters' => ['sometimes', 'integer', 'min:20', 'max:5000'],
             'polygon' => ['nullable', 'array', 'min:3'],
             'polygon.*.latitude' => ['required_with:polygon', 'numeric', 'between:-90,90'],
@@ -91,5 +96,18 @@ class LocationController extends Controller
         ]);
 
         return $data;
+    }
+
+    /**
+     * A site people can never check in at (no position, area or office network) is a
+     * mistake, usually a Google Maps link pasted without pressing "Use link".
+     */
+    private function assertCheckInPossible(Location $location): void
+    {
+        $hasPoint = $location->latitude !== null && $location->longitude !== null;
+        $hasArea = $location->kind === 'polygon' && count((array) $location->polygon) >= 3;
+        if (! $hasPoint && ! $hasArea && empty($location->ip_ranges)) {
+            throw new ApiException('SITE_NEEDS_POSITION', "Add the site's position (a Google Maps link, coordinates or your current location) or its office IP ranges.", 422);
+        }
     }
 }

@@ -92,5 +92,6 @@
     "Password reset requested": "មានសំណើកំណត់ពាក្យសម្ងាត់ឡើងវិញ",
     ":name (:code) cannot sign in and asks for a new password. Reset it on their employee page.": ":name (:code) មិនអាចចូលបាន ហើយស្នើសុំពាក្យសម្ងាត់ថ្មី។ សូមកំណត់វាឡើងវិញនៅទំព័របុគ្គលិករបស់គាត់។",
     "That photo could not be read. Use a JPG, PNG or WebP picture.": "មិនអាចអានរូបថតនោះបានទេ។ សូមប្រើរូបភាព JPG, PNG ឬ WebP។",
-    "Platform owners have no app profile.": "ម្ចាស់វេទិកាមិនមានប្រវត្តិរូបក្នុងកម្មវិធីទេ។"
+    "Platform owners have no app profile.": "ម្ចាស់វេទិកាមិនមានប្រវត្តិរូបក្នុងកម្មវិធីទេ។",
+    "Add the site's position (a Google Maps link, coordinates or your current location) or its office IP ranges.": "សូមបញ្ចូលទីតាំងរបស់ទីកន្លែងការងារ (តំណ Google Maps កូអរដោនេ ឬទីតាំងបច្ចុប្បន្នរបស់អ្នក) ឬជួរ IP របស់ការិយាល័យ។"
 }

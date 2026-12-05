@@ -73,15 +73,25 @@ function SiteModal({ site, onClose }: { site: Partial<Site>; onClose: () => void
     name: site.name ?? '', code: site.code ?? '', address: site.address ?? '', latitude: site.latitude?.toString() ?? '', longitude: site.longitude?.toString() ?? '',
     radius_meters: site.radius_meters ?? 150, ip_ranges: (site.ip_ranges ?? []).join('\n'), active: site.active ?? true,
   });
-  const body = () => ({
-    name: form.name, code: form.code || null, address: form.address || null, kind: 'circle', latitude: form.latitude ? Number(form.latitude) : null, longitude: form.longitude ? Number(form.longitude) : null,
-    radius_meters: Number(form.radius_meters), ip_ranges: form.ip_ranges.split(/[\n,]/).map((x) => x.trim()).filter(Boolean), active: form.active,
+  const body = (f = form) => ({
+    name: f.name, code: f.code || null, address: f.address || null, kind: 'circle', latitude: f.latitude ? Number(f.latitude) : null, longitude: f.longitude ? Number(f.longitude) : null,
+    radius_meters: Number(f.radius_meters), ip_ranges: f.ip_ranges.split(/[\n,]/).map((x) => x.trim()).filter(Boolean), active: f.active,
   });
-  const save = useAction(() => api(site.id ? `/locations/${site.id}` : '/locations', { method: site.id ? 'PATCH' : 'POST', body: body() }), { success: tr('Site saved.'), invalidate: [['locations']], onSuccess: onClose });
-  const remove = useAction(() => api(`/locations/${site.id}`, { method: 'DELETE' }), { success: tr('Site removed.'), invalidate: [['locations']], onSuccess: onClose });
   const [mapLink, setMapLink] = useState('');
+  const readLink = () => api<{ data: { latitude: number; longitude: number; name: string | null } }>('/locations/map-link', { method: 'POST', body: { url: mapLink } }).then((r) => r.data);
+  const save = useAction(async () => {
+    // A link pasted without pressing "Use link" still sets the position.
+    let f = form;
+    if (mapLink.trim() && (!form.latitude || !form.longitude)) {
+      const p = await readLink();
+      f = { ...form, latitude: p.latitude.toFixed(7), longitude: p.longitude.toFixed(7), name: form.name || p.name || '' };
+      setForm(f);
+    }
+    return api(site.id ? `/locations/${site.id}` : '/locations', { method: site.id ? 'PATCH' : 'POST', body: body(f) });
+  }, { success: tr('Site saved.'), invalidate: [['locations']], onSuccess: onClose });
+  const remove = useAction(() => api(`/locations/${site.id}`, { method: 'DELETE' }), { success: tr('Site removed.'), invalidate: [['locations']], onSuccess: onClose });
   const fromMap = useAction(
-    () => api<{ data: { latitude: number; longitude: number; name: string | null } }>('/locations/map-link', { method: 'POST', body: { url: mapLink } }).then((r) => r.data),
+    readLink,
     {
       success: tr('Position taken from the map link.'),
       onSuccess: (p) => setForm((f) => ({ ...f, latitude: p.latitude.toFixed(7), longitude: p.longitude.toFixed(7), name: f.name || p.name || '' })),

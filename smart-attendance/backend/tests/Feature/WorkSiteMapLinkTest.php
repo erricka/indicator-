@@ -52,4 +52,21 @@ class WorkSiteMapLinkTest extends TestCase
 
         $this->actingAsTenantUser($staff)->postJson('/api/v1/locations/map-link', ['url' => self::KHCOLO])->assertForbidden();
     }
+
+    public function test_a_site_needs_a_position_or_office_network(): void
+    {
+        ['admin' => $admin] = $this->company();
+        $api = $this->actingAsTenantUser($admin);
+
+        // A Google Maps link pasted without "Use link" used to save a site nobody could check in at.
+        $api->postJson('/api/v1/locations', ['name' => 'Nowhere', 'kind' => 'circle', 'latitude' => null, 'longitude' => null, 'ip_ranges' => []])
+            ->assertUnprocessable()->assertJsonPath('error', 'SITE_NEEDS_POSITION');
+        $api->postJson('/api/v1/locations', ['name' => 'Half', 'latitude' => 11.55])->assertUnprocessable()->assertJsonValidationErrors('longitude');
+
+        $api->postJson('/api/v1/locations', ['name' => 'Wi-Fi only', 'ip_ranges' => ['203.0.113.0/24']])->assertCreated();
+        $id = $api->postJson('/api/v1/locations', ['name' => 'Office', 'latitude' => 11.55, 'longitude' => 104.92])->assertCreated()->json('data.id');
+
+        $api->patchJson("/api/v1/locations/{$id}", ['latitude' => null, 'longitude' => null])->assertUnprocessable()->assertJsonPath('error', 'SITE_NEEDS_POSITION');
+        $api->patchJson("/api/v1/locations/{$id}", ['name' => 'Head office'])->assertOk()->assertJsonPath('data.latitude', 11.55);
+    }
 }
