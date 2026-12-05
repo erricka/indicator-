@@ -1,0 +1,15 @@
+# Secrets and local files, whatever folder they are in.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+node_modules/
+vendor/
+.DS_Store
+web/tsconfig.tsbuildinfo
+*.tsbuildinfo
+*.orig

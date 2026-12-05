@@ -1,0 +1,109 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AppText } from '@/components/ui/AppText';
+import { LanguageToggle } from '@/components/LanguageToggle';
+import { Banner, Button, Field, Input } from '@/components/ui/kit';
+import { config } from '@/config';
+import { errorMessage } from '@/lib/api/queries';
+import { useAuth } from '@/lib/auth/AuthProvider';
+import { openInviteScan, parseInvite, scanBus } from '@/lib/scan';
+import { secureStorage } from '@/lib/storage/secureStorage';
+import { colors, radius } from '@/theme';
+import { tr } from '@/lib/i18n';
+
+const LAST_COMPANY = 'khatt.lastCompany';
+
+export default function SignInScreen() {
+  const { signIn } = useAuth();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ reset?: string; username?: string }>();
+  const [company, setCompany] = useState('');
+  const [username, setUsername] = useState(params.username ?? '');
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    secureStorage.get(LAST_COMPANY).then((c) => c && setCompany(c)).catch(() => undefined);
+    return scanBus.listen((value) => {
+      const invite = parseInvite(value);
+      if (!invite) return setError("That QR code isn't a KHCOLO Atten invite.");
+      setCompany(invite.company);
+      setUsername(invite.employeeCode);
+      setError(null);
+    });
+  }, []);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await signIn(company, username, password);
+      secureStorage.set(LAST_COMPANY, company.trim().toLowerCase()).catch(() => undefined);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={styles.logo}>
+          <Ionicons name="finger-print" size={34} color="#fff" />
+        </View>
+        <LanguageToggle />
+      </View>
+      <AppText variant="display" style={{ marginTop: 24 }}>{tr('Welcome back 👋')}</AppText>
+      <AppText muted style={{ marginTop: 6 }}>{tr('Sign in to clock in, request leave and see your hours.')}</AppText>
+
+      <Pressable onPress={() => openInviteScan(() => router.push({ pathname: '/scan', params: { purpose: 'invite' } }))} style={styles.scan}>
+        <View style={styles.scanIcon}><Ionicons name="qr-code-outline" size={22} color={colors.primary} /></View>
+        <View style={{ flex: 1 }}>
+          <AppText weight="semibold">{tr('Scan invite QR')}</AppText>
+          <AppText variant="caption" muted>{tr('Fills in your company and employee ID')}</AppText>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
+      </Pressable>
+
+      <View style={{ gap: 16, marginTop: 24 }}>
+        <Field label={tr('Company code')}>
+          <Input icon="business-outline" value={company} onChangeText={setCompany} placeholder={tr('e.g. angkor')} autoCapitalize="none" autoCorrect={false} />
+        </Field>
+        <Field label={tr('Employee ID or email')}>
+          <Input icon="person-outline" value={username} onChangeText={setUsername} placeholder="KH-0241" autoCapitalize="characters" autoCorrect={false} textContentType="username" />
+        </Field>
+        <Field label={tr('Password')}>
+          <View>
+            <Input icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="••••••••" secureTextEntry={!show} textContentType="password" onSubmitEditing={submit} returnKeyType="go" />
+            <Pressable onPress={() => setShow((s) => !s)} style={styles.eye} hitSlop={10} accessibilityLabel={show ? tr('Hide password') : tr('Show password')}>
+              <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textSubtle} />
+            </Pressable>
+          </View>
+        </Field>
+        <Pressable onPress={() => router.push({ pathname: '/forgot-password', params: { company, username } })} style={{ alignSelf: 'flex-end', marginTop: -6 }} hitSlop={8} accessibilityRole="link">
+          <AppText variant="label" color={colors.primary} weight="semibold">{tr('Forgot password?')}</AppText>
+        </Pressable>
+        {params.reset === '1' && !error && <Banner tone="green" icon="checkmark-circle" text={tr('Password changed. Sign in with your new password.')} />}
+        {error && <Banner text={error} />}
+        <Button title={tr('Sign In')} onPress={submit} loading={busy} disabled={!company || !username || !password} style={{ marginTop: 4 }} />
+        <Pressable onPress={() => (setCompany(config.demoCompany), setUsername('KH-0241'), setPassword('demo1234'))} style={{ alignSelf: 'center', padding: 8 }}>
+          <AppText variant="label" color={colors.primary} weight="semibold">{tr('Try the demo company')}</AppText>
+        </Pressable>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  logo: { width: 64, height: 64, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  scan: { marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.card, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  scanIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  eye: { position: 'absolute', right: 14, top: 15 },
+});
