@@ -9,6 +9,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 const APP_NAME = process.env.APP_NAME || 'KHCOLO Atten';
 const IOS_BUNDLE_ID = process.env.IOS_BUNDLE_ID ?? 'com.example.smartattendance';
 const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE ?? 'com.example.smartattendance';
+// iOS shows one camera prompt for the whole app, so it has to cover every use.
+const CAMERA_USE = `${APP_NAME} uses the camera for check-in selfies, photos you attach to requests, and scanning invite and check-in QR codes.`;
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -40,7 +42,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     // Foreground location only: the app reads GPS while the staff member is checking in.
     permissions: ['android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION'],
-    blockedPermissions: ['android.permission.ACCESS_BACKGROUND_LOCATION'],
+    // Nothing in the app records sound or draws over other apps.
+    blockedPermissions: ['android.permission.ACCESS_BACKGROUND_LOCATION', 'android.permission.RECORD_AUDIO', 'android.permission.SYSTEM_ALERT_WINDOW'],
     predictiveBackGestureEnabled: false,
   },
   web: {
@@ -66,6 +69,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // Foreground only: drop the "Always" usage strings the plugin adds by default.
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
+        // Motion activity is not used; without this iOS would show an unexplained motion prompt text.
+        motionUsagePermission: false,
       },
     ],
     [
@@ -77,14 +82,24 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-secure-store',
     '@react-native-firebase/app',
     '@react-native-firebase/messaging',
-    ['expo-build-properties', { ios: { useFrameworks: 'static', forceStaticLinking: ['RNFBApp', 'RNFBMessaging'] } }],
-    ['expo-notifications', { color: '#2463EB' }],
-    ['expo-camera', { cameraPermission: `${APP_NAME} uses the camera to scan invite and check-in QR codes.`, recordAudioAndroid: false }],
+    [
+      'expo-build-properties',
+      {
+        ios: { useFrameworks: 'static', forceStaticLinking: ['RNFBApp', 'RNFBMessaging'] },
+        // R8 breaks AndroidX WorkManager's reflective database set-up, so store builds
+        // ship unminified, like the tested local APK.
+        android: { enableMinifyInReleaseBuilds: false },
+      },
+    ],
+    // Android draws the small notification icon from its shape only, so it must be a white glyph.
+    ['expo-notifications', { color: '#2463EB', icon: './assets/images/notification-icon.png' }],
+    ['expo-camera', { cameraPermission: CAMERA_USE, microphonePermission: false, recordAudioAndroid: false }],
     [
       'expo-image-picker',
       {
-        cameraPermission: `${APP_NAME} uses the camera for check-in selfies and photos for missed-punch requests.`,
-        photosPermission: `${APP_NAME} attaches photos you choose to leave and missed-punch requests.`,
+        cameraPermission: CAMERA_USE,
+        photosPermission: `${APP_NAME} attaches photos you choose to your profile and to leave requests.`,
+        microphonePermission: false,
       },
     ],
     '@maplibre/maplibre-react-native',

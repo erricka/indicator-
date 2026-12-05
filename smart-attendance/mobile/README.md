@@ -114,6 +114,101 @@ The browser preview uses a schematic map.
 4. Rebuild the native app and sign in on a device. Send an announcement from HR and check
    delivery and navigation with the app in the foreground, background, and closed.
 
+## Publish to the App Store and Google Play
+
+Expo's build service (EAS) builds and signs both apps, so iOS builds need no Mac. Run the
+commands from `mobile/`. The app ID is `com.khcolo.atten` on both stores.
+
+| Build profile | Server the app talks to | Use it for |
+| --- | --- | --- |
+| `preview` | `att-dev.khcolo.com` | An APK to install on Android phones directly |
+| `store-test` | The Render test server (`khcolo-atten-f1il.onrender.com`) | TestFlight and Google Play internal testing |
+| `production` | `EXPO_PUBLIC_API_URL` from the EAS `production` environment | The public release on the real server |
+
+### 1. Accounts (once)
+
+- **Apple Developer Program**: US$99 a year, at developer.apple.com/programs/enroll. An
+  organization account needs a D-U-N-S number for the company and can take one to two weeks;
+  an individual account is quicker, but the store then shows that person's name as the seller.
+- **Google Play Console**: US$25 once, at play.google.com/console/signup. A *personal*
+  account must run a closed test with at least 12 testers for 14 days before it can publish to
+  everyone; an *organization* account (D-U-N-S number needed) does not.
+- **Expo**: `npx eas-cli@latest login` with an account in the EAS project's team.
+
+### 2. Firebase files
+
+Builds stop at the start without them (see Firebase Cloud Messaging above). Both store
+profiles read the `production` EAS environment:
+
+```bash
+npx eas-cli@latest env:set production --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret
+```
+
+```bash
+npx eas-cli@latest env:set production --name GOOGLE_SERVICES_PLIST --type file --value ./GoogleService-Info.plist --visibility secret
+```
+
+For notifications on iPhone, also add an APNs key from the Apple Developer account to the
+Firebase project.
+
+### 3. Build
+
+```bash
+npx eas-cli@latest build --platform all --profile store-test
+```
+
+On the first iOS build, sign in with the Apple Developer account when asked: EAS creates the
+signing certificate, the app ID with push notifications, and the provisioning profile. On the
+first Android build, let EAS generate the upload key and keep it there; download a backup with
+`npx eas-cli@latest credentials`. Build numbers go up by themselves.
+
+### 4. Send to testers
+
+iPhone, through TestFlight:
+
+```bash
+npx eas-cli@latest submit --platform ios --profile store-test --latest
+```
+
+The first submit creates the app in App Store Connect. Once Apple has processed the build
+(15 to 30 minutes), add testers under TestFlight. People in your App Store Connect team can
+install it right away; outside testers wait for a short beta review.
+
+Android, through internal testing:
+
+1. In Play Console, create the app (KHCOLO Atten, app, free).
+2. Google needs the first upload by hand: Testing → Internal testing → Create new release,
+   upload the `.aab` from the build's page on expo.dev, add the testers' emails, and roll it out.
+3. For later builds, give a Google Cloud service account access to the app in Play Console and
+   add its JSON key with `npx eas-cli@latest credentials` (Android → Google Service Account).
+   Then this uploads to internal testing as a draft that you roll out in Play Console:
+
+```bash
+npx eas-cli@latest submit --platform android --profile store-test --latest
+```
+
+### 5. Before sending for review
+
+- **Privacy policy**: `https://khcolo-atten-f1il.onrender.com/privacy.html`
+  (`web/public/privacy.html`). Put the support email in it first.
+- **Reviewer account**: make an employee in a test company and give the company code,
+  employee ID and password under App Review Information (App Store Connect) and App access
+  (Play Console). Reviewers are not at your work sites, so in the HR website open that person
+  and turn on **Can check in from anywhere**.
+- **App Privacy (Apple) and Data safety (Google)**: the app collects name, email, phone number,
+  user ID, precise location, photos and attached files, plus a device push token. All of it is
+  linked to the person, used only to run the app, sent encrypted, and never used for tracking or
+  ads. People ask their employer to delete their data. The app has no account sign-up.
+- **Listing**: category Business; iPhone 6.9-inch screenshots (1320 × 2868); at least two
+  Android phone screenshots, a 512 × 512 icon and a 1024 × 500 feature graphic; the content
+  rating questionnaire in Play Console.
+- **A server that answers at once**: Render's free server sleeps after 15 minutes without
+  traffic and takes about a minute to wake, which looks like a broken app to a reviewer.
+  Review on a paid plan or on the real server (`production` profile).
+- **Map tiles**: the app uses tile.openstreetmap.org by default, whose rules do not allow heavy
+  use by apps. Before many people use the app, set `EXPO_PUBLIC_OSM_TILE_URL` to a tile provider
+  you have an account with.
+
 ## Configuration
 
 | Variable | Used | Purpose |
