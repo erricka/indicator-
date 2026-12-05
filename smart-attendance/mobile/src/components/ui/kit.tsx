@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
 import type { ComponentProps, ReactNode } from 'react';
 import {
   ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View,
@@ -11,6 +10,7 @@ import { getLang, tr } from '@/lib/i18n';
 import { colors, font, fontKm, radius, shadow } from '@/theme';
 
 import { AppText } from './AppText';
+import { goBack } from '@/lib/nav';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export type Tone = 'blue' | 'green' | 'amber' | 'red' | 'purple' | 'orange' | 'gray';
@@ -39,7 +39,7 @@ export function Screen({
       {(title || back) && (
         <View style={styles.header}>
           {back ? (
-            <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={styles.back} hitSlop={8} accessibilityLabel={tr('Back')}>
+            <Pressable onPress={() => goBack()} style={styles.back} hitSlop={8} accessibilityLabel={tr('Back')}>
               <Ionicons name="chevron-back" size={20} color={colors.text} />
             </Pressable>
           ) : <View style={{ width: 40 }} />}

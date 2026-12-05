@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -12,6 +11,7 @@ import { errorMessage, keys, useApprover, useBalances, useLeaveTypes } from '@/l
 import { fmt, isoDate } from '@/lib/format';
 import { colors } from '@/theme';
 import { tr } from '@/lib/i18n';
+import { goBack } from '@/lib/nav';
 
 type Part = 'full' | 'am' | 'pm' | 'time';
 
@@ -56,7 +56,7 @@ export default function NewLeaveScreen() {
       await api('/leave/requests', { method: 'POST', body });
       qc.invalidateQueries({ queryKey: ['/leave/requests'] });
       qc.invalidateQueries({ queryKey: keys.balances });
-      router.back();
+      goBack('/leave');
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -79,7 +79,7 @@ export default function NewLeaveScreen() {
               );
             })}
           </View>
-          {balance && <AppText variant="caption" muted>{balance.remaining} of {balance.entitled} days left · {balance.is_paid ? 'paid' : 'unpaid'}</AppText>}
+          {balance && <AppText variant="caption" muted>{tr(balance.is_paid ? '{left} of {total} days left · paid' : '{left} of {total} days left · unpaid', { left: balance.remaining, total: balance.entitled })}</AppText>}
         </Field>
         <Field label={tr('Duration')}>
           <Segmented value={part} onChange={setPart} items={[{ value: 'full', label: tr('Full Day') }, { value: 'am', label: tr('Morning') }, { value: 'pm', label: tr('Afternoon') }, { value: 'time', label: tr('Time') }]} />

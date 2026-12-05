@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -12,6 +11,7 @@ import { useMe } from '@/lib/auth/AuthProvider';
 import { showMessage } from '@/lib/dialog';
 import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
+import { goBack } from '@/lib/nav';
 
 type Department = { id: number; name: string; parent_id: number | null };
 
@@ -30,7 +30,7 @@ export default function AnnounceScreen() {
     try {
       const r = await api<{ sent_to: number }>('/notifications/broadcast', { method: 'POST', body: { title: title.trim(), body: body.trim(), department_ids: picked.length ? picked : null } });
       showMessage(tr('Announcement sent'), tr('Sent to {n} people.', { n: r.sent_to }));
-      router.back();
+      goBack('/manage');
     } catch (e) {
       showMessage(tr('Could not send'), errorMessage(e) ?? '');
     } finally {

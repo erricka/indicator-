@@ -70,7 +70,7 @@ function Node({ d, depth, childrenOf, onEdit, onAdd }: { d: Department; depth: n
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-ink">{d.name}</span>
             {d.code && <span className="text-xs font-medium text-muted">{d.code}</span>}
-            <Chip className="h-6 capitalize">{d.kind ?? 'unit'}</Chip>
+            <Chip className="h-6">{KINDS.find((k) => k.value === (d.kind ?? 'unit'))?.label ?? d.kind}</Chip>
           </div>
           <div className="mt-0.5 text-[13px] text-muted">{d.members_count} {d.members_count === 1 ? 'person' : 'people'}</div>
         </div>
@@ -116,7 +116,7 @@ function UnitModal({ unit, all, onClose }: { unit: Partial<Department>; all: Dep
     <Modal
       open
       onClose={onClose}
-      title={unit.id ? `Edit ${unit.name}` : tr('Add unit')}
+      title={unit.id ? tr('Edit {name}', { name: unit.name ?? '' }) : tr('Add unit')}
       footer={
         <>
           {unit.id && <Button variant="ghost" className="mr-auto text-red-600" icon={<Trash2 className="size-4" />} loading={remove.isPending} onClick={() => confirm(tr('Remove this unit? People in it keep their accounts.')) && remove.mutate(undefined)}>{tr('Remove')}</Button>}

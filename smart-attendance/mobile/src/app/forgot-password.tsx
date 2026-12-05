@@ -10,6 +10,7 @@ import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/queries';
 import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
+import { goBack } from '@/lib/nav';
 
 type Sent = { message: string; demo_code?: string };
 
@@ -60,7 +61,7 @@ export default function ForgotPasswordScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
-      <Pressable onPress={() => router.back()} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6 }} accessibilityRole="button">
+      <Pressable onPress={() => goBack('/sign-in')} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6 }} accessibilityRole="button">
         <Ionicons name="chevron-back" size={20} color={colors.textSubtle} />
         <AppText variant="label" muted weight="semibold">{tr('Back to sign in')}</AppText>
       </Pressable>

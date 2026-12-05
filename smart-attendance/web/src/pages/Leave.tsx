@@ -92,7 +92,7 @@ function Balances() {
                       <History className="size-4" />
                     </button>
                     {can('leave.manage') && (
-                      <button className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink" aria-label={`Edit ${tr(b.name)} entitlement`} onClick={() => (setEdit(b), setDays(String(b.entitled)), setReason(''))}>
+                      <button className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink" aria-label={tr('Edit {name} entitlement', { name: tr(b.name) })} onClick={() => (setEdit(b), setDays(String(b.entitled)), setReason(''))}>
                         <Pencil className="size-4" />
                       </button>
                     )}

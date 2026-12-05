@@ -141,6 +141,11 @@ class TenancyAndAuthTest extends TestCase
             ->assertUnauthorized();
     }
 
+    public function test_signed_out_api_calls_get_401_even_without_a_json_accept_header(): void
+    {
+        $this->get('/api/v1/me')->assertUnauthorized()->assertJsonStructure(['message']);
+    }
+
     public function test_suspended_companies_cannot_sign_in_and_existing_tokens_stop_working(): void
     {
         ['tenant' => $tenant, 'admin' => $admin] = $this->createTenant();

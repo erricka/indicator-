@@ -159,7 +159,7 @@ export default function ProfileScreen() {
         <Ionicons name="log-out-outline" size={20} color={colors.red} />
         <AppText weight="medium" color={colors.red}>{tr('Sign out')}</AppText>
       </Pressable>
-      <AppText variant="caption" muted style={{ textAlign: 'center', marginTop: 12 }}>KHCOLO Atten · company code {tenant.code}</AppText>
+      <AppText variant="caption" muted style={{ textAlign: 'center', marginTop: 12 }}>{tr('KHCOLO Atten · company code {code}', { code: tenant.code })}</AppText>
     </Screen>
   );
 }

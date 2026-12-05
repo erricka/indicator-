@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -10,6 +9,7 @@ import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/queries';
 import { fmt, isoDate } from '@/lib/format';
 import { tr } from '@/lib/i18n';
+import { goBack } from '@/lib/nav';
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
@@ -31,7 +31,7 @@ export default function NewOvertimeScreen() {
     try {
       await api('/overtime', { method: 'POST', body: { work_date: date, start_time: start, end_time: end, reason } });
       qc.invalidateQueries({ queryKey: ['/overtime'] });
-      router.back();
+      goBack('/overtime');
     } catch (e) {
       setError(errorMessage(e));
     } finally {

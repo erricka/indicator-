@@ -23,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => EnsurePermission::class,
         ]);
         $middleware->api(prepend: [SetLocale::class]);
+        // There is no sign-in page on the server: a signed-out API call gets a plain 401.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/');
         // Office-IP check-in relies on the client IP, so only trust X-Forwarded-For
         // from the load balancer named in TRUSTED_PROXIES (a real environment variable).
         $trustedProxies = env('TRUSTED_PROXIES');

@@ -176,7 +176,7 @@ function LeaveTypeModal({ t, onClose }: { t: Partial<LeaveType>; onClose: () => 
   const [f, setF] = useState({ name: t.name ?? '', code: t.code ?? '', days_per_year: t.days_per_year ?? 0, is_paid: t.is_paid ?? true, requires_attachment: t.requires_attachment ?? false, min_service_months: t.min_service_months ?? 0, color: t.color ?? '#8B5CF6', active: t.active ?? true });
   const save = useAction(() => api(t.id ? `/leave/types/${t.id}` : '/leave/types', { method: t.id ? 'PATCH' : 'POST', body: f }), { success: tr('Leave type saved.'), invalidate: [['leave-types'], ['balances']], onSuccess: onClose });
   return (
-    <Modal open onClose={onClose} title={t.id ? `Edit ${t.name}` : tr('New leave type')} footer={<><Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
+    <Modal open onClose={onClose} title={t.id ? tr('Edit {name}', { name: tr(t.name ?? '') }) : tr('New leave type')} footer={<><Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={tr('Name')} error={fieldError(save.error, 'name')}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={tr('Maternity leave')} /></Field>
         <Field label={tr('Code')} error={fieldError(save.error, 'code')}><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder={tr('maternity')} /></Field>
@@ -211,7 +211,7 @@ function CorrectionTypes() {
           </button>
         ))}
       </div>
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? `Edit ${edit.name}` : tr('New missed-punch type')} footer={<><Button onClick={() => setEdit(null)}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
+      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? tr('Edit {name}', { name: tr(edit.name ?? '') }) : tr('New missed-punch type')} footer={<><Button onClick={() => setEdit(null)}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={tr('Name')} error={fieldError(save.error, 'name')}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={tr('Client visit')} /></Field>
           <Field label={tr('Code')} error={fieldError(save.error, 'code')}><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder={tr('visit')} /></Field>

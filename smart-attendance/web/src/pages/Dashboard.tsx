@@ -180,7 +180,7 @@ export function DashboardPage() {
                   <Avatar name={p.user.name} size={34} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium text-ink">{p.user.name}</div>
-                    <div className="truncate text-xs text-muted">{p.leave?.name ?? p.holiday ?? p.user.position}</div>
+                    <div className="truncate text-xs text-muted">{p.leave ? tr(p.leave.name) : (p.holiday ?? p.user.position)}</div>
                   </div>
                   <Chip tone={meta.tone}>{meta.label}</Chip>
                 </div>

@@ -134,7 +134,7 @@ function TimetableModal({ t, onClose }: { t: Partial<Timetable>; onClose: () => 
   const remove = useAction(() => api(`/timetables/${t.id}`, { method: 'DELETE' }), { success: tr('Session removed.'), invalidate: [['timetables'], ['shifts']], onSuccess: onClose });
   const night = overnight(f);
   return (
-    <Modal open onClose={onClose} title={t.id ? `Edit ${tr(t.name ?? "")}` : tr('New session')} footer={<>{t.id && <Button variant="ghost" className="mr-auto text-red-600" icon={<Trash2 className="size-4" />} onClick={() => confirm(tr('Remove this session?')) && remove.mutate(undefined)}>{tr('Remove')}</Button>}<Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
+    <Modal open onClose={onClose} title={t.id ? tr('Edit {name}', { name: tr(t.name ?? '') }) : tr('New session')} footer={<>{t.id && <Button variant="ghost" className="mr-auto text-red-600" icon={<Trash2 className="size-4" />} onClick={() => confirm(tr('Remove this session?')) && remove.mutate(undefined)}>{tr('Remove')}</Button>}<Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={tr('Name')} className="sm:col-span-2" error={fieldError(save.error, 'name')}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={tr('Morning')} /></Field>
         <Field label={tr('Starts')} error={fieldError(save.error, 'start_time')}><Input type="time" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} /></Field>
@@ -172,7 +172,7 @@ function ShiftModal({ s, all, onClose }: { s: Partial<Shift>; all: Timetable[]; 
     return next;
   });
   return (
-    <Modal open onClose={onClose} width={640} title={s.id ? `Edit ${s.name}` : tr('New shift')} footer={<>{s.id && <Button variant="ghost" className="mr-auto text-red-600" icon={<Trash2 className="size-4" />} onClick={() => confirm(tr('Remove this shift?')) && remove.mutate(undefined)}>{tr('Remove')}</Button>}<Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save shift')}</Button></>}>
+    <Modal open onClose={onClose} width={640} title={s.id ? tr('Edit {name}', { name: tr(s.name ?? '') }) : tr('New shift')} footer={<>{s.id && <Button variant="ghost" className="mr-auto text-red-600" icon={<Trash2 className="size-4" />} onClick={() => confirm(tr('Remove this shift?')) && remove.mutate(undefined)}>{tr('Remove')}</Button>}<Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save shift')}</Button></>}>
       <div className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
           <Field label={tr('Name')} error={fieldError(save.error, 'name')}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={tr('Standard 08:00–17:00')} /></Field>

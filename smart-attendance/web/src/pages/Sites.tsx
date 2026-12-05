@@ -108,7 +108,7 @@ function SiteModal({ site, onClose }: { site: Partial<Site>; onClose: () => void
       open
       onClose={onClose}
       width={720}
-      title={site.id ? `Edit ${site.name}` : tr('Add work site')}
+      title={site.id ? tr('Edit {name}', { name: site.name ?? '' }) : tr('Add work site')}
       footer={
         <>
           {site.id && <Button variant="ghost" className="mr-auto text-red-600" icon={<Trash2 className="size-4" />} onClick={() => confirm(tr('Remove this site?')) && remove.mutate(undefined)}>{tr('Remove')}</Button>}

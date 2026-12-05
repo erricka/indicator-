@@ -19,7 +19,7 @@ export default function OvertimeScreen() {
         <View style={{ gap: 10, marginTop: 4, paddingBottom: 72 }}>
           {list.data?.data.length === 0 && <Empty icon="timer-outline" title={tr('No overtime yet')} body={tr("Worked late? Send a request so it's counted.")} />}
           {list.data?.data.map((r) => (
-            <RequestRow key={r.id} title={`${fmt.short(r.minutes)} overtime`} detail={`${fmt.dayLabel(r.work_date)} · ${r.start_time}–${r.end_time}`} reason={r.reason} status={r.status}
+            <RequestRow key={r.id} title={tr('Overtime {time}', { time: fmt.short(r.minutes) })} detail={`${fmt.dayLabel(r.work_date)} · ${r.start_time}–${r.end_time}`} reason={r.reason} status={r.status}
               approver={r.approver?.name} decidedBy={r.decided_by?.name} note={r.response_note} createdAt={r.created_at} onCancel={() => cancel.mutate(r.id)} />
           ))}
         </View>

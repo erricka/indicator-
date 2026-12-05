@@ -97,7 +97,7 @@ export default function HistoryScreen() {
               <Chip label={tr(STATUS[open.status].label)} tone={STATUS[open.status].tone} />
               {open.shift && <Chip label={open.shift} icon="briefcase-outline" />}
             </View>
-            {open.punches.length === 0 && <AppText muted style={{ textAlign: 'center' }}>{open.holiday ?? open.leave?.name ?? tr('No check-ins on this day.')}</AppText>}
+            {open.punches.length === 0 && <AppText muted style={{ textAlign: 'center' }}>{open.holiday ?? (open.leave ? tr(open.leave.name) : tr('No check-ins on this day.'))}</AppText>}
             {open.punches.map((p, i) => (
               <View key={i} style={{ gap: 4 }}>
               <View style={styles.punch}>

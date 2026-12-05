@@ -23,6 +23,7 @@ import { useLiveLocation } from '@/lib/location/useLiveLocation';
 import { scanBus } from '@/lib/scan';
 import { colors, radius, shadow } from '@/theme';
 import { tr } from '@/lib/i18n';
+import { goBack } from '@/lib/nav';
 
 const WALK_M_PER_MIN = 80;
 
@@ -151,7 +152,7 @@ export default function CheckInScreen() {
     <View style={{ flex: 1, backgroundColor: colors.mapLand }}>
       <AttendanceMap areas={areas} fix={loc.fix} inside={inside} focusAreaId={nearest?.area.id} recenterSignal={recenter} insetTop={insets.top + 60} insetBottom={380} style={StyleSheet.absoluteFill} />
       <View style={[styles.topBar, { top: insets.top + 10 }]}>
-        <Pressable onPress={() => router.back()} style={styles.round} accessibilityLabel={tr('Back')}><Ionicons name="chevron-back" size={22} color={colors.text} /></Pressable>
+        <Pressable onPress={() => goBack()} style={styles.round} accessibilityLabel={tr('Back')}><Ionicons name="chevron-back" size={22} color={colors.text} /></Pressable>
         <View style={styles.pill}><AppText variant="label" weight="semibold" numberOfLines={2} style={{ textAlign: 'center' }}>{target ? `${tr(target.name)} · ${fmt.time12(target.start)}–${fmt.time12(target.end)}` : tr(isOut ? 'Clock Out' : 'Check in')}</AppText></View>
         <Pressable onPress={() => setRecenter((n) => n + 1)} style={styles.round} accessibilityLabel={tr('Re-centre map')}><Ionicons name="locate" size={20} color={colors.primary} /></Pressable>
       </View>
@@ -231,7 +232,7 @@ export default function CheckInScreen() {
             style={{ marginTop: 14 }}
           />
         ) : (
-          <Button title={tr('Back to home')} variant="secondary" onPress={() => router.back()} style={{ marginTop: 14 }} />
+          <Button title={tr('Back to home')} variant="secondary" onPress={() => goBack()} style={{ marginTop: 14 }} />
         )}
       </ScrollView>
 
@@ -253,7 +254,7 @@ export default function CheckInScreen() {
         </View>
       </Sheet>
 
-      <Sheet open={!!done} onClose={() => router.back()}>
+      <Sheet open={!!done} onClose={() => goBack()}>
         {done && (
           <View style={{ alignItems: 'center', gap: 6 }}>
             <View style={[styles.success, { backgroundColor: done.status === 'late' || done.status === 'early' ? colors.amberSoft : colors.greenSoft }]}>
@@ -264,7 +265,7 @@ export default function CheckInScreen() {
               {done.status === 'late' ? `Late by ${done.offset} min` : done.status === 'early' ? `${Math.abs(done.offset)} min before the end` : tr('On time')}
               {done.site ? ` · ${done.site}` : ''}
             </AppText>
-            <Button title={tr('Done')} onPress={() => router.back()} style={{ alignSelf: 'stretch', marginTop: 16 }} />
+            <Button title={tr('Done')} onPress={() => goBack()} style={{ alignSelf: 'stretch', marginTop: 16 }} />
           </View>
         )}
       </Sheet>

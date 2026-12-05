@@ -177,7 +177,7 @@ export function ReportsPage() {
         {wide && (
           <Select value={shiftId} onChange={(e) => reset(setShiftId)(e.target.value)} className="w-44" aria-label={tr('Shift')}>
             <option value="">{tr('All shifts')}</option>
-            {shifts.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {shifts.data?.map((s) => <option key={s.id} value={s.id}>{tr(s.name)}</option>)}
           </Select>
         )}
         <Select value={status} onChange={(e) => reset(setStatus)(e.target.value)} className="w-44" aria-label={tr('Status')}>
@@ -187,7 +187,7 @@ export function ReportsPage() {
         </Select>
         <Select value={leaveType} onChange={(e) => reset(setLeaveType)(e.target.value)} className="w-44" aria-label={tr('Leave type')}>
           <option value="">{tr('Any leave type')}</option>
-          {leaveTypes.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          {leaveTypes.data?.map((t) => <option key={t.id} value={t.id}>{tr(t.name)}</option>)}
         </Select>
         {filtered && <Button variant="ghost" icon={<X className="size-4" />} onClick={clear}>{tr('Clear filters')}</Button>}
       </div>
@@ -277,7 +277,7 @@ export function ReportsPage() {
                   <td className="px-4 py-3"><Person user={r.user} small /></td>
                   <td className="px-4 py-3">
                     <Chip tone={STATUS_META[r.status].tone}>{STATUS_META[r.status].label}</Chip>
-                    {r.leave && <div className="mt-1 text-xs text-muted">{r.leave.name}{r.leave.part !== 'full' ? ` · ${r.leave.part.toUpperCase()}` : ''}</div>}
+                    {r.leave && <div className="mt-1 text-xs text-muted">{tr(r.leave.name)}{r.leave.part !== 'full' ? ` · ${r.leave.part.toUpperCase()}` : ''}</div>}
                   </td>
                   <td className="px-4 py-3 text-[13px] text-ink-2 tabular-nums">
                     {r.punches.length ? r.punches.map((p, n) => (

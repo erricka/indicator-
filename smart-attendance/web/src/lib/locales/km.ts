@@ -216,6 +216,8 @@ export const km: Record<string, string> = {
   "Duration": "រយៈពេល",
   "Early": "ចេញមុន",
   "Edit": "កែសម្រួល",
+  "Edit {name}": "កែសម្រួល {name}",
+  "Edit {name} entitlement": "កែសម្រួលសិទ្ធិ {name}",
   "Edit attendance": "កែវត្តមាន",
   "Edit holiday": "កែថ្ងៃឈប់សម្រាក",
   "Edit time": "កែម៉ោង",

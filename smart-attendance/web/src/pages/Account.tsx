@@ -33,7 +33,7 @@ export function AccountPage() {
             <PhotoPicker<Me> name={u.name} src={u.avatar_url} endpoint="/me/photo" onSaved={(r) => qc.setQueryData(['me'], r)} />
             <div className="mt-4 text-xl font-semibold text-ink">{u.name}</div>
             <div className="text-sm text-muted">{u.position ?? '—'}</div>
-            <Chip tone="blue" className="mt-3 capitalize">{u.role}</Chip>
+            <Chip tone="blue" className="mt-3">{tr(u.role.charAt(0).toUpperCase() + u.role.slice(1))}</Chip>
           </div>
           <div className="mt-6 space-y-3 text-sm">
             <div className="flex items-center gap-3 text-ink-2"><ShieldCheck className="size-4 text-muted" /> {u.employee_code}</div>

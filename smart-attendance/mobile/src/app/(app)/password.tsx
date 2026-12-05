@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -7,6 +6,7 @@ import { api, sessionStore, signIn } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/queries';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { tr } from '@/lib/i18n';
+import { goBack } from '@/lib/nav';
 
 export default function PasswordScreen() {
   const { user } = useMe();
@@ -27,7 +27,7 @@ export default function PasswordScreen() {
       await signIn(sessionStore.get()?.company ?? '', user.employee_code, next);
       await reload();
       setDone(true);
-      setTimeout(() => router.back(), 900);
+      setTimeout(() => goBack('/profile'), 900);
     } catch (e) {
       setError(errorMessage(e));
     } finally {

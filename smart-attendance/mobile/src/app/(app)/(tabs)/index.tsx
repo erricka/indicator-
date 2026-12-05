@@ -132,7 +132,7 @@ export default function HomeScreen() {
           })}
         </View>
       )}
-      {today.data?.shift && <View style={{ marginTop: 16, alignItems: 'center' }}><Chip icon="briefcase-outline" label={today.data.shift.name} /></View>}
+      {today.data?.shift && <View style={{ marginTop: 16, alignItems: 'center' }}><Chip icon="briefcase-outline" label={tr(today.data.shift.name)} /></View>}
     </Screen>
   );
 }
