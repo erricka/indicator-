@@ -187,7 +187,7 @@ class AttendancePunchTest extends TestCase
         $api->getJson('/api/v1/attendance/today')->assertJsonPath('data.next.requires_reason', $late);
         if ($late) {
             $api->postJson('/api/v1/attendance/punch', $fields)->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
-            $api->postJson('/api/v1/attendance/punch', $fields + ['note' => "  "])->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
+            $api->postJson('/api/v1/attendance/punch', $fields + ['note' => '  '])->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
             $api->postJson('/api/v1/attendance/punch', $fields + ['note' => "\u{00A0}"])->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
         }
         $response = $api->postJson('/api/v1/attendance/punch', $fields + ($late ? ['note' => '  Traffic  '] : []))->assertCreated();
@@ -213,6 +213,17 @@ class AttendancePunchTest extends TestCase
         $api->getJson('/api/v1/attendance/history?month=2026-12')->assertJsonPath('data.1.punches.0.mode', 'remote');
         $this->actingAsTenantUser($admin)->getJson('/api/v1/attendance/history?month=2026-12')
             ->assertJsonPath('data.1.punches', []);
+    }
+
+    public function test_check_in_from_anywhere_still_applies_to_office_only_staff(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $staff->update(['attendance_rules' => ['allowed_modes' => ['office'], 'location_exempt' => true]]);
+        $this->at('2026-12-02 08:00');
+
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps(0, 9000))
+            ->assertCreated()->assertJsonPath('punch.verified_by', 'exempt');
+        $this->assertSame('office', AttendancePunch::query()->sole()->mode->value);
     }
 
     public function test_assigned_office_requires_geofence_even_on_office_wifi(): void

@@ -28,6 +28,7 @@ class LocationVerifier
     public function assignedMode(User $user): ?WorkMode
     {
         $modes = array_values((array) (($user->attendance_rules ?? [])['allowed_modes'] ?? []));
+
         return count($modes) === 1 ? WorkMode::tryFrom((string) $modes[0]) : null;
     }
 
@@ -43,6 +44,11 @@ class LocationVerifier
             throw new ApiException('MODE_NOT_ALLOWED', 'You are not set up for :mode check-in. Contact HR.', 403, ['mode' => __($mode->value)]);
         }
 
+        // HR's "can check in from anywhere" for this person wins over every place rule.
+        if (! empty($rules['location_exempt'])) {
+            return ['location' => null, 'distance' => null, 'verified_by' => 'exempt'];
+        }
+
         if ($this->assignedMode($user) === WorkMode::Office) {
             $sites = $this->sitesFor($user);
             if ($sites->isEmpty()) {
@@ -50,10 +56,6 @@ class LocationVerifier
             }
 
             return $this->byGps($sites, $fix);
-        }
-
-        if (! empty($rules['location_exempt'])) {
-            return ['location' => null, 'distance' => null, 'verified_by' => 'exempt'];
         }
 
         if ($mode !== WorkMode::Office) {

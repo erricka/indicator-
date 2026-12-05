@@ -21,6 +21,15 @@ class ApiException extends RuntimeException
         parent::__construct(__($message, array_map(fn ($v) => (string) $v, $replace)));
     }
 
+    /**
+     * Refusals such as "outside the area" are normal and would bury real problems
+     * in the server log, so only server-side failures (5xx) are logged.
+     */
+    public function report(): bool
+    {
+        return $this->status < 500;
+    }
+
     public function render(): JsonResponse
     {
         return response()->json(['error' => $this->errorCode, 'message' => $this->getMessage()], $this->status);
