@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # KHCOLO Atten in ONE container, for hosts that run a single service per app
-# (Render web services): nginx serves the HR web app and profile photos and passes
+# (Render web services): nginx serves the HR web app, the phone app's browser version
+# (/app) and profile photos and passes
 # /api to php-fpm, and the scheduler runs alongside. Build context: the repository
 # root (smart-attendance/). The Docker Compose set-up in ../docker runs the same
 # parts as separate containers instead.
@@ -12,6 +13,16 @@ RUN npm ci --no-audit --no-fund
 COPY web/ .
 ENV VITE_API_BASE=/api/v1
 RUN npm run build
+
+# The phone app's browser version, served at /app on the same address as the API, so
+# testers can try it on any phone before installing the real app. Debian, not Alpine:
+# some of the app's build tools ship no musl binaries.
+FROM node:22-bookworm-slim AS phone
+WORKDIR /app
+COPY mobile/package.json mobile/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY mobile/ .
+RUN EXPO_BASE_URL=/app EXPO_PUBLIC_API_URL=/api/v1 CI=1 npx expo export --platform web --output-dir dist
 
 FROM composer:2 AS vendor
 WORKDIR /app
@@ -43,6 +54,7 @@ RUN php artisan package:discover --ansi \
  && chown -R www-data:www-data storage bootstrap/cache
 
 COPY --from=web /app/dist /usr/share/khcolo-web
+COPY --from=phone /app/dist /usr/share/khcolo-web/app
 COPY infrastructure/render/nginx.conf /etc/nginx/http.d/default.conf
 COPY --chmod=0755 infrastructure/docker/entrypoint.sh /usr/local/bin/khcolo-entrypoint
 COPY --chmod=0755 infrastructure/render/serve.sh /usr/local/bin/khcolo-serve

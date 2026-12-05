@@ -52,6 +52,11 @@ case "${CONTAINER_ROLE:-api}" in
     if [ -n "${PLATFORM_OWNER_EMAIL:-}" ] && [ -n "${PLATFORM_OWNER_PASSWORD:-}" ]; then
       as_app php artisan platform:owner "$PLATFORM_OWNER_EMAIL" --name="${PLATFORM_OWNER_NAME:-Platform Owner}" --password="$PLATFORM_OWNER_PASSWORD" --if-missing
     fi
+    # Optional, for test servers: a demo company with staff and data to try the apps
+    # with (its sign-ins use the shared demo password, so never on a real server).
+    if [ -n "${DEMO_COMPANY:-}" ]; then
+      as_app php artisan demo:seed --code="$DEMO_COMPANY" --if-missing --without-owner || echo "WARNING: the demo company could not be created."
+    fi
     as_app php artisan storage:link >/dev/null 2>&1 || true
     ;;
   queue|scheduler)

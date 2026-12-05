@@ -38,7 +38,7 @@ use Throwable;
  * Creates a platform owner account and a demo company full of realistic
  * attendance, leave and request data, so every screen has something to show.
  */
-#[Signature('demo:seed {--code=demo : Company code for the demo tenant} {--fresh : Drop the demo company first if it exists}')]
+#[Signature('demo:seed {--code=demo : Company code for the demo tenant} {--fresh : Drop the demo company first if it exists} {--if-missing : Do nothing when the company already exists} {--without-owner : Skip the demo platform owner (its password is public, so never create it on a public server)}')]
 #[Description('Create a demo company with staff, a month of attendance and pending requests')]
 class SeedDemo extends Command
 {
@@ -58,7 +58,15 @@ class SeedDemo extends Command
         mt_srand(2026);
         $code = (string) $this->option('code');
 
-        $owner = SuperAdmin::query()->firstOrCreate(['email' => 'owner@khcolo.app'], ['name' => 'Platform Owner', 'password' => self::PASSWORD]);
+        if ($this->option('if-missing') && Tenant::query()->where('code', $code)->exists()) {
+            $this->components->info("Company “{$code}” already exists.");
+
+            return self::SUCCESS;
+        }
+
+        $owner = $this->option('without-owner')
+            ? null
+            : SuperAdmin::query()->firstOrCreate(['email' => 'owner@khcolo.app'], ['name' => 'Platform Owner', 'password' => self::PASSWORD]);
 
         if ($existing = Tenant::query()->where('code', $code)->first()) {
             if (! $this->option('fresh')) {
@@ -176,12 +184,12 @@ class SeedDemo extends Command
 
         $tenancy->end();
         $this->components->info("Demo company “{$tenant->name}” is ready ({$everyone->count()} people, {$punches} punches).");
-        $this->table(['Sign in as', 'Company', 'ID / email', 'Password'], [
-            ['Platform owner (super admin)', '—', $owner->email, self::PASSWORD],
+        $this->table(['Sign in as', 'Company', 'ID / email', 'Password'], array_values(array_filter([
+            $owner ? ['Platform owner (super admin)', '—', $owner->email, self::PASSWORD] : null,
             ['Company admin', $code, 'ADMIN1', self::PASSWORD],
             ['Supervisor (Operations head)', $code, 'KH-0242', self::PASSWORD],
             ['Staff', $code, 'KH-0241', self::PASSWORD],
-        ]);
+        ])));
 
         return self::SUCCESS;
     }

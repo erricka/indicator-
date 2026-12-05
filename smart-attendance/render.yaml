@@ -72,6 +72,11 @@ services:
         value: Platform Owner
       - key: PLATFORM_OWNER_PASSWORD
         generateValue: true
+      # Test servers only: creates the demo company (code "demo", ADMIN1 / KH-0241 /
+      # KH-0242, password demo1234) on start so the apps can be tried at once.
+      # Remove this before real staff use the server.
+      - key: DEMO_COMPANY
+        value: demo
 
 databases:
   - name: khcolo-atten-db
