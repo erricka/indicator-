@@ -23,6 +23,8 @@ COPY mobile/package.json mobile/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY mobile/ .
 RUN EXPO_BASE_URL=/app EXPO_PUBLIC_API_URL=/api/v1 CI=1 npx expo export --platform web --output-dir dist
+COPY infrastructure/render/phone-web-app.sh /usr/local/bin/phone-web-app
+RUN sh /usr/local/bin/phone-web-app dist assets/images/icon.png
 
 FROM composer:2 AS vendor
 WORKDIR /app
