@@ -75,11 +75,38 @@ export function useLiveLocation(active: boolean): LiveLocation {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
-  const requestPermission = useCallback(async () => {
-    setPermission('checking');
+  /** The browser's permission state, where it says (not every browser does). */
+  const refreshPermission = useCallback(async (): Promise<LocationPermission> => {
+    if (!supported) return 'blocked';
+    try {
+      const state = (await navigator.permissions?.query({ name: 'geolocation' }))?.state;
+      const next: LocationPermission = state === 'granted' ? 'granted' : state === 'denied' ? 'blocked' : 'undetermined';
+      setPermission(next);
+      return next;
+    } catch {
+      return 'undetermined';
+    }
+  }, [supported]);
+
+  /** Asks the browser for a position, which shows its permission prompt. */
+  const requestPermission = useCallback(async (): Promise<LocationPermission> => {
+    if (!supported) return 'blocked';
     setError(null);
+    const next = await new Promise<LocationPermission>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          latest.current = toFix(p);
+          setFix(latest.current);
+          resolve('granted');
+        },
+        (e) => resolve(e.code === e.PERMISSION_DENIED ? 'blocked' : 'granted'),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: FRESH_FIX_TIMEOUT_MS },
+      );
+    });
+    setPermission(next);
     setRetry((n) => n + 1);
-  }, []);
+    return next;
+  }, [supported]);
 
   const getFreshFix = useCallback(async (maxAccuracy = 50) => {
     const previous = latest.current;
@@ -106,6 +133,8 @@ export function useLiveLocation(active: boolean): LiveLocation {
     fix,
     error,
     requestPermission,
+    refreshPermission,
+    checkServices: async () => supported,
     getFreshFix,
     openSettings: retryNow,
     enableServices: async () => retryNow(),

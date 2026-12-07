@@ -17,6 +17,7 @@ import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, keys, useToday } from '@/lib/api/queries';
 import type { AllowedArea, Today, WorkMode } from '@/lib/api/types';
 import { checkinRule, minutesUntil } from '@/lib/attendance';
+import { confirmAction, showMessage } from '@/lib/dialog';
 import { fmt } from '@/lib/format';
 import { formatDistance, measureAll } from '@/lib/geo/geofence';
 import { useLiveLocation } from '@/lib/location/useLiveLocation';
@@ -104,6 +105,52 @@ function CheckInFlow() {
   // Without GPS, companies that accept the office network still let people check in.
   const locationOff = loc.permission === 'denied' || loc.permission === 'blocked' || (loc.fix === null && loc.error !== null);
   const networkCheckIn = onSiteRequired && locationOff && rule.networkAlone;
+  // A QR scan can stand in for GPS where the company allows it; otherwise the punch carries a GPS reading.
+  const needsGps = !onSiteRequired || (rule.methods.includes('gps') && !(qr && rule.qrAlternative));
+
+  /** How to switch location back on once the phone no longer shows the prompt. */
+  const askToOpenSettings = () => confirmAction(
+    tr('Location Access Required'),
+    Platform.OS === 'ios'
+      ? tr('Location access is off for KHCOLO Attendance. Open Settings, tap Location and choose "While Using the App", then come back to clock in.')
+      : tr('Location access is off for KHCOLO Attendance. Open Settings, tap Permissions, then Location, and choose "Allow only while using the app", then come back to clock in.'),
+    tr('Open Settings'),
+    loc.openSettings,
+  );
+
+  /**
+   * Explains why location is needed and shows the phone's own prompt; points to
+   * Settings when the prompt can no longer be shown, and asks to turn GPS on.
+   * Resolves true only when location can be read now; `then` runs once it is allowed.
+   */
+  const askForLocation = async (then?: () => void): Promise<boolean> => {
+    const permission = await loc.refreshPermission();
+    if (permission === 'granted') {
+      if (await loc.checkServices()) return true;
+      confirmAction(tr('Location is turned off'), tr('Turn on Location (GPS) on your phone to clock in, then try again.'), tr('Turn on'), () => void loc.enableServices());
+      return false;
+    }
+    if (permission === 'blocked') {
+      askToOpenSettings();
+      return false;
+    }
+    confirmAction(
+      tr('Location Access Required'),
+      tr('KHCOLO Attendance needs your location to record your clock-in accurately and verify your workplace attendance. Please allow location access to continue.'),
+      tr('Allow Location'),
+      () => void loc.requestPermission().then(async (next) => {
+        if (next === 'granted') {
+          if (await loc.checkServices()) then?.();
+          else confirmAction(tr('Location is turned off'), tr('Turn on Location (GPS) on your phone to clock in, then try again.'), tr('Turn on'), () => void loc.enableServices());
+        } else if (next === 'blocked') {
+          askToOpenSettings();
+        } else {
+          showMessage(tr('Location is needed to clock in'), tr('You did not allow location, so you cannot clock in. Tap the button again to allow it.'));
+        }
+      }),
+    );
+    return false;
+  };
 
   const punch = async () => {
     if (!t || !next?.open || (reasonRequired && !reason.trim()) || punching.current) return;
@@ -111,8 +158,9 @@ function CheckInFlow() {
     setBusy(true);
     setError(null);
     try {
-      const needsGps = !onSiteRequired || (rule.methods.includes('gps') && !(qr && rule.qrAlternative));
       const fix = needsGps ? await loc.getFreshFix(t.rules.max_gps_accuracy_meters).catch(() => null) : loc.fix;
+      // No reading in time: never send a punch without one, unless the office network is enough.
+      if (needsGps && !fix && !(onSiteRequired && rule.networkAlone)) throw new Error(tr('Could not get a GPS fix. Move to an open area and try again.'));
       const fields: Record<string, string | number | boolean | null | undefined> = {
         mode, note: reasonRequired ? reason.trim() : undefined, latitude: fix?.latitude, longitude: fix?.longitude, accuracy: fix?.accuracy, mocked: fix?.mocked ?? false, timestamp: fix?.timestamp,
         expected_type: next.type, expected_timetable_id: next.timetable_id ?? undefined, qr: qr ?? undefined, device: `${Device.modelName ?? Platform.OS}`,
@@ -159,7 +207,9 @@ function CheckInFlow() {
     if (isOut) setCheckoutToConfirm(actionKey);
     else void punch();
   };
-  const onMain = async () => {
+  const onMain = async (): Promise<void> => {
+    // Location first: explained, then the phone's own prompt. Without it there is no punch.
+    if (needsGps && !networkCheckIn && !(await askForLocation(() => void onMain()))) return;
     if (bioRequired && !bioFresh && !(await verify())) return;
     // Late: ask why first. The reason goes with the punch and to the supervisor.
     if (reasonRequired && !reason.trim()) {
@@ -261,9 +311,9 @@ function CheckInFlow() {
           {notice && (
             <View style={[styles.notice, { backgroundColor: noticeColors[0] }]}>
               <AppText variant="label" weight="regular" color={noticeColors[1]}>{notice.text}</AppText>
-              {loc.permission === 'undetermined' && <Button title={tr('Allow location')} variant="secondary" icon="navigate-outline" onPress={loc.requestPermission} style={{ marginTop: 8 }} />}
+              {loc.permission === 'undetermined' && <Button title={tr('Allow Location')} variant="secondary" icon="navigate-outline" onPress={() => void askForLocation()} style={{ marginTop: 8 }} />}
               {locationBlocked && !networkCheckIn && (
-                <Button title={tr(Platform.OS === 'web' ? 'Try again' : 'Open location settings')} variant="secondary" icon="navigate-outline" onPress={Platform.OS === 'web' ? loc.requestPermission : loc.openSettings} style={{ marginTop: 8 }} />
+                <Button title={tr(Platform.OS === 'web' ? 'Try again' : 'Open location settings')} variant="secondary" icon="navigate-outline" onPress={Platform.OS === 'web' ? () => void loc.requestPermission() : askToOpenSettings} style={{ marginTop: 8 }} />
               )}
             </View>
           )}

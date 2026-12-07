@@ -13,7 +13,12 @@ export type LiveLocation = {
   /** Latest position from the live watch; for display only. */
   fix: LocationFix | null;
   error: string | null;
-  requestPermission(): Promise<void>;
+  /** Shows the system permission prompt when it may still be shown; resolves to the new state. */
+  requestPermission(): Promise<LocationPermission>;
+  /** Reads the permission afresh (it can change in Settings at any time). */
+  refreshPermission(): Promise<LocationPermission>;
+  /** Whether location services (GPS) are on right now. */
+  checkServices(): Promise<boolean>;
   /** A brand-new, highest-accuracy reading for a check-in/out. Throws when none is available. */
   getFreshFix(maxAccuracy?: number): Promise<LocationFix>;
   openSettings(): void;
@@ -104,17 +109,33 @@ export function useLiveLocation(active: boolean): LiveLocation {
     };
   }, [active, permission, retry]);
 
-  const requestPermission = useCallback(async () => {
+  const requestPermission = useCallback(async (): Promise<LocationPermission> => {
     try {
       const current = await Location.getForegroundPermissionsAsync();
-      if (current.granted || !current.canAskAgain) {
-        setPermission(permissionFrom(current));
-        return;
-      }
-      setPermission(permissionFrom(await Location.requestForegroundPermissionsAsync()));
+      const next = current.granted || !current.canAskAgain ? permissionFrom(current) : permissionFrom(await Location.requestForegroundPermissionsAsync());
+      setPermission(next);
+      return next;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to request location permission.');
+      return 'denied';
     }
+  }, []);
+
+  const refreshPermission = useCallback(async (): Promise<LocationPermission> => {
+    try {
+      const next = permissionFrom(await Location.getForegroundPermissionsAsync());
+      setPermission(next);
+      return next;
+    } catch {
+      return 'undetermined';
+    }
+  }, []);
+
+  const checkServices = useCallback(async () => {
+    const enabled = await Location.hasServicesEnabledAsync().catch(() => true);
+    setServicesEnabled(enabled);
+    if (enabled) setRetry((n) => n + 1);
+    return enabled;
   }, []);
 
   const getFreshFix = useCallback(async (maxAccuracy = 50) => {
@@ -156,5 +177,5 @@ export function useLiveLocation(active: boolean): LiveLocation {
     openSettings();
   }, [openSettings]);
 
-  return { permission, servicesEnabled, fix, error, requestPermission, getFreshFix, openSettings, enableServices };
+  return { permission, servicesEnabled, fix, error, requestPermission, refreshPermission, checkServices, getFreshFix, openSettings, enableServices };
 }
