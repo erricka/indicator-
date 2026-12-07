@@ -84,6 +84,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="sign-in" />
         <Stack.Screen name="forgot-password" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="verify-phone" options={{ animation: 'slide_from_right', gestureEnabled: false }} />
       </Stack.Protected>
       <Stack.Protected guard={status === 'locked'}>
         <Stack.Screen name="unlock" />

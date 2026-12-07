@@ -8,7 +8,9 @@ import { AppText } from '@/components/ui/AppText';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { Banner, Button, Field, Input } from '@/components/ui/kit';
 import { config } from '@/config';
+import { ApiError, type PhoneCheck } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/queries';
+import { phoneCheckStore } from '@/lib/auth/phoneCheckStore';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { openInviteScan, parseInvite, scanBus } from '@/lib/scan';
 import { secureStorage } from '@/lib/storage/secureStorage';
@@ -46,6 +48,13 @@ export default function SignInScreen() {
       await signIn(company, username, password);
       secureStorage.set(LAST_COMPANY, company.trim().toLowerCase()).catch(() => undefined);
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'phone_check_required') {
+        // First sign-in on this phone: wait for the text sent to the profile's number.
+        secureStorage.set(LAST_COMPANY, company.trim().toLowerCase()).catch(() => undefined);
+        phoneCheckStore.set({ ...(e.data as unknown as PhoneCheck), message: e.message, company: company.trim().toLowerCase() });
+        router.push('/verify-phone');
+        return;
+      }
       setError(errorMessage(e));
     } finally {
       setBusy(false);

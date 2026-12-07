@@ -7,12 +7,14 @@ use App\Enums\Role;
 use App\Models\Concerns\Audited;
 use App\Models\Concerns\StoresTimesInUtc;
 use App\Services\EmploymentHistory;
+use App\Support\PhoneNumber;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Connection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -74,6 +76,16 @@ class User extends Authenticatable implements HasLocalePreference
     /**
      * @return array<string, string>
      */
+    /**
+     * Phone numbers are stored in international form (+855…), however they were typed.
+     *
+     * @return Attribute<?string, ?string>
+     */
+    protected function phone(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value) => PhoneNumber::normalize($value));
+    }
+
     protected function casts(): array
     {
         return [

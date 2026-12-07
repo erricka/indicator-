@@ -47,6 +47,8 @@ class JwtAuthenticator
         }
 
         $this->tenancy->initialize($tenant);
+        // Set when this session began on a phone that confirmed the profile's number.
+        $request->attributes->set('phone_verified', (bool) ($claims->pv ?? false));
 
         return User::query()->active()->find($claims->sub);
     }

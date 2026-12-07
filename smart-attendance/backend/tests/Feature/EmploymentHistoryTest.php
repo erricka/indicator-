@@ -18,7 +18,7 @@ class EmploymentHistoryTest extends TestCase
         $this->at('2026-12-10 09:00');
         $api = $this->actingAsTenantUser($admin);
         $id = $api->postJson('/api/v1/employees', [
-            'employee_code' => 'KH-0400', 'name' => 'Rithy Sok', 'department_id' => $operations->id, 'position' => 'Driver', 'hire_date' => '2025-03-01',
+            'employee_code' => 'KH-0400', 'phone' => '012 000 101', 'name' => 'Rithy Sok', 'department_id' => $operations->id, 'position' => 'Driver', 'hire_date' => '2025-03-01',
         ])->assertCreated()->json('data.id');
         $sales = Department::factory()->create(['name' => 'Sales']);
 

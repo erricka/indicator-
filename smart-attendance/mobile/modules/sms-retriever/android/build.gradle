@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.khcolo.atten'
+version = '1.0.0'
+
+expoModule {
+  v2 true
+}
+
+android {
+  namespace "expo.modules.smsretriever"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Google's SMS Retriever: reads the one sign-in text meant for this app, no SMS permission needed.
+  implementation 'com.google.android.gms:play-services-auth-api-phone:18.1.0'
+}

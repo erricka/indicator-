@@ -1,0 +1,9 @@
+expo.modules.smsretriever.sms-retriever-pngs-0 /home/user/indicator-/smart-attendance/mobile/modules/sms-retriever/android/build/generated/res/pngs/release
+expo.modules.smsretriever.sms-retriever-updated_navigation_xml-1 /home/user/indicator-/smart-attendance/mobile/modules/sms-retriever/android/build/generated/updated_navigation_xml/release
+expo.modules.smsretriever.sms-retriever-mergeReleaseResources-2 /home/user/indicator-/smart-attendance/mobile/modules/sms-retriever/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+expo.modules.smsretriever.sms-retriever-mergeReleaseResources-3 /home/user/indicator-/smart-attendance/mobile/modules/sms-retriever/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+expo.modules.smsretriever.sms-retriever-release-4 /home/user/indicator-/smart-attendance/mobile/modules/sms-retriever/android/build/intermediates/merged_res/release/mergeReleaseResources
+expo.modules.smsretriever.sms-retriever-release-5 /home/user/indicator-/smart-attendance/mobile/modules/sms-retriever/android/build/intermediates/packaged_res/release/packageReleaseResources
+expo.modules.smsretriever.sms-retriever-main-6 /home/user/indicator-/smart-attendance/mobile/modules/sms-retriever/android/src/main/res
+expo.modules.smsretriever.sms-retriever-release-7 /home/user/indicator-/smart-attendance/mobile/modules/sms-retriever/android/src/release/res
+gradleHome-0 /root/.gradle

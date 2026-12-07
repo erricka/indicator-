@@ -2,6 +2,8 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 
 import { config } from '@/config';
+import { deviceId } from '@/lib/auth/deviceId';
+import { smsRetriever } from '@/lib/auth/smsRetriever';
 import { getLang } from '@/lib/i18n';
 import { secureStorage } from '@/lib/storage/secureStorage';
 
@@ -19,6 +21,8 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public errors: Record<string, string[]> = {},
+    /** The whole error body, for answers that carry more than a message. */
+    public data: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -51,32 +55,64 @@ export const sessionStore = {
 };
 
 async function toError(res: Response): Promise<ApiError> {
-  let body: { error?: string; message?: string; errors?: Record<string, string[]> } = {};
+  let body: { error?: string; message?: string; errors?: Record<string, string[]> } & Record<string, unknown> = {};
   try {
     body = await res.json();
   } catch {
     /* not JSON */
   }
   const first = body.errors ? Object.values(body.errors)[0]?.[0] : undefined;
-  return new ApiError(res.status, body.error ?? String(res.status), first ?? body.message ?? 'Something went wrong.', body.errors ?? {});
+  return new ApiError(res.status, body.error ?? String(res.status), first ?? body.message ?? 'Something went wrong.', body.errors ?? {}, body);
 }
 
 type TokenResponse = { access_token: string; refresh_token: string; expires_in: number };
 
-export async function signIn(company: string, username: string, password: string) {
-  let res: Response;
+/** The first sign-in on a phone: a text with a code went to the profile's number. */
+export type PhoneCheck = { challenge: string; phone_hint: string; code_length: number; resend_in: number; expires_in: number; message: string };
+
+async function post(path: string, body: unknown): Promise<Response> {
   try {
-    res = await fetch(`${config.apiUrl}/auth/token`, {
+    return await fetch(`${config.apiUrl}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Language': getLang() },
-      body: JSON.stringify({ grant_type: 'password', company, username, password, client: 'mobile' }),
+      body: JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'network', "Can't reach the server. Check your internet connection.");
   }
+}
+
+async function startSession(res: Response, company: string) {
   if (!res.ok) throw await toError(res);
   const data = (await res.json()) as TokenResponse;
   await sessionStore.save({ access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + data.expires_in * 1000, company });
+}
+
+/**
+ * Throws an ApiError with code "phone_check_required" (its `data` is a PhoneCheck)
+ * when this phone must first confirm the profile's number.
+ */
+export async function signIn(company: string, username: string, password: string) {
+  // Android: listen before asking, so a text that arrives quickly is not missed.
+  if (smsRetriever.available()) await smsRetriever.start();
+  const res = await post('/auth/token', {
+    grant_type: 'password', company, username, password, client: 'mobile',
+    device_id: await deviceId(), platform: Platform.OS === 'android' || Platform.OS === 'ios' ? Platform.OS : 'web',
+    app_hash: smsRetriever.appHash() ?? undefined,
+  });
+  await startSession(res, company);
+}
+
+/** Second step: the code from the text (read by the phone itself, never typed). */
+export async function verifyPhone(company: string, challenge: string, code: string) {
+  await startSession(await post('/auth/phone/verify', { challenge, code }), company);
+}
+
+export async function resendPhoneCode(challenge: string): Promise<PhoneCheck> {
+  if (smsRetriever.available()) await smsRetriever.start();
+  const res = await post('/auth/phone/resend', { challenge });
+  if (!res.ok) throw await toError(res);
+  return (await res.json()) as PhoneCheck;
 }
 
 async function refresh(): Promise<Session | null> {
@@ -159,7 +195,15 @@ async function send(path: string, opts: Options, retry = true): Promise<Response
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
   const res = await send(path, opts);
-  if (!res.ok) throw await toError(res);
+  if (!res.ok) {
+    const error = await toError(res);
+    if (error.code === 'PHONE_CHECK_REQUIRED') {
+      // This session began before the phone check: sign in again to confirm the number.
+      await sessionStore.save(null);
+      onSignedOut?.();
+    }
+    throw error;
+  }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

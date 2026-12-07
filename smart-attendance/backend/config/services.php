@@ -45,4 +45,23 @@ return [
         'access_token' => env('EXPO_ACCESS_TOKEN'),
     ],
 
+    // Text messages (sign-in codes). SMS_DRIVER: twilio, or log for local testing.
+    'sms' => [
+        'driver' => env('SMS_DRIVER'),
+        'default_country_code' => env('SMS_DEFAULT_COUNTRY_CODE', '855'),
+        'twilio' => [
+            'sid' => env('TWILIO_ACCOUNT_SID'),
+            'token' => env('TWILIO_AUTH_TOKEN'),
+            'from' => env('TWILIO_FROM'),
+            'messaging_service' => env('TWILIO_MESSAGING_SERVICE_SID'),
+        ],
+    ],
+
+    // The phone app's first sign-in on a phone must receive a text on the
+    // profile's number. Works only once SMS_DRIVER is set.
+    'phone_check' => [
+        'enabled' => (bool) env('PHONE_CHECK', true),
+        'skip_companies' => env('PHONE_CHECK_SKIP_COMPANIES', ''),
+    ],
+
 ];

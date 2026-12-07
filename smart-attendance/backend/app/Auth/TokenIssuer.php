@@ -22,7 +22,7 @@ class TokenIssuer
     /**
      * @return array{access_token: string, token_type: string, expires_in: int, refresh_token: string}
      */
-    public function forTenantUser(Tenant $tenant, User $user, ?string $client, ?string $ip, ?string $userAgent, ?string $familyId = null): array
+    public function forTenantUser(Tenant $tenant, User $user, ?string $client, ?string $ip, ?string $userAgent, ?string $familyId = null, ?string $deviceHash = null): array
     {
         $access = $this->jwt->issue([
             'sub' => (string) $user->id,
@@ -31,9 +31,9 @@ class TokenIssuer
             'tcode' => $tenant->code,
             'role' => $user->role->value,
             'name' => $user->name,
-        ]);
+        ] + ($deviceHash !== null ? ['pv' => true] : []));
 
-        return $this->response($access, $this->newRefreshToken('tenant', $tenant->id, $user->id, $client, $ip, $userAgent, $familyId));
+        return $this->response($access, $this->newRefreshToken('tenant', $tenant->id, $user->id, $client, $ip, $userAgent, $familyId, $deviceHash));
     }
 
     /**
@@ -112,7 +112,7 @@ class TokenIssuer
         RefreshToken::on($connection)->where('user_id', $userId)->whereNull('revoked_at')->update(['revoked_at' => now()]);
     }
 
-    private function newRefreshToken(string $connection, string $scope, int $userId, ?string $client, ?string $ip, ?string $userAgent, ?string $familyId): string
+    private function newRefreshToken(string $connection, string $scope, int $userId, ?string $client, ?string $ip, ?string $userAgent, ?string $familyId, ?string $deviceHash = null): string
     {
         $secret = Str::random(64);
         RefreshToken::on($connection)->create([
@@ -123,7 +123,7 @@ class TokenIssuer
             'client' => $client,
             'ip' => $ip,
             'user_agent' => $userAgent !== null ? Str::limit($userAgent, 250, '') : null,
-        ]);
+        ] + ($deviceHash !== null ? ['device_hash' => $deviceHash] : []));
 
         return $scope.'.'.$secret;
     }

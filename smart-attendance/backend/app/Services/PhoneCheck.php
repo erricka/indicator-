@@ -1,0 +1,220 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\ApiException;
+use App\Models\Tenant;
+use App\Models\TrustedDevice;
+use App\Models\User;
+use App\Services\Sms\SmsGateway;
+use App\Support\PhoneNumber;
+use App\Tenancy\TenantManager;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Proves that a phone holds the number on the person's profile before the
+ * phone app may sign in on it. The first sign-in on a phone texts a code to
+ * that number; the app reads the text itself (it cannot be typed in) and
+ * sends the code back. From then on that phone is trusted.
+ */
+class PhoneCheck
+{
+    public const CODE_LENGTH = 6;
+
+    public const LIFETIME_MINUTES = 10;
+
+    public const RESEND_AFTER_SECONDS = 30;
+
+    private const MAX_ATTEMPTS = 5;
+
+    private const MAX_SENDS = 4;
+
+    public function __construct(private TenantManager $tenancy, private ?SmsGateway $sms = null) {}
+
+    /**
+     * On when texts can be sent and the check is not switched off (PHONE_CHECK=false)
+     * or skipped for the company (PHONE_CHECK_SKIP_COMPANIES=demo,…).
+     */
+    public function enabled(): bool
+    {
+        if ($this->sms === null || ! config('services.phone_check.enabled')) {
+            return false;
+        }
+        $skip = array_filter(array_map('trim', explode(',', mb_strtolower((string) config('services.phone_check.skip_companies')))));
+
+        $tenant = $this->tenancy->current();
+
+        return $tenant === null || ! in_array($tenant->code, $skip, true);
+    }
+
+    public static function hashDevice(string $deviceId): string
+    {
+        return hash('sha256', $deviceId);
+    }
+
+    /**
+     * The trusted record for this phone, if it confirmed the number now on the profile.
+     */
+    public function trusted(User $user, string $deviceHash): ?TrustedDevice
+    {
+        $device = TrustedDevice::query()->where('user_id', $user->id)->where('device_hash', $deviceHash)->first();
+        if ($device === null || $device->phone !== PhoneNumber::normalize($user->phone)) {
+            return null;
+        }
+        $device->forceFill(['last_used_at' => now()])->save();
+
+        return $device;
+    }
+
+    /**
+     * Texts a code to the profile number and returns what the app needs to wait for it.
+     *
+     * @return array{challenge: string, phone_hint: string, code_length: int, resend_in: int, expires_in: int}
+     */
+    public function start(User $user, string $deviceHash, ?string $platform, ?string $appHash): array
+    {
+        $phone = PhoneNumber::normalize($user->phone);
+        if ($phone === null) {
+            throw new ApiException('phone_missing', 'There is no phone number on your profile. Ask HR to add it, then sign in again.', 403);
+        }
+        $challenge = Str::random(48);
+        $state = [
+            'tenant_id' => $this->tenancy->tenant()->id, 'user_id' => $user->id, 'device_hash' => $deviceHash,
+            'platform' => $platform, 'phone' => $phone, 'app_hash' => $appHash, 'attempts' => 0, 'sends' => 0,
+        ];
+
+        return $this->send($challenge, $state);
+    }
+
+    /**
+     * @return array{challenge: string, phone_hint: string, code_length: int, resend_in: int, expires_in: int}
+     */
+    public function resend(string $challenge): array
+    {
+        $state = $this->load($challenge);
+        $wait = (int) ($state['sent_at'] + self::RESEND_AFTER_SECONDS - now()->getTimestamp());
+        if ($wait > 0) {
+            throw new ApiException('TOO_SOON', 'Please wait :seconds seconds before asking for another code.', 429, ['seconds' => $wait]);
+        }
+        if ($state['sends'] >= self::MAX_SENDS) {
+            Cache::forget($this->key($challenge));
+            throw new ApiException('TOO_MANY_CODES', 'Too many codes were sent. Sign in again in a few minutes.', 429);
+        }
+
+        return $this->send($challenge, $state);
+    }
+
+    /**
+     * Checks the code. On success the phone becomes trusted and the person is returned
+     * (the company database is already selected).
+     *
+     * @return array{user: User, device_hash: string}
+     */
+    public function verify(string $challenge, string $code): array
+    {
+        $state = $this->load($challenge);
+        $user = User::query()->active()->find($state['user_id']);
+        if ($user === null || PhoneNumber::normalize($user->phone) !== $state['phone']) {
+            Cache::forget($this->key($challenge));
+            throw new ApiException('INVALID_CHALLENGE', 'This sign-in has expired. Please sign in again.', 410);
+        }
+        if (! Hash::check($code, $state['code_hash'])) {
+            $state['attempts']++;
+            if ($state['attempts'] >= self::MAX_ATTEMPTS) {
+                Cache::forget($this->key($challenge));
+                throw new ApiException('INVALID_CHALLENGE', 'This sign-in has expired. Please sign in again.', 410);
+            }
+            Cache::put($this->key($challenge), $state, now()->addMinutes(self::LIFETIME_MINUTES));
+            throw new ApiException('INVALID_CODE', 'That code is wrong or has expired. Ask for a new one.');
+        }
+        Cache::forget($this->key($challenge));
+
+        TrustedDevice::query()->updateOrCreate(
+            ['user_id' => $user->id, 'device_hash' => $state['device_hash']],
+            ['platform' => $state['platform'], 'phone' => $state['phone'], 'verified_at' => now(), 'last_used_at' => now()],
+        );
+        app(AuditTrail::class)->record('employee.phone_verified', $user);
+
+        return ['user' => $user, 'device_hash' => $state['device_hash']];
+    }
+
+    /**
+     * After HR changes someone's number, their phones must confirm the new one.
+     */
+    public function forget(User $user): void
+    {
+        TrustedDevice::query()->where('user_id', $user->id)->delete();
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     * @return array{challenge: string, phone_hint: string, code_length: int, resend_in: int, expires_in: int}
+     */
+    private function send(string $challenge, array $state): array
+    {
+        $code = str_pad((string) random_int(0, 10 ** self::CODE_LENGTH - 1), self::CODE_LENGTH, '0', STR_PAD_LEFT);
+        try {
+            $this->sms?->send($state['phone'], $this->message($code, $state['app_hash'] ?? null));
+        } catch (Throwable $e) {
+            report($e);
+            throw new ApiException('SMS_FAILED', 'We could not send a text to your phone right now. Please try again in a minute.', 503);
+        }
+        $state = ['code_hash' => Hash::make($code), 'sent_at' => now()->getTimestamp(), 'sends' => $state['sends'] + 1] + $state;
+        Cache::put($this->key($challenge), $state, now()->addMinutes(self::LIFETIME_MINUTES));
+
+        return [
+            'challenge' => $challenge,
+            'phone_hint' => PhoneNumber::mask($state['phone']),
+            'code_length' => self::CODE_LENGTH,
+            'resend_in' => self::RESEND_AFTER_SECONDS,
+            'expires_in' => self::LIFETIME_MINUTES * 60,
+        ];
+    }
+
+    /**
+     * Written so phones fill the code in by themselves: Android's SMS Retriever
+     * looks for the app's 11-character hash, and the last line is the web
+     * one-time-code format that browsers (and iPhone autofill) match to this site.
+     */
+    private function message(string $code, ?string $appHash): string
+    {
+        $brand = (string) config('app.name');
+        $host = parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost';
+        $lines = ["{$brand}: your sign-in code is {$code}. Do not share it."];
+        if ($appHash) {
+            $lines[] = $appHash;
+        }
+        $lines[] = '';
+        $lines[] = "@{$host} #{$code}";
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function load(string $challenge): array
+    {
+        $state = Cache::get($this->key($challenge));
+        if (! is_array($state)) {
+            throw new ApiException('INVALID_CHALLENGE', 'This sign-in has expired. Please sign in again.', 410);
+        }
+        if ($this->tenancy->current()?->id !== $state['tenant_id']) {
+            $tenant = Tenant::query()->find($state['tenant_id']);
+            if ($tenant === null || ! $tenant->isActive()) {
+                throw new ApiException('INVALID_CHALLENGE', 'This sign-in has expired. Please sign in again.', 410);
+            }
+            $this->tenancy->initialize($tenant);
+        }
+
+        return $state;
+    }
+
+    private function key(string $challenge): string
+    {
+        return 'phone-check:'.hash('sha256', $challenge);
+    }
+}

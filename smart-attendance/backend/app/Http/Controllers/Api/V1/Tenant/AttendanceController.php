@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1\Tenant;
 
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Services\AttendanceService;
+use App\Services\PhoneCheck;
 use App\Services\ReportService;
 use App\Services\TenantSettings;
 use App\Services\WorkCalendar;
@@ -48,6 +50,10 @@ class AttendanceController extends Controller
             'selfie' => ['nullable', 'image', 'max:4096'],
             'selfie_key' => ['nullable', 'string', 'max:255'],
         ]);
+        if (! $request->attributes->get('phone_verified') && app(PhoneCheck::class)->enabled()) {
+            // Check-ins only count from a phone that confirmed the person's own number.
+            throw new ApiException('PHONE_CHECK_REQUIRED', 'Sign in again on your phone so we can confirm your phone number.', 403);
+        }
         $punch = $this->attendance->punch($request->user(), $data, $request->ip(), $request->file('selfie') ?? $data['selfie_key'] ?? null);
 
         return response()->json([

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
  * Hashed, rotating refresh token. Stored in the tenant database for staff and
  * in the central database for super admins (pick the connection with `on()`).
  */
-#[Fillable(['user_id', 'token_hash', 'family_id', 'expires_at', 'revoked_at', 'client', 'ip', 'user_agent'])]
+#[Fillable(['user_id', 'token_hash', 'family_id', 'expires_at', 'revoked_at', 'client', 'ip', 'user_agent', 'device_hash'])]
 class RefreshToken extends Model
 {
     /**

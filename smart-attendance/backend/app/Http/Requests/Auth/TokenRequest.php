@@ -28,6 +28,11 @@ class TokenRequest extends FormRequest
             'password' => ['required_if:grant_type,password', 'nullable', 'string', 'max:255'],
             'refresh_token' => ['required_if:grant_type,refresh_token', 'nullable', 'string', 'max:200'],
             'client' => ['nullable', Rule::in(['web', 'mobile'])],
+            // Phone app only: a random ID the app keeps for this phone, and Android's
+            // SMS Retriever hash so the sign-in text reaches the app by itself.
+            'device_id' => ['nullable', 'string', 'min:16', 'max:100'],
+            'platform' => ['nullable', Rule::in(['android', 'ios', 'web'])],
+            'app_hash' => ['nullable', 'string', 'regex:/^[A-Za-z0-9+\/]{11}$/'],
         ];
     }
 }

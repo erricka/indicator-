@@ -56,6 +56,12 @@ services:
       # Only Render's proxy reaches the service; trust it so punches record the real IP.
       - key: TRUSTED_PROXIES
         value: "*"
+      # Phone check: once texts can be sent (SMS_DRIVER=twilio with TWILIO_ACCOUNT_SID,
+      # TWILIO_AUTH_TOKEN and TWILIO_FROM or TWILIO_MESSAGING_SERVICE_SID), the phone
+      # app's first sign-in on each phone needs a text on the profile's number.
+      # The demo company has made-up numbers, so it is skipped.
+      - key: PHONE_CHECK_SKIP_COMPANIES
+        value: demo
       # Until a mail server is set (MAIL_MAILER=smtp, MAIL_HOST, MAIL_PORT, MAIL_USERNAME,
       # MAIL_PASSWORD), "Forgot password" asks HR instead of emailing a code.
       - key: MAIL_MAILER

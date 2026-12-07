@@ -14,7 +14,9 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\AuditTrail;
 use App\Services\PasswordReset;
+use App\Services\PhoneCheck;
 use App\Services\ProfilePhoto;
+use App\Support\PhoneNumber;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +26,7 @@ use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
 {
-    public function __construct(private TokenIssuer $tokens, private TenantManager $tenancy) {}
+    public function __construct(private TokenIssuer $tokens, private TenantManager $tenancy, private PhoneCheck $phoneCheck) {}
 
     /**
      * OAuth2 token endpoint (password and refresh_token grants).
@@ -74,6 +76,13 @@ class AuthController extends Controller
         ]);
         $user = $request->user();
         abort_if($user instanceof SuperAdmin, 422, 'Platform owners have no app profile.');
+        if (array_key_exists('phone', $data)) {
+            $data['phone'] = PhoneNumber::normalize($data['phone']);
+            if ($data['phone'] !== $user->phone && $this->phoneCheck->enabled()) {
+                // The number proves who is signing in on a phone, so only HR may change it.
+                throw new ApiException('PHONE_LOCKED', 'Ask HR to change your phone number.', 403);
+            }
+        }
         $user->forceFill($data)->save();
 
         return $this->me($request);
@@ -194,9 +203,52 @@ class AuthController extends Controller
         if ($user->status !== 'active') {
             return response()->json(['error' => 'account_disabled', 'message' => __('Your account is disabled. Contact HR.')], 403);
         }
+
+        $deviceHash = null;
+        if ($client === 'mobile' && $this->phoneCheck->enabled()) {
+            $deviceId = (string) $request->input('device_id', '');
+            if ($deviceId === '') {
+                return response()->json(['error' => 'app_update_required', 'message' => __('Please update the app to sign in.')], 403);
+            }
+            $deviceHash = PhoneCheck::hashDevice($deviceId);
+            if ($this->phoneCheck->trusted($user, $deviceHash) === null) {
+                // First sign-in on this phone: it must receive a text on the profile's number.
+                $check = $this->phoneCheck->start($user, $deviceHash, $request->input('platform'), $request->input('app_hash'));
+
+                return response()->json(['error' => 'phone_check_required', 'message' => __('We sent a code to your phone number :phone. It will be filled in automatically.', ['phone' => $check['phone_hint']])] + $check, 403);
+            }
+        }
+
+        return $this->signedIn($request, $tenant, $user, $client, $deviceHash);
+    }
+
+    /**
+     * Second step of the phone app's first sign-in on a phone: the code the phone
+     * received by text. Answers like a successful password sign-in.
+     */
+    public function verifyPhone(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'challenge' => ['required', 'string', 'max:100'],
+            'code' => ['required', 'string', 'size:'.PhoneCheck::CODE_LENGTH],
+        ]);
+        ['user' => $user, 'device_hash' => $deviceHash] = $this->phoneCheck->verify($data['challenge'], $data['code']);
+
+        return $this->signedIn($request, $this->tenancy->tenant(), $user, 'mobile', $deviceHash);
+    }
+
+    public function resendPhoneCode(Request $request): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:100']]);
+
+        return response()->json($this->phoneCheck->resend($data['challenge']));
+    }
+
+    private function signedIn(Request $request, Tenant $tenant, User $user, ?string $client, ?string $deviceHash): JsonResponse
+    {
         $user->forceFill(['last_login_at' => now()])->save();
 
-        return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent()) + [
+        return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), null, $deviceHash) + [
             'user' => new UserResource($user->load('department')),
             'tenant' => new TenantResource($tenant),
         ]);
@@ -224,8 +276,10 @@ class AuthController extends Controller
         if ($user === null) {
             return $this->invalidGrant(__('The refresh token is invalid.'));
         }
+        // A session started on a checked phone stays checked while that phone is still trusted.
+        $deviceHash = $record->device_hash !== null && $this->phoneCheck->trusted($user, $record->device_hash) !== null ? $record->device_hash : null;
 
-        return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), $record->family_id));
+        return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), $record->family_id, $deviceHash));
     }
 
     /**

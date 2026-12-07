@@ -103,5 +103,17 @@
     ":name clocked in :minutes min late": ":name បានចុះវត្តមានចូលយឺត :minutes នាទី",
     ":name clocked out late": ":name បានចុះវត្តមានចេញយឺត",
     "Reason: :reason": "មូលហេតុ៖ :reason",
-    "No reason given": "មិនបានផ្ដល់មូលហេតុ"
+    "No reason given": "មិនបានផ្ដល់មូលហេតុ",
+    "Please update the app to sign in.": "សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី ដើម្បីចូលគណនី។",
+    "We sent a code to your phone number :phone. It will be filled in automatically.": "យើងបានផ្ញើលេខកូដទៅលេខទូរសព្ទរបស់អ្នក :phone។ វានឹងបំពេញដោយស្វ័យប្រវត្តិ។",
+    "There is no phone number on your profile. Ask HR to add it, then sign in again.": "មិនមានលេខទូរសព្ទក្នុងប្រវត្តិរូបរបស់អ្នកទេ។ សូមសុំ HR បញ្ចូលវា រួចចូលម្តងទៀត។",
+    "Please wait :seconds seconds before asking for another code.": "សូមរង់ចាំ :seconds វិនាទី មុនស្នើលេខកូដថ្មី។",
+    "Too many codes were sent. Sign in again in a few minutes.": "បានផ្ញើលេខកូដច្រើនពេក។ សូមចូលម្តងទៀតក្នុងរយៈពេលប៉ុន្មាននាទីទៀត។",
+    "This sign-in has expired. Please sign in again.": "ការចូលនេះផុតកំណត់ហើយ។ សូមចូលម្តងទៀត។",
+    "We could not send a text to your phone right now. Please try again in a minute.": "យើងមិនអាចផ្ញើសារទៅទូរសព្ទរបស់អ្នកបានទេឥឡូវនេះ។ សូមព្យាយាមម្តងទៀតក្នុងមួយនាទី។",
+    "Ask HR to change your phone number.": "សូមសុំ HR ប្តូរលេខទូរសព្ទរបស់អ្នក។",
+    "Sign in again on your phone so we can confirm your phone number.": "សូមចូលម្តងទៀតលើទូរសព្ទរបស់អ្នក ដើម្បីបញ្ជាក់លេខទូរសព្ទរបស់អ្នក។",
+    "Enter the staff member's phone number. Their first sign-in on a phone needs it.": "សូមបញ្ចូលលេខទូរសព្ទរបស់បុគ្គលិក។ ការចូលលើកដំបូងលើទូរសព្ទត្រូវការវា។",
+    "Enter a valid phone number, e.g. 012 345 678.": "សូមបញ្ចូលលេខទូរសព្ទត្រឹមត្រូវ ឧ. 012 345 678។",
+    "This phone number is already on another staff member's profile.": "លេខទូរសព្ទនេះមាននៅក្នុងប្រវត្តិរូបបុគ្គលិកផ្សេងរួចហើយ។"
 }

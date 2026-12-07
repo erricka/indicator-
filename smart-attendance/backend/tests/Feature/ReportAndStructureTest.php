@@ -144,7 +144,7 @@ class ReportAndStructureTest extends TestCase
 
         // Someone without a hire date starts the day their account was created.
         $this->at('2026-12-09 08:00');
-        $new = $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', ['employee_code' => 'KH-0500', 'name' => 'New Starter'])->assertCreated()->json('data.id');
+        $new = $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', ['employee_code' => 'KH-0500', 'phone' => '012 000 103', 'name' => 'New Starter'])->assertCreated()->json('data.id');
         $grid = collect($this->actingAsTenantUser($admin)->getJson("/api/v1/reports/grid?from=2026-12-07&to=2026-12-09&user_id={$new}")->json('data.0.days'))->pluck('status', 'date');
         $this->assertSame(['2026-12-07' => 'not_started', '2026-12-08' => 'not_started', '2026-12-09' => 'not_yet'], $grid->all());
     }
@@ -266,11 +266,11 @@ class ReportAndStructureTest extends TestCase
         $finance = Department::factory()->create(['name' => 'Finance']);
         $api = $this->actingAsTenantUser($supervisor);
 
-        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0300', 'name' => 'Dara Chan', 'department_id' => $department->id])
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0300', 'phone' => '012 000 104', 'name' => 'Dara Chan', 'department_id' => $department->id])
             ->assertCreated()->assertJsonPath('data.role', 'staff')->assertJsonPath('data.must_change_password', true)
             ->assertJson(fn ($json) => $json->whereType('password', 'string')->etc());
-        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0301', 'name' => 'Elsewhere', 'department_id' => $finance->id])->assertForbidden();
-        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0302', 'name' => 'Boss', 'role' => 'admin', 'department_id' => $department->id])->assertForbidden();
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0301', 'phone' => '012 000 105', 'name' => 'Elsewhere', 'department_id' => $finance->id])->assertForbidden();
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0302', 'phone' => '012 000 106', 'name' => 'Boss', 'role' => 'admin', 'department_id' => $department->id])->assertForbidden();
 
         $visible = collect($api->getJson('/api/v1/employees')->json('data'))->pluck('name')->all();
         $this->assertContains('Dara Chan', $visible);
@@ -283,7 +283,7 @@ class ReportAndStructureTest extends TestCase
         ['staff' => $staff, 'admin' => $admin] = $this->company();
 
         $this->actingAsTenantUser($staff)->getJson('/api/v1/employees')->assertForbidden();
-        $this->actingAsTenantUser($staff)->postJson('/api/v1/employees', ['employee_code' => 'X', 'name' => 'X'])->assertForbidden();
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/employees', ['employee_code' => 'X', 'phone' => '012 000 107', 'name' => 'X'])->assertForbidden();
         $this->actingAsTenantUser($admin)->getJson("/api/v1/employees/{$staff->id}/invite")
             ->assertOk()->assertJsonPath('payload', 'khatt-invite:acme:KH-0241');
     }
@@ -294,7 +294,7 @@ class ReportAndStructureTest extends TestCase
 
         // The web form sends every field, with empty strings for the ones left blank.
         $response = $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', [
-            'employee_code' => 'KH-0600', 'name' => 'Blank Password', 'email' => 'blank@example.test', 'phone' => '', 'position' => '',
+            'employee_code' => 'KH-0600', 'name' => 'Blank Password', 'email' => 'blank@example.test', 'phone' => '012 000 108', 'position' => '',
             'role' => 'staff', 'password' => '', 'hire_date' => '', 'language' => 'en',
         ])->assertCreated();
 
@@ -304,7 +304,7 @@ class ReportAndStructureTest extends TestCase
         $this->assertTrue(Hash::check($generated, $person->password));
         $this->assertTrue($person->must_change_password);
 
-        $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', ['employee_code' => 'KH-0601', 'name' => 'Chosen Password', 'password' => 'chosen-pass-1'])
+        $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', ['employee_code' => 'KH-0601', 'phone' => '012 000 109', 'name' => 'Chosen Password', 'password' => 'chosen-pass-1'])
             ->assertCreated()->assertJsonPath('password', null);
         $this->assertTrue(Hash::check('chosen-pass-1', User::query()->where('employee_code', 'KH-0601')->value('password')));
     }
@@ -314,14 +314,14 @@ class ReportAndStructureTest extends TestCase
         ['tenant' => $tenant, 'admin' => $admin] = $this->company();
         $api = $this->actingAsTenantUser($admin);
 
-        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN2', 'name' => 'Second Admin', 'role' => 'admin'])->assertCreated();
-        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN3', 'name' => 'Third Admin', 'role' => 'admin'])->assertCreated();
-        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN4', 'name' => 'Fourth Admin', 'role' => 'admin'])
+        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN2', 'phone' => '012 000 110', 'name' => 'Second Admin', 'role' => 'admin'])->assertCreated();
+        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN3', 'phone' => '012 000 111', 'name' => 'Third Admin', 'role' => 'admin'])->assertCreated();
+        $api->postJson('/api/v1/employees', ['employee_code' => 'ADMIN4', 'phone' => '012 000 112', 'name' => 'Fourth Admin', 'role' => 'admin'])
             ->assertUnprocessable()->assertJsonPath('error', 'ADMIN_LIMIT');
 
         $tenant->update(['max_employees' => User::query()->active()->count()]);
         $this->app['cache']->flush();
-        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0999', 'name' => 'One Too Many'])
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0999', 'phone' => '012 000 113', 'name' => 'One Too Many'])
             ->assertUnprocessable()->assertJsonPath('error', 'EMPLOYEE_LIMIT');
     }
 }

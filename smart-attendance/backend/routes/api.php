@@ -19,6 +19,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
     Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
     Route::post('auth/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:password-reset')->name('auth.password.forgot');
     Route::post('auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:password-reset')->name('auth.password.reset');
+    Route::post('auth/phone/verify', [AuthController::class, 'verifyPhone'])->middleware('throttle:auth')->name('auth.phone.verify');
+    Route::post('auth/phone/resend', [AuthController::class, 'resendPhoneCode'])->middleware('throttle:auth')->name('auth.phone.resend');
 
     Route::middleware(['auth:api', 'throttle:api'])->group(function () {
         Route::get('me', [AuthController::class, 'me'])->name('me');

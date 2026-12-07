@@ -16,13 +16,13 @@ class ProfileTest extends TestCase
         $api = $this->actingAsTenantUser($staff);
 
         $api->patchJson('/api/v1/me', ['phone' => '+855 12 345 678', 'name' => 'Someone Else', 'position' => 'Director'])
-            ->assertOk()->assertJsonPath('user.phone', '+855 12 345 678')->assertJsonPath('user.name', 'Sokha Kim');
-        $api->patchJson('/api/v1/me', ['language' => 'km'])->assertOk()->assertJsonPath('user.language', 'km')->assertJsonPath('user.phone', '+855 12 345 678');
+            ->assertOk()->assertJsonPath('user.phone', '+85512345678')->assertJsonPath('user.name', 'Sokha Kim');
+        $api->patchJson('/api/v1/me', ['language' => 'km'])->assertOk()->assertJsonPath('user.language', 'km')->assertJsonPath('user.phone', '+85512345678');
         $api->patchJson('/api/v1/me', ['phone' => 'call me maybe'])->assertStatus(422)->assertJsonValidationErrors('phone');
         $api->patchJson('/api/v1/me', ['phone' => null])->assertOk()->assertJsonPath('user.phone', null);
 
         $change = AuditEntry::query()->where('action', 'employee.updated')->where('actor_id', $staff->id)->first();
-        $this->assertSame('+855 12 345 678', $change?->after['phone']);
+        $this->assertSame('+85512345678', $change?->after['phone']);
     }
 
     public function test_a_photo_is_cropped_resized_and_replaced(): void

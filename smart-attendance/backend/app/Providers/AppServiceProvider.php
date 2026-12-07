@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Auth\JwtAuthenticator;
 use App\Services\AuditTrail;
 use App\Services\EmploymentHistory;
+use App\Services\Sms\LogGateway;
+use App\Services\Sms\SmsGateway;
+use App\Services\Sms\TwilioGateway;
 use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -21,6 +24,14 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(TenantSettings::class);
         $this->app->singleton(AuditTrail::class);
         $this->app->singleton(EmploymentHistory::class);
+        $this->app->bind(SmsGateway::class, fn () => match (config('services.sms.driver')) {
+            'twilio' => new TwilioGateway(
+                (string) config('services.sms.twilio.sid'), (string) config('services.sms.twilio.token'),
+                config('services.sms.twilio.from'), config('services.sms.twilio.messaging_service'),
+            ),
+            'log' => new LogGateway,
+            default => null,
+        });
     }
 
     public function boot(): void

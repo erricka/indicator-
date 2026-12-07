@@ -19,6 +19,7 @@ use App\Services\ApprovalWorkflow;
 use App\Services\AuditTrail;
 use App\Services\EmploymentHistory;
 use App\Services\LeaveService;
+use App\Services\PhoneCheck;
 use App\Services\ProfilePhoto;
 use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
@@ -113,9 +114,15 @@ class EmployeeController extends Controller
                 throw new ApiException('EFFECTIVE_DATE_TOO_EARLY', 'A change cannot take effect before :date, when the current job period began.', 422, ['date' => $start]);
             }
         }
+        $oldPhone = $employee->phone;
         $history->using($from, $data['change_reason'] ?? null, fn () => $employee->update(collect($data)->except(['location_ids', 'password', 'effective_from', 'change_reason'])->all()));
         if (array_key_exists('location_ids', $data)) {
             $this->syncSites($employee, $data['location_ids']);
+        }
+        if ($employee->phone !== $oldPhone) {
+            // A new number must be confirmed again: their phones sign in afresh.
+            app(PhoneCheck::class)->forget($employee);
+            $tokens->revokeAllFor('tenant', $employee->id);
         }
         if (! empty($data['password'])) {
             $employee->forceFill(['password' => $data['password'], 'must_change_password' => true])->save();
@@ -170,6 +177,7 @@ class EmployeeController extends Controller
         });
         $tokens->revokeAllFor('tenant', $employee->id);
         $employee->deviceTokens()->delete();
+        app(PhoneCheck::class)->forget($employee);
         app(AuditTrail::class)->record('employee.left', $employee, null, ['left_on' => $from, 'reason' => $data['reason'] ?? null]);
 
         return response()->json(['data' => new UserResource($employee->load('department'))]);

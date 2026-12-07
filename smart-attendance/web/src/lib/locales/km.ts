@@ -930,4 +930,5 @@ export const km: Record<string, string> = {
   "Everyone in this department": "បុគ្គលិកទាំងអស់ក្នុងផ្នែកនេះ",
   "Choose an employee, or a department to print everyone in it.": "ជ្រើសរើសបុគ្គលិក ឬផ្នែកមួយ ដើម្បីបោះពុម្ពបុគ្គលិកទាំងអស់ក្នុងផ្នែកនោះ។",
   "{n} working days": "ថ្ងៃធ្វើការ {n} ថ្ងៃ",
+  "Required. Their first sign-in on a phone sends a code to this number.": "ចាំបាច់។ ការចូលលើកដំបូងលើទូរសព្ទនឹងផ្ញើលេខកូដទៅលេខនេះ។",
 };

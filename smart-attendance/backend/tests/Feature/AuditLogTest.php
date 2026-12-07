@@ -60,7 +60,7 @@ class AuditLogTest extends TestCase
         ['admin' => $admin, 'supervisor' => $supervisor, 'staff' => $staff, 'department' => $department] = $this->company();
 
         $this->actingAsTenantUser($supervisor)->postJson('/api/v1/employees', [
-            'employee_code' => 'KH-0300', 'name' => 'Vanna Lim', 'department_id' => $department->id,
+            'employee_code' => 'KH-0300', 'phone' => '012 000 102', 'name' => 'Vanna Lim', 'department_id' => $department->id,
         ])->assertCreated();
 
         $this->actingAsTenantUser($staff)->getJson('/api/v1/audit-log')->assertForbidden();
@@ -117,7 +117,7 @@ class AuditLogTest extends TestCase
         $api->getJson('/api/v1/audit-log?type=department')->assertJsonCount(1, 'data')->assertJsonPath('data.0.subject.label', 'Kampot Branch');
         $api->getJson('/api/v1/audit-log?action=employee.')->assertJsonCount(1, 'data');
         $api->getJson('/api/v1/audit-log?search=sokha')->assertJsonCount(1, 'data');
-        $api->getJson("/api/v1/audit-log?type=employee&subject_id={$staff->id}")->assertJsonPath('data.0.after.phone', '+855 12 000 111');
+        $api->getJson("/api/v1/audit-log?type=employee&subject_id={$staff->id}")->assertJsonPath('data.0.after.phone', '+85512000111');
         $api->getJson('/api/v1/audit-log?to=2000-01-01')->assertJsonCount(0, 'data');
     }
 
