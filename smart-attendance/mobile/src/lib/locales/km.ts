@@ -491,4 +491,6 @@ export const km: Record<string, string> = {
   "Checking the code…": "កំពុងពិនិត្យលេខកូដ…",
   "Wrong number, or a new number? Ask HR to update your profile.": "លេខខុស ឬលេខថ្មី? សូមសុំ HR កែប្រវត្តិរូបរបស់អ្នក។",
   "Please update the app to sign in.": "សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី ដើម្បីចូលគណនី។",
+  "Use your phone to check in": "សូមប្រើទូរសព្ទរបស់អ្នក ដើម្បីចុះវត្តមាន",
+  "Check in and out from your phone. It cannot be done on a computer.": "សូមចុះវត្តមានចូល និងចេញពីទូរសព្ទរបស់អ្នក។ មិនអាចធ្វើលើកុំព្យូទ័របានទេ។",
 };

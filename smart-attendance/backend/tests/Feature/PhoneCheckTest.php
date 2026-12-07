@@ -152,4 +152,30 @@ class PhoneCheckTest extends TestCase
         $this->company();
         $this->signIn()->assertOk();
     }
+
+    public function test_nobody_clocks_in_from_a_computer(): void
+    {
+        $this->app->bind(SmsGateway::class, fn () => null);
+        ['staff' => $staff] = $this->company();
+        $api = $this->actingAsTenantUser($staff);
+        $computers = [
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15',
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
+        ];
+        foreach ($computers as $ua) {
+            $api->withHeader('User-Agent', $ua)->postJson('/api/v1/attendance/punch', $this->gps())
+                ->assertForbidden()->assertJsonPath('error', 'USE_YOUR_PHONE');
+        }
+        $phones = [
+            'Mozilla/5.0 (Linux; Android 15; SM-A566B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36',
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1',
+            'okhttp/4.12.0',
+            'KHCOLO%20Atten/1 CFNetwork/3826.500.111 Darwin/24.4.0',
+        ];
+        foreach ($phones as $ua) {
+            $api->withHeader('User-Agent', $ua)->postJson('/api/v1/attendance/punch', $this->gps())
+                ->assertJsonMissing(['error' => 'USE_YOUR_PHONE']);
+        }
+    }
 }

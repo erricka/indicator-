@@ -9,6 +9,7 @@ use App\Services\PhoneCheck;
 use App\Services\ReportService;
 use App\Services\TenantSettings;
 use App\Services\WorkCalendar;
+use App\Support\UserAgent;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -50,6 +51,10 @@ class AttendanceController extends Controller
             'selfie' => ['nullable', 'image', 'max:4096'],
             'selfie_key' => ['nullable', 'string', 'max:255'],
         ]);
+        if (UserAgent::isComputer($request->userAgent())) {
+            // Clocking in and out is done on a phone, never from a computer's browser.
+            throw new ApiException('USE_YOUR_PHONE', 'Check in and out from your phone. It cannot be done on a computer.', 403);
+        }
         if (! $request->attributes->get('phone_verified') && app(PhoneCheck::class)->enabled()) {
             // Check-ins only count from a phone that confirmed the person's own number.
             throw new ApiException('PHONE_CHECK_REQUIRED', 'Sign in again on your phone so we can confirm your phone number.', 403);
