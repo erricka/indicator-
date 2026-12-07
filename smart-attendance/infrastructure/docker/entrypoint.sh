@@ -25,9 +25,15 @@ chown -R www-data:www-data storage bootstrap/cache
 # Nginx runs as a separate user and needs to traverse to the public uploads.
 chmod 0711 storage storage/app
 chmod 0755 storage/app/public
-# Push notifications: a Firebase key mounted for root only (e.g. a Render secret file)
-# is copied where the app user can read it, and nobody else.
-if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -f "$GOOGLE_APPLICATION_CREDENTIALS" ] && ! su-exec www-data test -r "$GOOGLE_APPLICATION_CREDENTIALS"; then
+# Push notifications: the Firebase service account key, given either as the
+# FIREBASE_SERVICE_ACCOUNT_JSON variable or as a file mounted for root only (e.g. a
+# Render secret file), is put where the app user can read it, and nobody else.
+if [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+  (umask 077 && printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > storage/app/private/firebase-service-account.json)
+  chown www-data:www-data storage/app/private/firebase-service-account.json
+  export GOOGLE_APPLICATION_CREDENTIALS="$PWD/storage/app/private/firebase-service-account.json"
+  unset FIREBASE_SERVICE_ACCOUNT_JSON
+elif [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -f "$GOOGLE_APPLICATION_CREDENTIALS" ] && ! su-exec www-data test -r "$GOOGLE_APPLICATION_CREDENTIALS"; then
   (umask 077 && cp "$GOOGLE_APPLICATION_CREDENTIALS" storage/app/private/firebase-service-account.json)
   chown www-data:www-data storage/app/private/firebase-service-account.json
   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/storage/app/private/firebase-service-account.json"
