@@ -19,6 +19,8 @@ export type LiveLocation = {
   openSettings(): void;
   /** Android: asks the OS to turn on location; elsewhere opens Settings. */
   enableServices(): Promise<void>;
+  /** Browser only: how to switch location back on, since a web page cannot open Settings. */
+  settingsHelp?: string;
 };
 
 const FRESH_FIX_TIMEOUT_MS = 5_000;

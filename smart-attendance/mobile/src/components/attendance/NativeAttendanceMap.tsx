@@ -103,20 +103,20 @@ export default function NativeAttendanceMap(props: AttendanceMapProps) {
         ))}
         {fix?.accuracy ? (
           <GeoJSONSource id="gps-accuracy" data={polygon(circle(fix, fix.accuracy))}>
-            <Layer id="gps-accuracy-fill" type="fill" paint={{ 'fill-color': colors.primary, 'fill-opacity': 0.18 }} />
+            <Layer id="gps-accuracy-fill" type="fill" paint={{ 'fill-color': colors.primary, 'fill-opacity': 0.24 }} />
           </GeoJSONSource>
         ) : null}
         {fix ? (
           <ViewAnnotation id="gps-position" lngLat={coordinate(fix)}>
             <View style={styles.userPin}>
-              <Ionicons name="person" size={20} color={colors.primary} />
+              <Ionicons name="person" size={24} color={colors.primary} />
             </View>
           </ViewAnnotation>
         ) : null}
       </Map>
       <Pressable
         accessibilityRole="link"
-        style={[styles.attribution, { top: insetTop + 8 }]}
+        style={[styles.attribution, { bottom: insetBottom + 6 }]}
         onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}>
         <AppText variant="caption">© OpenStreetMap contributors</AppText>
       </Pressable>
@@ -127,6 +127,6 @@ export default function NativeAttendanceMap(props: AttendanceMapProps) {
 const styles = StyleSheet.create({
   root: { overflow: 'hidden', backgroundColor: colors.mapLand },
   officePin: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
-  userPin: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  userPin: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#0F1324', shadowOpacity: 0.22, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
   attribution: { position: 'absolute', right: 8, backgroundColor: '#fff', paddingHorizontal: 6, borderRadius: 4 },
 });

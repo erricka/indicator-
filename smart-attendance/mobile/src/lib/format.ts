@@ -35,6 +35,19 @@ export const fmt = {
     const [h, m] = hhmm.split(':').map(Number);
     return `${((h + 11) % 12) + 1}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
   },
+  /** The current time in the company timezone, split for the big clock: { time: '08:52', period: 'AM' }. */
+  clockParts(d: Date) {
+    const parts = new Intl.DateTimeFormat('en-US', inTz({ hour: '2-digit', minute: '2-digit', hour12: true })).formatToParts(d);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+    return { time: `${get('hour')}:${get('minute')}`, period: get('dayPeriod').toUpperCase() };
+  },
+  /** Today's date as the office sees it, e.g. "Thursday, Nov 26 2026". */
+  today(d: Date) {
+    const day = new Intl.DateTimeFormat('en-CA', inTz({ year: 'numeric', month: '2-digit', day: '2-digit' })).format(d);
+    const local = parseDate(day);
+    if (getLang() === 'km') return formatDate(local, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return `${formatDate(local, { weekday: 'long' })}, ${formatDate(local, { month: 'short' })} ${local.getDate()} ${local.getFullYear()}`;
+  },
   clock: (iso: string) => new Date(iso).toLocaleTimeString(getLang() === 'km' ? 'km-KH' : 'en-US', inTz({ hour: 'numeric', minute: '2-digit' })),
   dayLabel: (s: string) => formatDate(parseDate(s), { weekday: 'long', day: 'numeric', month: 'short' }),
   dayShort: (s: string) => formatDate(parseDate(s), { weekday: 'short', day: 'numeric', month: 'short' }),
