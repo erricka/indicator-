@@ -31,7 +31,7 @@ What the plan asks for that is **not built yet**, most important first:
 3. **Frontend and performance tests** (§14 phase 9).
 4. **Hardening**: a database login per company (decision 1), database TLS, an OpenAPI file,
    dependency scanning.
-5. **An official holiday source** (decision 6): holidays come from the Nager.Date service.
+5. **Official holiday source** (decision 6): Cambodian holidays come from the National Bank of Cambodia's yearly list (nbc.gov.kh); other countries still use Nager.Date.
 6. **Smaller gaps**: password codes by SMS (email only today), a company-default-shift history
    (changing which shift is the company default applies to the past), and session times that
    change on a date (a session's times edit in place; lateness is stored on each punch, so
@@ -104,7 +104,7 @@ by department scope (`User::manages()`).
 
 | Requirement | Status | Where / gap |
 |---|---|---|
-| Public holidays: import | 🟡 | Imported per year from the Nager.Date public holiday service (Cambodia), not an official government source. See decision 6. |
+| Public holidays: import | ✅ | Cambodia: imported per year from the National Bank of Cambodia's public holiday list (English and Khmer names); added once the bank publishes the year. Other countries: Nager.Date. See decision 6. |
 | Holidays on the calendar, manual add / edit | ✅ | Web *Holidays* and *Calendar*; phone calendar. |
 | Deactivate holidays | ✅ | A switch per holiday (`active`): a switched-off holiday is an ordinary working day, stays listed, and is not brought back by a later import. Test: `test_a_switched_off_holiday_is_an_ordinary_working_day`. |
 | Yearly updates | ✅ | `holidays:import` runs daily: adds this year if missing and next year from November, once per year, for companies with *Add public holidays automatically* on (the default). Dates the company changed or switched off are kept; admins get a notification to check the new dates; a failed download is retried the next day. Tests: `test_public_holidays_are_added_every_year_without_anyone_asking`, `test_importing_again_keeps_the_companys_own_changes`, `test_a_failed_download_is_tried_again_the_next_day`. |
@@ -275,7 +275,7 @@ What the system does today for each question, and what changes if the answer dif
 | 3 | Leave year: 1 January, hire anniversary or company date? | Per company: calendar year (default) or hire anniversary. | Company-defined start date: small change in `LeaveService` periods. |
 | 4 | Special leave 90 days: per year or per application? | 90 days **per year**, attachment required. | A per-request maximum needs a new field on leave types. Small. |
 | 5 | Unpaid leave 30 days: entitlement or limit? | 30 days **per year**, counted like other balances. | A soft limit (warning, admin override). Small. |
-| 6 | Official holiday source? | Nager.Date public API (Cambodia), added automatically every year (and on demand), then editable; a day can be switched off. | An official source (e.g. the yearly Royal Government sub-decree) has no API we know of: a curated yearly file maintained by the platform owner, imported by each company. Small. |
+| 6 | Official holiday source? | Decided: the National Bank of Cambodia's list (nbc.gov.kh/en/news/public-holiday and /km/), added automatically every year once published (and on demand), then editable; a day can be switched off. Other countries: Nager.Date. | If the bank changes its page layout the import stops with an error and is retried daily; HR can still add holidays by hand. |
 | 7 | GPS radius? | Per site, default 150 m (circle) or a polygon; GPS accuracy must be 50 m or better (company setting). | Change the defaults. |
 | 8 | NFC hardware? | Not built. QR posters at entrances (rotating code) serve the same purpose today. | Recommended: NTAG213/215 stickers at each site holding a signed, rotating code, checked by the server together with GPS (a tag ID alone can be copied). Needs a native phone build (not Expo Go). Medium. |
 | 9 | Leave approval: supervisor only, or supervisor and admin? | One step: the head of the requester's unit (nearest head up the tree), or an admin if there is none; admins can also decide. | Two-step approval needs a step table and UI. Medium. |

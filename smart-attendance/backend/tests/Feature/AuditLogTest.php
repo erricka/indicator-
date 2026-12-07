@@ -77,10 +77,8 @@ class AuditLogTest extends TestCase
     public function test_imports_and_assignments_are_one_entry_each(): void
     {
         ['admin' => $admin, 'department' => $department, 'office' => $office] = $this->company();
-        Http::fake(['date.nager.at/*' => Http::response([
-            ['date' => '2027-01-01', 'name' => "New Year's Day", 'localName' => 'ទិវាចូលឆ្នាំសកល'],
-            ['date' => '2027-01-07', 'name' => 'Victory over Genocide Day', 'localName' => 'ទិវាជ័យជម្នះលើរបបប្រល័យពូជសាសន៍'],
-        ])]);
+        $page = '<h1>Annual Public Holidays 2027</h1><dl><dt>01 January</dt><span>:</span><dd>International New Year\'s Day</dd><dt>07 January</dt><span>:</span><dd>Victory over Genocide Day</dd></dl>';
+        Http::fake(['nbc.gov.kh/*' => Http::response($page)]);
         $api = $this->actingAsTenantUser($admin);
 
         $api->postJson('/api/v1/holidays/import', ['year' => 2027])->assertOk()->assertJsonPath('imported', 2);

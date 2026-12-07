@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Enums\Permission;
+use App\Exceptions\HolidaysNotPublished;
+use App\Models\Holiday;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\AppNotification;
@@ -29,9 +31,22 @@ class ImportHolidays extends Command
             $now = now($settings->timezone());
             $years = $this->option('year') ? [(int) $this->option('year')] : array_filter([$now->year, $now->month >= 11 ? $now->year + 1 : null]);
             $done = array_map('intval', (array) $settings->get('holidays_imported_years'));
+            if (strtoupper($tenant->country_code) === 'KH') {
+                // Cambodia now follows the National Bank's list: years whose upcoming
+                // holidays came from the old source are imported again.
+                $old = Holiday::query()->where('source', HolidayImporter::OLD_SOURCE)->whereDate('date', '>=', $now->toDateString())
+                    ->get()->map(fn (Holiday $h) => $h->date->year)->unique()->all();
+                $done = array_values(array_diff($done, $old));
+                $years = array_values(array_unique([...$years, ...array_filter($old, fn (int $y) => $y <= $now->year + 1)]));
+            }
             foreach (array_diff($years, $done) as $year) {
                 try {
                     $added = app(HolidayImporter::class)->import($tenant->country_code, $year);
+                } catch (HolidaysNotPublished) {
+                    // Tried again on the next run (daily) until the list is out.
+                    $this->components->twoColumnDetail($tenant->code, "{$year}: not published yet");
+
+                    continue;
                 } catch (Throwable $e) {
                     // Tried again on the next run (daily).
                     $this->components->twoColumnDetail($tenant->code, "{$year}: <fg=red>could not download</>");

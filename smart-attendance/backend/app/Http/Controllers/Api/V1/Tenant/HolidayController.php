@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Tenant;
 
 use App\Exceptions\ApiException;
+use App\Exceptions\HolidaysNotPublished;
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
 use App\Services\AuditTrail;
@@ -56,6 +57,8 @@ class HolidayController extends Controller
         try {
             // One log entry for the whole import rather than one per holiday.
             $count = $audit->quietly(fn () => $importer->import($country, $data['year']));
+        } catch (HolidaysNotPublished) {
+            throw new ApiException('NOT_PUBLISHED', 'The :year public holidays are not published yet. They are added automatically once they are.', 422, ['year' => $data['year']]);
         } catch (Throwable $e) {
             throw new ApiException('IMPORT_FAILED', 'Public holidays could not be downloaded right now. Add them manually or try again later.', 502);
         }

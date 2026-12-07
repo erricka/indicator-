@@ -17,7 +17,7 @@ flowchart LR
     t2[("tenant_demo")]
     redis[("Redis<br/>cache")]
     expo["Expo push<br/>→ FCM / APNs"]
-    nager["Nager.Date<br/>public holidays"]
+    nager["National Bank of Cambodia<br/>public holidays"]
 
     phone -- "HTTPS JSON /api/v1" --> nginx
     web --> nginx
