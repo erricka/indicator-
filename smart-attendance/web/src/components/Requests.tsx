@@ -42,9 +42,8 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
     queryFn: () => api<Paged<T>>(endpoint, { query: { scope, status: tab === 'all' ? status : '', page, per_page: 25 } }),
     placeholderData: (p) => p,
     // Supervisor and HR share this list: refresh so requests someone else decided drop off.
-    refetchInterval: tab === 'approvals' ? 20_000 : undefined,
   });
-  const pendingCount = useQuery({ queryKey: [queryKey, 'approvals', 'count'], refetchInterval: 30_000, queryFn: () => api<Paged<T>>(endpoint, { query: { scope: 'approvals', per_page: 1 } }).then((r) => r.meta.total) });
+  const pendingCount = useQuery({ queryKey: [queryKey, 'approvals', 'count'], queryFn: () => api<Paged<T>>(endpoint, { query: { scope: 'approvals', per_page: 1 } }).then((r) => r.meta.total) });
   const rows = (list.data?.data ?? []).filter((r) => !term || r.user?.name.toLowerCase().includes(term) || r.user?.employee_code.toLowerCase().includes(term));
 
   const cancel = useAction((r: T) => api(`${endpoint}/${r.id}/cancel`, { method: 'POST' }), { success: tr('Request revoked and balance restored.'), invalidate: [[queryKey], ['pending-counts']] });

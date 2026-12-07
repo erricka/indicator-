@@ -21,7 +21,7 @@ export function DashboardPage() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const today = iso(new Date());
-  const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => api<{ data: Dashboard }>('/dashboard').then((r) => r.data), refetchInterval: 60_000 });
+  const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => api<{ data: Dashboard }>('/dashboard').then((r) => r.data) });
   const from = iso(addDays(new Date(), -20));
   const trend = useQuery({ queryKey: ['trend', from, today], queryFn: () => api<{ data: GridRow[] }>('/reports/grid', { query: { from, to: today } }).then((r) => r.data) });
   const pending = usePendingCounts(can('requests.approve'));

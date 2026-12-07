@@ -12,6 +12,7 @@ import { AuthProvider, useAuth } from '@/lib/auth/AuthProvider';
 import { DialogHost } from '@/lib/dialog';
 import { loadLang, useLang } from '@/lib/i18n';
 import { useAppUpdates } from '@/lib/appUpdates';
+import { refreshInterval } from '@/lib/live';
 import { targetOf } from '@/lib/notices';
 import { listenForPush } from '@/lib/push';
 import { useInviteScanAllowed } from '@/lib/scan';
@@ -31,7 +32,7 @@ export default function RootLayout() {
     loadLang().finally(() => setLangReady(true));
   }, []);
   const [client] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2 } } }),
+    () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchInterval: refreshInterval, retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2 } } }),
   );
   useEffect(() => {
     if (Platform.OS === 'web') return;

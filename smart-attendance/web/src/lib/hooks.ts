@@ -14,7 +14,6 @@ export function usePendingCounts(enabled: boolean) {
   return useQuery({
     queryKey: ['pending-counts'],
     enabled,
-    refetchInterval: 60_000,
     queryFn: async () => {
       const total = (path: string) => api<Paged<unknown>>(path, { query: { scope: 'approvals', per_page: 1 } }).then((r) => r.meta.total);
       const [leave, corrections, overtime] = await Promise.all([total('/leave/requests'), total('/corrections'), total('/overtime')]);

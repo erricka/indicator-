@@ -10,11 +10,11 @@ export const keys = {
   balances: ['balances'] as const,
 };
 
-export const useToday = () => useQuery({ queryKey: keys.today, queryFn: () => api<{ data: Today }>('/attendance/today').then((r) => r.data), refetchInterval: 15_000, refetchOnWindowFocus: 'always' });
+export const useToday = () => useQuery({ queryKey: keys.today, queryFn: () => api<{ data: Today }>('/attendance/today').then((r) => r.data), refetchOnWindowFocus: 'always' });
 export const useHistory = (month: string) =>
   useQuery({ queryKey: keys.history(month), queryFn: () => api<{ data: Day[]; summary: MonthSummary }>('/attendance/history', { query: { month } }) });
 export const useNotifications = () =>
-  useQuery({ queryKey: keys.notifications, queryFn: () => api<{ data: Notice[]; unread: number }>('/notifications'), refetchInterval: 90_000 });
+  useQuery({ queryKey: keys.notifications, queryFn: () => api<{ data: Notice[]; unread: number }>('/notifications') });
 export const useBalances = () => useQuery({ queryKey: keys.balances, queryFn: () => api<{ data: Balance[] }>('/leave/balances').then((r) => r.data) });
 export const useLeaveHistory = (balanceId: number | null) =>
   useQuery({ queryKey: ['leave-history', balanceId], enabled: balanceId !== null, queryFn: () => api<{ data: LeaveHistory }>(`/leave/balances/${balanceId}/history`).then((r) => r.data) });
@@ -31,7 +31,7 @@ export const useTeam = (enabled: boolean) =>
 export const HR_PERMISSIONS = ['staff.create', 'staff.manage', 'checkin.control', 'reports.department'] as const;
 
 export const useDashboard = (date: string, enabled = true) =>
-  useQuery({ queryKey: ['dashboard', date], enabled, queryFn: () => api<{ data: Dashboard }>('/dashboard', { query: { date } }).then((r) => r.data), refetchInterval: 60_000 });
+  useQuery({ queryKey: ['dashboard', date], enabled, queryFn: () => api<{ data: Dashboard }>('/dashboard', { query: { date } }).then((r) => r.data) });
 export const useEmployees = (search: string, enabled = true, status: 'active' | 'inactive' = 'active') =>
   useQuery({ queryKey: ['employees', search, status], enabled, queryFn: () => api<{ data: Employee[]; meta: { total: number } }>('/employees', { query: { search: search || undefined, status, per_page: 200 } }) });
 export const useEmployee = (id: number) => useQuery({ queryKey: ['employee', id], queryFn: () => api<{ data: Employee }>(`/employees/${id}`).then((r) => r.data) });
@@ -40,7 +40,7 @@ export const usePersonDays = (userId: number, from: string, to: string) =>
   useQuery({ queryKey: ['grid', userId, from, to], queryFn: () => api<{ data: GridRow[] }>('/reports/grid', { query: { user_id: userId, from, to } }).then((r) => r.data[0]?.days ?? []) });
 /** Requests waiting for this person's decision, across leave, missed punches and overtime. */
 const pendingQuery = (path: string, enabled: boolean) => ({
-  queryKey: [path, 'approvals', ''], enabled, refetchInterval: 20_000, queryFn: () => api<Paged<unknown>>(path, { query: { scope: 'approvals', per_page: 50 } }),
+  queryKey: [path, 'approvals', ''], enabled, queryFn: () => api<Paged<unknown>>(path, { query: { scope: 'approvals', per_page: 50 } }),
 });
 export function usePendingCount(enabled: boolean) {
   const leave = useQuery(pendingQuery('/leave/requests', enabled));
@@ -52,7 +52,7 @@ export function usePendingCount(enabled: boolean) {
 export function useRequests<T>(path: string, scope: 'mine' | 'approvals', status?: string) {
   // Supervisor and HR share the approval list: refresh it often so a request
   // someone else already decided drops off.
-  return useQuery({ queryKey: [path, scope, status ?? ''], refetchInterval: scope === 'approvals' ? 20_000 : undefined, queryFn: () => api<Paged<T>>(path, { query: { scope, status, per_page: 50 } }) });
+  return useQuery({ queryKey: [path, scope, status ?? ''], queryFn: () => api<Paged<T>>(path, { query: { scope, status, per_page: 50 } }) });
 }
 
 /** A mutation that refreshes the given queries afterwards. */

@@ -6,6 +6,7 @@ import { App } from './App';
 import { ToastProvider } from './components/ui';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
+import { refreshInterval } from './lib/live';
 import './index.css';
 
 /** `VITE_DEMO=1` builds a self-contained demo: API calls are answered in the browser. */
@@ -18,7 +19,7 @@ const Router = DEMO ? HashRouter : BrowserRouter;
 
 const client = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 20_000, refetchOnWindowFocus: false, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 },
+    queries: { staleTime: 20_000, refetchInterval: refreshInterval, refetchOnWindowFocus: false, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 },
   },
 });
 

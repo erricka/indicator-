@@ -159,7 +159,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 
 function NotificationsMenu() {
   const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ['notifications'], queryFn: () => api<{ data: Notice[]; unread: number }>('/notifications'), refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ['notifications'], queryFn: () => api<{ data: Notice[]; unread: number }>('/notifications') });
   const navigate = useNavigate();
   const readAll = async () => {
     await api('/notifications/read-all', { method: 'POST' });
