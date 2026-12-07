@@ -25,6 +25,15 @@ COPY mobile/ .
 RUN EXPO_BASE_URL=/app EXPO_PUBLIC_API_URL=/api/v1 CI=1 npx expo export --platform web --output-dir dist
 COPY infrastructure/render/phone-web-app.sh /usr/local/bin/phone-web-app
 RUN sh /usr/local/bin/phone-web-app dist assets/images/icon.png
+# The installed Android app's code, as an update it downloads by itself on start-up:
+# every deploy ships the current app without anyone reinstalling (see AppUpdateController).
+COPY infrastructure/render/phone-app.env infrastructure/render/app-update.mjs /tmp/release/
+RUN set -a && . /tmp/release/phone-app.env && set +a \
+ && CI=1 npx expo export --platform android --output-dir /tmp/release/android \
+ && npx expo config --type public --json > /tmp/release/config.json \
+ && runtime=$(node -p "require('/tmp/release/config.json').runtimeVersion") \
+ && mkdir -p /updates && mv /tmp/release/android "/updates/$runtime" \
+ && node /tmp/release/app-update.mjs "/updates/$runtime" /tmp/release/config.json
 
 FROM composer:2 AS vendor
 WORKDIR /app
@@ -57,6 +66,7 @@ RUN php artisan package:discover --ansi \
 
 COPY --from=web /app/dist /usr/share/khcolo-web
 COPY --from=phone /app/dist /usr/share/khcolo-web/app
+COPY --from=phone /updates /var/www/html/public/updates
 COPY infrastructure/render/nginx.conf /etc/nginx/http.d/default.conf
 COPY --chmod=0755 infrastructure/docker/entrypoint.sh /usr/local/bin/khcolo-entrypoint
 COPY --chmod=0755 infrastructure/render/serve.sh /usr/local/bin/khcolo-serve

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ClockButton } from '@/components/attendance/ClockButton';
+import { NewVersionBanner } from '@/components/NewVersionBanner';
 import { AppText } from '@/components/ui/AppText';
 import { Avatar, Banner, Card, Chip, Empty, IconTile, Screen, SectionTitle, type IconName, type Tone } from '@/components/ui/kit';
 import { useNow } from '@/hooks/useNow';
@@ -51,6 +52,7 @@ export default function HomeScreen() {
 
   return (
     <Screen tabBar refreshControl={<RefreshControl refreshing={today.isRefetching} onRefresh={() => void today.refetch()} tintColor={colors.primary} />}>
+      <NewVersionBanner />
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <AppText variant="label" muted weight="regular">{greeting(now)}</AppText>

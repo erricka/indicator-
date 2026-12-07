@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NewVersionBanner } from '@/components/NewVersionBanner';
 import { AppText } from '@/components/ui/AppText';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { Banner, Button, Field, Input } from '@/components/ui/kit';
@@ -78,7 +79,8 @@ export default function SignInScreen() {
         </View>
         <LanguageToggle />
       </View>
-      <AppText variant="display" style={{ marginTop: 24 }}>{tr('Welcome back 👋')}</AppText>
+      <View style={{ marginTop: 16 }}><NewVersionBanner /></View>
+      <AppText variant="display" style={{ marginTop: 8 }}>{tr('Welcome back 👋')}</AppText>
       <AppText muted style={{ marginTop: 6 }}>{tr('Sign in to clock in, request leave and see your hours.')}</AppText>
 
       <Pressable onPress={() => openInviteScan(() => router.push({ pathname: '/scan', params: { purpose: 'invite' } }))} style={styles.scan}>

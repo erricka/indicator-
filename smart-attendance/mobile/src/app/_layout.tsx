@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/api/client';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthProvider';
 import { DialogHost } from '@/lib/dialog';
 import { loadLang, useLang } from '@/lib/i18n';
+import { useAppUpdates } from '@/lib/appUpdates';
 import { targetOf } from '@/lib/notices';
 import { listenForPush } from '@/lib/push';
 import { useInviteScanAllowed } from '@/lib/scan';
@@ -60,6 +61,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   // Changing the language re-mounts the screens so every label is re-rendered.
   const lang = useLang();
   const inviteScan = useInviteScanAllowed();
+  useAppUpdates();
   const ready = fontsReady && status !== 'loading';
 
   useEffect(() => {

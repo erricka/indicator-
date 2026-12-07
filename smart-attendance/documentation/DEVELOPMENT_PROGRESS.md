@@ -175,6 +175,14 @@ by department scope (`User::manages()`).
 | Export Excel (.xlsx), PDF | ✅ | `format=xlsx`: a real workbook (bold frozen header, numbers as numbers, text never run as a formula), written without a library (`App\Support\XlsxWriter`). PDF: *Print / Save as PDF* on the web, an A4 landscape layout with company, period and filters; the browser shapes Khmer text correctly, which server-side PDF libraries do poorly. Test: `test_monthly_filters_and_excel_export`. |
 | Same numbers on screen and in files | ✅ | Both come from `ReportService`. |
 
+## Phone app updates
+
+| Requirement | Status | Where / gap |
+|---|---|---|
+| Updates without reinstalling | ✅ | Each Render deploy builds the app's Android code (`expo export`) into `public/updates/{runtime version}` and the installed app downloads it on start-up (Expo Updates protocol 1, `GET /api/v1/app/update`, `AppUpdateController`); it switches to it the next time it is opened, and checks again when brought back after 30 minutes. Settings shared by the APK and the updates: `infrastructure/render/phone-app.env`. Test: `AppUpdateTest`. |
+| Native changes | ✅ | Raise `RUNTIME_VERSION` in `mobile/app.config.ts` whenever native parts change (a native library, permission, Firebase project) and build a new APK. Older installs then get no code updates and show "A new version of the app is available" with the `ANDROID_APP_URL` download link (`GET /api/v1/app/latest`). |
+| Signed updates | 🟡 | Updates are fetched over HTTPS from the company's own server; they are not code-signed. |
+
 ## §10 Notifications
 
 | Requirement | Status | Where / gap |

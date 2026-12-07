@@ -510,4 +510,6 @@ export const km: Record<string, string> = {
   "Waiting for your approval": "កំពុងរង់ចាំការអនុម័តរបស់អ្នក",
   "No reason given": "មិនបានផ្តល់មូលហេតុ",
   "Open the app and tap the button.": "បើកកម្មវិធី ហើយចុចប៊ូតុង។",
+  "A new version of the app is available": "មានកំណែថ្មីនៃកម្មវិធី",
+  "Tap to download and install it.": "ចុចដើម្បីទាញយក និងដំឡើងវា។",
 };

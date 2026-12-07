@@ -40,6 +40,13 @@ return [
         'credentials' => env('GOOGLE_APPLICATION_CREDENTIALS'),
     ],
 
+    // The phone app's automatic updates: built into public/updates on each deploy.
+    'app_updates' => [
+        'path' => env('APP_UPDATES_PATH', public_path('updates')),
+        // Where people download a new install when the app's native parts change.
+        'android_url' => env('ANDROID_APP_URL'),
+    ],
+
     'expo' => [
         // Optional: required only if "enhanced push security" is on in the Expo project.
         'access_token' => env('EXPO_ACCESS_TOKEN'),

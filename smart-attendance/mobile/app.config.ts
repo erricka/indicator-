@@ -9,6 +9,14 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 const APP_NAME = process.env.APP_NAME || 'KHCOLO Atten';
 const IOS_BUNDLE_ID = process.env.IOS_BUNDLE_ID ?? 'com.example.smartattendance';
 const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE ?? 'com.example.smartattendance';
+/*
+ * Automatic updates: the installed app downloads new code from UPDATES_URL on start-up.
+ * RUNTIME_VERSION names the app's native parts; raise it whenever they change (a new
+ * native library, permission or Firebase project). Apps with an older one then get no
+ * code updates and ask people to install the new version instead.
+ */
+const UPDATES_URL = process.env.UPDATES_URL;
+const RUNTIME_VERSION = '2';
 // iOS shows one camera prompt for the whole app, so it has to cover every use.
 const CAMERA_USE = `${APP_NAME} uses the camera for check-in selfies, photos you attach to requests, and scanning invite and check-in QR codes.`;
 
@@ -16,11 +24,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: APP_NAME,
   slug: 'smart-attendance',
-  version: '1.2',
+  version: '1.3',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: 'smartattendance',
   userInterfaceStyle: 'light',
+  runtimeVersion: RUNTIME_VERSION,
+  updates: UPDATES_URL
+    ? { url: UPDATES_URL, enabled: true, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0 }
+    : { enabled: false },
   backgroundColor: '#F5F7FB',
   ios: {
     bundleIdentifier: IOS_BUNDLE_ID,
@@ -33,7 +45,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: ANDROID_PACKAGE,
-    versionCode: 4,
+    versionCode: 5,
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON || undefined,
     adaptiveIcon: {
       backgroundColor: '#2B45F4',
