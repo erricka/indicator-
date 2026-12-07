@@ -30,6 +30,8 @@ import { config } from '@/config';
 
 /** A Face ID / fingerprint check counts for this long before the punch. */
 const BIOMETRIC_VALID_MS = 2 * 60_000;
+/** One-tap reasons on the "Why are you late?" popup (English keys, shown translated). */
+const LATE_REASONS = ['Traffic', 'Rain', 'Sick', 'Family matter', 'Vehicle problem'] as const;
 
 function toAreas(today: Today): AllowedArea[] {
   return today.locations.flatMap((l): AllowedArea[] => {
@@ -56,6 +58,7 @@ export default function CheckInScreen() {
   const [checkoutToConfirm, setCheckoutToConfirm] = useState<string | null>(null);
   const [done, setDone] = useState<{ type: 'in' | 'out'; at: string; status: string; offset: number; site: string | null } | null>(null);
   const [recenter, setRecenter] = useState(0);
+  const [askWhyLate, setAskWhyLate] = useState(false);
   const [sheetHeight, setSheetHeight] = useState(360);
   const [verifiedAt, setVerifiedAt] = useState<number | null>(null);
   const { biometric } = useAuth();
@@ -134,11 +137,21 @@ export default function CheckInScreen() {
     else setError(null);
     return at;
   };
-  const onMain = async () => {
-    if (bioRequired && !bioFresh && !(await verify())) return;
+  const proceed = () => {
     if (isOut) setCheckoutToConfirm(actionKey);
     else void punch();
   };
+  const onMain = async () => {
+    if (bioRequired && !bioFresh && !(await verify())) return;
+    // Late: ask why first. The reason goes with the punch and to the supervisor.
+    if (reasonRequired && !reason.trim()) {
+      setAskWhyLate(true);
+      return;
+    }
+    proceed();
+  };
+  const lateMinutes = next?.late_minutes ?? 0;
+  const setReason = (value: string) => setLateNote({ key: actionKey ?? '', text: value });
 
   const locationBlocked = loc.permission === 'denied' || loc.permission === 'blocked';
   const placeName = networkCheckIn
@@ -188,7 +201,7 @@ export default function CheckInScreen() {
   const clock = fmt.clockParts(now);
   const shift = t?.sessions.length ? `${t.sessions[0].start.slice(0, 5)} – ${t.sessions[t.sessions.length - 1].end.slice(0, 5)}` : '—';
   const awayFromOffice = nearest ? formatDistance(nearest.distanceToCenter) : null;
-  const buttonDisabled = !next?.open || (reasonRequired && !reason.trim()) || (t?.rules.require_selfie && !selfie) || (onSiteRequired && rule.qrRequired && !qr);
+  const buttonDisabled = !next?.open || (t?.rules.require_selfie && !selfie) || (onSiteRequired && rule.qrRequired && !qr);
   const cardTop = insets.top + 12 + 52 + 14;
 
   return (
@@ -286,12 +299,6 @@ export default function CheckInScreen() {
               )}
             </View>
           )}
-          {reasonRequired && (
-            <View style={{ marginTop: 12, gap: 6 }}>
-              <AppText variant="label">{tr('Late reason (required)')}</AppText>
-              <Input value={reason} onChangeText={(value) => setLateNote({ key: actionKey ?? '', text: value })} placeholder={tr('Enter your reason')} maxLength={250} multiline />
-            </View>
-          )}
           {error && <View style={{ marginTop: 12 }}><Banner text={error} /></View>}
 
           {next ? (
@@ -314,6 +321,38 @@ export default function CheckInScreen() {
           )}
         </ScrollView>
       </View>
+
+      <Sheet open={askWhyLate && reasonRequired} onClose={() => setAskWhyLate(false)} title={tr('Why are you late?')}>
+        <View style={{ gap: 14 }}>
+          <View style={styles.lateBadge}>
+            <Ionicons name="time-outline" size={20} color={colors.red} />
+            <AppText weight="medium" color={colors.red} style={{ flex: 1 }}>
+              {lateMinutes > 0 ? tr('You are {n} min late. Your supervisor will be notified.', { n: lateMinutes }) : tr('This session has already closed. Your supervisor will be notified.')}
+            </AppText>
+          </View>
+          <View style={styles.reasons}>
+            {LATE_REASONS.map((r) => {
+              const on = reason === tr(r);
+              return (
+                <Pressable key={r} onPress={() => setReason(tr(r))} style={[styles.reasonChip, on && styles.reasonChipOn]}>
+                  <AppText variant="label" weight="medium" color={on ? '#fff' : colors.text}>{tr(r)}</AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Input value={reason} onChangeText={setReason} placeholder={tr('Or write your reason')} maxLength={250} multiline />
+          <Button
+            title={isOut ? tr('Send and check out') : tr('Send and check in')}
+            icon="send"
+            disabled={!reason.trim()}
+            loading={busy}
+            onPress={() => {
+              setAskWhyLate(false);
+              proceed();
+            }}
+          />
+        </View>
+      </Sheet>
 
       <Sheet open={confirmOut} onClose={() => setCheckoutToConfirm(null)}>
         <View style={{ alignItems: 'center' }}>
@@ -366,6 +405,10 @@ const styles = StyleSheet.create({
   infoCard: { flex: 1, minHeight: 64, borderRadius: 18, backgroundColor: colors.canvas, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   extra: { flex: 1, height: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   mainButton: { marginTop: 16, height: 60, borderRadius: 30, backgroundColor: colors.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  lateBadge: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.redSoft },
+  reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  reasonChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.canvas },
+  reasonChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   worked: { marginTop: 14, padding: 14, borderRadius: 12, backgroundColor: colors.canvas },
   success: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
 });

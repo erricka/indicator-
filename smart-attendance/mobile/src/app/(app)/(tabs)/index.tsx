@@ -13,7 +13,7 @@ import { currentSessionView, remainingMinutes } from '@/lib/attendance';
 import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { fmt, greeting } from '@/lib/format';
 import { colors } from '@/theme';
-import { tr } from '@/lib/i18n';
+import { getLang, tr } from '@/lib/i18n';
 
 const PUNCH_STATUS: Record<string, { label: string; tone: Tone }> = {
   normal: { label: 'On time', tone: 'green' },
@@ -102,7 +102,7 @@ export default function HomeScreen() {
         {actions.map((a) => (
           <Pressable key={a.label} onPress={() => router.push(a.to as never)} style={({ pressed }) => [styles.action, pressed && { opacity: 0.8 }]}>
             <IconTile icon={a.icon} tone={a.tone} size={44} />
-            <AppText variant="caption" weight="medium" style={{ textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>{a.label}</AppText>
+            <AppText variant="caption" weight="medium" style={[{ textAlign: 'center' }, getLang() === 'km' && { fontSize: 10, lineHeight: 15 }]} numberOfLines={2}>{a.label}</AppText>
           </Pressable>
         ))}
       </View>
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   divider: { width: 1, backgroundColor: colors.border, marginVertical: 12 },
   remaining: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.canvas, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  action: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  action: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   activity: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   activityIcon: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
 });

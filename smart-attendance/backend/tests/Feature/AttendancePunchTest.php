@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\AttendancePunch;
+use App\Models\DeviceToken;
 use App\Models\Holiday;
 use App\Models\Setting;
 use App\Models\Timetable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -33,16 +36,16 @@ class AttendancePunchTest extends TestCase
     public function test_a_full_day_is_four_punches_graded_against_the_timetables(): void
     {
         ['staff' => $staff] = $this->company();
-        $punch = function (string $time) use ($staff) {
+        $punch = function (string $time, array $extra = []) use ($staff) {
             $this->at("2026-12-02 {$time}");
 
-            return $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps(20, 10) + ['mode' => 'office']);
+            return $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps(20, 10) + ['mode' => 'office'] + $extra);
         };
 
         $punch('07:52')->assertCreated()->assertJsonPath('punch.type', 'in')->assertJsonPath('punch.status', 'normal')
             ->assertJsonPath('punch.session', 'Morning')->assertJsonPath('punch.location', 'Main Office')->assertJsonPath('punch.verified_by', 'gps');
         $punch('12:01')->assertCreated()->assertJsonPath('punch.type', 'out')->assertJsonPath('punch.status', 'normal');
-        $punch('13:15')->assertCreated()->assertJsonPath('punch.type', 'in')->assertJsonPath('punch.session', 'Afternoon')
+        $punch('13:15', ['note' => 'Traffic'])->assertCreated()->assertJsonPath('punch.type', 'in')->assertJsonPath('punch.session', 'Afternoon')
             ->assertJsonPath('punch.status', 'late')->assertJsonPath('punch.offset_minutes', 15);
         $punch('16:40')->assertCreated()->assertJsonPath('punch.type', 'out')->assertJsonPath('punch.status', 'early')
             ->assertJsonPath('today.next', null);
@@ -160,10 +163,41 @@ class AttendancePunchTest extends TestCase
             ->assertCreated()->assertJsonPath('punch.status', 'rest_day');
     }
 
+    public function test_a_late_check_in_asks_why_and_alerts_the_supervisor_on_their_phone(): void
+    {
+        $this->withoutDefer();
+        Http::preventStrayRequests();
+        Http::fake(['exp.host/*' => Http::response(['data' => [['status' => 'ok', 'id' => 'ticket-1']]])]);
+        ['staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        DeviceToken::query()->create(['user_id' => $supervisor->id, 'token' => 'ExponentPushToken[supervisor-phone]', 'platform' => 'android']);
+        $api = $this->actingAsTenantUser($staff);
+
+        // 08:05 is inside the grace period: no reason needed.
+        $this->at('2026-12-02 08:05');
+        $api->getJson('/api/v1/attendance/today')->assertJsonPath('data.next.requires_reason', false)->assertJsonPath('data.next.late_minutes', 0);
+
+        $this->at('2026-12-02 08:25');
+        $api->getJson('/api/v1/attendance/today')->assertJsonPath('data.next.requires_reason', true)->assertJsonPath('data.next.late_minutes', 25);
+        $api->postJson('/api/v1/attendance/punch', $this->gps())->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
+        $this->assertSame(0, $supervisor->notifications()->count());
+
+        $api->postJson('/api/v1/attendance/punch', $this->gps() + ['note' => 'Flat tyre'])->assertCreated()
+            ->assertJsonPath('punch.status', 'late')->assertJsonPath('punch.offset_minutes', 25);
+
+        $alert = $supervisor->notifications()->sole();
+        $this->assertSame('attendance.late_in', $alert->type);
+        $this->assertSame('Sokha Kim clocked in 25 min late', $alert->data['title']);
+        $this->assertSame('Reason: Flat tyre', $alert->data['body']);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'exp.host')
+            && $r[0]['to'] === 'ExponentPushToken[supervisor-phone]'
+            && $r[0]['title'] === 'Sokha Kim clocked in 25 min late');
+    }
+
     public static function cutoffCases(): array
     {
         return [
-            ['in', '17:29', false], ['in', '17:30', false], ['in', '17:31', true],
+            // Clocking in after the start plus grace always asks why, inside the window or after it.
+            ['in', '17:29', true], ['in', '17:30', true], ['in', '17:31', true],
             ['out', '17:29', false], ['out', '17:30', false], ['out', '17:31', true],
         ];
     }

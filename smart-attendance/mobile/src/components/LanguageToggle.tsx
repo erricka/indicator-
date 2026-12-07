@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
@@ -8,10 +9,13 @@ import { colors } from '@/theme';
 /** EN / ខ្មែរ switch. When signed in, the choice is saved to the account so notifications follow it. */
 export function LanguageToggle({ signedIn = false }: { signedIn?: boolean }) {
   const lang = useLang();
+  const qc = useQueryClient();
   const choose = (next: Lang) => {
     if (next === getLang()) return;
     if (signedIn) api('/me', { method: 'PATCH', body: { language: next } }).catch(() => undefined);
     setLang(next);
+    // Text from the server (holiday names, messages) comes in the chosen language: reload it.
+    void qc.invalidateQueries();
   };
   return (
     <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Language / ភាសា">

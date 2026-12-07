@@ -99,5 +99,9 @@
     ":name already rejected this request.": ":name បានបដិសេធសំណើនេះរួចហើយ។",
     "You cannot remove your own account.": "អ្នកមិនអាចដកគណនីផ្ទាល់ខ្លួនបានទេ។",
     "The company needs at least one admin.": "ក្រុមហ៊ុនត្រូវការអ្នកគ្រប់គ្រងយ៉ាងហោចណាស់ម្នាក់។",
-    "Left the company": "បានចាកចេញពីក្រុមហ៊ុន"
+    "Left the company": "បានចាកចេញពីក្រុមហ៊ុន",
+    ":name clocked in :minutes min late": ":name បានចុះវត្តមានចូលយឺត :minutes នាទី",
+    ":name clocked out late": ":name បានចុះវត្តមានចេញយឺត",
+    "Reason: :reason": "មូលហេតុ៖ :reason",
+    "No reason given": "មិនបានផ្ដល់មូលហេតុ"
 }

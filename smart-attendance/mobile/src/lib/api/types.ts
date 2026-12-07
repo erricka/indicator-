@@ -44,7 +44,7 @@ export type Site = {
 export type Today = {
   date: string; working: boolean; reason: string | null; holiday: string | null; shift: { id: number; name: string } | null;
   sessions: Session[]; extra_punches: PunchSummary[];
-  next: { type: 'in' | 'out'; timetable_id: number | null; label: string; open: boolean; opens_at: string | null; closes_at: string | null; scheduled_at: string | null; requires_reason?: boolean } | null;
+  next: { type: 'in' | 'out'; timetable_id: number | null; label: string; open: boolean; opens_at: string | null; closes_at: string | null; scheduled_at: string | null; requires_reason?: boolean; late_minutes?: number } | null;
   worked_minutes: number;
   rules: { verification: 'gps' | 'ip' | 'gps_or_ip' | 'gps_and_ip' | 'qr'; methods?: CheckinMethod[]; require_all?: boolean; allowed_modes: WorkMode[]; assigned_mode?: WorkMode | null; require_selfie: boolean; max_gps_accuracy_meters: number };
   locations: Site[]; server_time: string; timezone: string;

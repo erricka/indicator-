@@ -24,7 +24,8 @@ class TelegramReporter
         $time = $punch->punched_at->setTimezone($this->settings->timezone())->format('H:i');
         $status = in_array($punch->status, ['late', 'early'], true) ? ' — '.strtoupper($punch->status) : '';
         $place = $punch->location?->code ?? $punch->location?->name ?? $punch->mode->value;
-        $this->send("{$icon} {$user->name} ({$user->employee_code}) clocked ".($punch->type->value === 'in' ? 'in' : 'out')." at {$time} · {$place}{$status}");
+        $reason = $punch->status === 'late' && $punch->note ? "\nReason: {$punch->note}" : '';
+        $this->send("{$icon} {$user->name} ({$user->employee_code}) clocked ".($punch->type->value === 'in' ? 'in' : 'out')." at {$time} · {$place}{$status}{$reason}");
     }
 
     public function message(string $event, string $text): void

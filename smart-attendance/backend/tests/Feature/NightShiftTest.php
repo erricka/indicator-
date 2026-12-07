@@ -37,7 +37,7 @@ class NightShiftTest extends TestCase
 
     private function clock(User $user): TestResponse
     {
-        return $this->actingAsTenantUser($user)->postJson('/api/v1/attendance/punch', $this->gps(20, 10) + ['mode' => 'office']);
+        return $this->actingAsTenantUser($user)->postJson('/api/v1/attendance/punch', $this->gps(20, 10) + ['mode' => 'office', 'note' => 'Traffic']);
     }
 
     public function test_a_full_week_of_night_shifts_clocks_in_and_out_across_midnight(): void
@@ -89,7 +89,8 @@ class NightShiftTest extends TestCase
         $this->clock($staff)->assertCreated()->assertJsonPath('today.date', '2026-12-10');
         $this->at('2026-12-11 09:01');
         $this->today($staff)->assertJsonPath('data.date', '2026-12-10')->assertJsonPath('data.next.type', 'out')->assertJsonPath('data.next.requires_reason', true);
-        $this->clock($staff)->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps(20, 10) + ['mode' => 'office'])
+            ->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
         $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps() + ['note' => 'Forgot to check out'])
             ->assertCreated()->assertJsonPath('punch.status', 'late');
         $this->today($staff)->assertJsonPath('data.date', '2026-12-11')->assertJsonPath('data.next.type', 'in')->assertJsonPath('data.next.open', false);
@@ -167,10 +168,11 @@ class NightShiftTest extends TestCase
         // The department's day shift offers an afternoon check-in through its cutoff.
         $this->at('2026-12-07 19:05');
         $this->today($other)->assertJsonPath('data.shift.name', 'Standard 08:00–17:00')
-            ->assertJsonPath('data.next.type', 'in')->assertJsonPath('data.next.label', 'Clock In · Afternoon')->assertJsonPath('data.next.requires_reason', false);
+            ->assertJsonPath('data.next.type', 'in')->assertJsonPath('data.next.label', 'Clock In · Afternoon')->assertJsonPath('data.next.requires_reason', true);
         $this->at('2026-12-07 21:05');
         $this->today($other)->assertJsonPath('data.next.requires_reason', true);
-        $this->clock($other)->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
+        $this->actingAsTenantUser($other)->postJson('/api/v1/attendance/punch', $this->gps(20, 10) + ['mode' => 'office'])
+            ->assertUnprocessable()->assertJsonPath('error', 'LATE_REASON_REQUIRED');
 
         // Once HR gives them the night shift the same evening, clock-in opens straight away.
         $shift = $this->actingAsTenantUser($admin)->getJson('/api/v1/shifts')->collect('data')->firstWhere('name', 'Night Shift')['id'];

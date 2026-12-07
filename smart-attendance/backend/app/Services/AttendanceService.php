@@ -8,6 +8,7 @@ use App\Exceptions\ApiException;
 use App\Models\AttendancePunch;
 use App\Models\Timetable;
 use App\Models\User;
+use App\Notifications\AppNotification;
 use App\Notifications\TelegramReporter;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -71,7 +72,8 @@ class AttendanceService
                 'opens_at' => $next['opens_at']?->toIso8601String(),
                 'closes_at' => $next['closes_at']?->toIso8601String(),
                 'scheduled_at' => $next['scheduled_at']?->toIso8601String(),
-                'requires_reason' => $next['requires_reason'] ?? false,
+                'requires_reason' => ($next['requires_reason'] ?? false) || ($next['late_in'] ?? false),
+                'late_minutes' => ($next['late_in'] ?? false) ? (int) floor($next['scheduled_at']->diffInMinutes($now, false)) : 0,
             ],
             'worked_minutes' => $this->workedMinutes($punches, $now),
             'rules' => [
@@ -117,7 +119,7 @@ class AttendanceService
         $mode = WorkMode::tryFrom($input['mode'] ?? '') ?? $this->verifier->assignedMode($user) ?? WorkMode::Office;
         $note = Str::trim((string) ($input['note'] ?? ''));
         $requiresReason = $next['requires_reason'] ?? false;
-        if ($requiresReason && $note === '') {
+        if (($requiresReason || ($next['late_in'] ?? false)) && $note === '') {
             throw new ApiException('LATE_REASON_REQUIRED', 'Enter a reason for this late punch.', 422);
         }
         $fix = isset($input['latitude'], $input['longitude']) ? [
@@ -168,8 +170,30 @@ class AttendanceService
         }
 
         $this->telegram->punch($user, $punch);
+        if ($punch->status === 'late') {
+            $this->tellSupervisorAboutLateness($user, $punch);
+        }
 
         return $punch->load('location', 'timetable');
+    }
+
+    /**
+     * Sends the person's supervisor (or an admin) a notification and push with the reason.
+     */
+    private function tellSupervisorAboutLateness(User $user, AttendancePunch $punch): void
+    {
+        $supervisor = app(ApprovalWorkflow::class)->approverFor($user);
+        if ($supervisor === null || $supervisor->is($user)) {
+            return;
+        }
+        $in = $punch->type === PunchType::In;
+        $supervisor->notify(new AppNotification(
+            $in ? 'attendance.late_in' : 'attendance.late_out',
+            $in ? ':name clocked in :minutes min late' : ':name clocked out late',
+            $punch->note ? 'Reason: :reason' : 'No reason given',
+            ['screen' => 'team', 'user_id' => $user->id, 'punch_id' => $punch->id, 'minutes' => max(0, $punch->offset_minutes)],
+            replace: ['name' => $user->name, 'minutes' => max(0, $punch->offset_minutes), 'reason' => (string) $punch->note],
+        ));
     }
 
     /**
@@ -273,6 +297,7 @@ class AttendanceService
                 return [$yesterday, $punches];
             }
         }
+
         return [$today, $punchesOn($today['date'])];
     }
 
@@ -344,6 +369,8 @@ class AttendanceService
                 'closes_at' => $cutoff,
                 'scheduled_at' => $isIn ? $s['start'] : $s['end'],
                 'requires_reason' => $late,
+                // Clocking in after the start plus grace: the person is asked why.
+                'late_in' => $isIn && ! $late && $now->greaterThan($s['start']->addMinutes($t->late_grace_minutes)),
             ];
             if (! $action['open']) {
                 return $overdue ?? $action;
