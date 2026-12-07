@@ -493,7 +493,7 @@ const tenantRoutes: Route[] = [
     return ok({ data: rows.map((j) => ({ id: j.id, effective_from: j.effective_from, effective_to: j.effective_to, department: j.department_name ? { id: j.department_id, name: j.department_name } : null, position: j.position, role: j.role, shift: j.shift_name ? { id: j.shift_id, name: j.shift_name } : null, status: j.status, reason: j.reason, changed_by: j.changed_by, recorded_at: j.recorded_at })) });
   }),
   R('GET', '/employees/:id', (x) => ok({ data: userResource(x.c, find(x.c.users, x.p[0]), true) })),
-  R('GET', '/employees/:id/invite', (x) => { const u = find(x.c.users, x.p[0]); if (!manages(x.c, x.actor, u)) fail(403, 'FORBIDDEN', 'Not allowed.'); return ok({ payload: `khatt-invite:${x.tenant.code}:${u.employee_code}`, company: x.tenant.code, employee_code: u.employee_code }); }),
+  R('GET', '/employees/:id/invite', (x) => { const u = find(x.c.users, x.p[0]); if (!manages(x.c, x.actor, u)) fail(403, 'FORBIDDEN', 'Not allowed.'); const key = `${x.tenant.code}:${u.id}`; const token = inviteTokens.get(key) ?? Array.from({ length: 32 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join(''); inviteTokens.set(key, token); return ok({ payload: `khatt-invite:${x.tenant.code}:${u.employee_code}:${token}`, company: x.tenant.code, employee_code: u.employee_code }); }),
   R('POST', '/employees', (x) => {
     need(x, 'staff.create', 'staff.manage');
     const b = x.body;
@@ -797,10 +797,25 @@ function resetPassword(state: State, body: Body): Result {
   return ok({ message: 'Password changed. Sign in with your new password.' });
 }
 
+/** One-time codes in the demo's sign-in QR codes, by `company:userId`. */
+const inviteTokens = new Map<string, string>();
+
 function auth(state: State, body: Body): Result {
   if (body.grant_type === 'refresh_token') {
     const t = parseToken(str(body.refresh_token));
     return ok(tokens(t.typ, t.uid, t.code));
+  }
+  if (body.grant_type === 'invite') {
+    const t = state.tenants.find((x) => x.code === str(body.company).trim().toLowerCase());
+    const c = t ? state.companies[t.code] : undefined;
+    const u = c?.users.find((x) => x.employee_code.toLowerCase() === str(body.username).trim().toLowerCase());
+    if (!t || !u || !str(body.invite_token) || inviteTokens.get(`${t.code}:${u.id}`) !== str(body.invite_token)) {
+      return { status: 401, json: { error: 'invalid_grant', message: 'This sign-in QR code is not valid any more. Ask HR to show it again.' } };
+    }
+    if (u.status !== 'active') return { status: 403, json: { error: 'account_disabled', message: 'Your account is disabled. Contact HR.' } };
+    inviteTokens.delete(`${t.code}:${u.id}`);
+    u.last_login_at = isoNow();
+    return ok({ ...tokens('tenant', u.id, t.code), user: userResource(c!, u), tenant: tenantResource(t) });
   }
   const company = str(body.company).trim().toLowerCase();
   const username = str(body.username).trim().toLowerCase();

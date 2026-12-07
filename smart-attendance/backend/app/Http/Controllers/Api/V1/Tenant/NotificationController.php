@@ -10,6 +10,7 @@ use App\Notifications\AppNotification;
 use App\Services\AuditTrail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Validation\Rule;
 
 /**
@@ -20,11 +21,28 @@ class NotificationController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $items = $user->notifications()->latest()->limit(100)->get()->map(fn ($n) => [
-            'id' => $n->id, 'kind' => $n->type, 'data' => $n->data, 'read' => $n->read_at !== null, 'created_at' => $n->created_at->toIso8601String(),
-        ]);
+        $items = $user->notifications()->latest()->limit(100)->get()->map(fn (DatabaseNotification $n) => $this->present($n));
 
         return response()->json(['data' => $items, 'unread' => $user->unreadNotifications()->count()]);
+    }
+
+    /**
+     * One notification in full; opening it marks it read.
+     */
+    public function show(Request $request, string $id): JsonResponse
+    {
+        $notification = $request->user()->notifications()->whereKey($id)->firstOrFail();
+        $notification->markAsRead();
+
+        return response()->json(['data' => $this->present($notification), 'unread' => $request->user()->unreadNotifications()->count()]);
+    }
+
+    /**
+     * @return array{id: string, kind: string, data: array<string, mixed>, read: bool, created_at: string}
+     */
+    private function present(DatabaseNotification $n): array
+    {
+        return ['id' => $n->id, 'kind' => $n->type, 'data' => $n->data, 'read' => $n->read_at !== null, 'created_at' => $n->created_at->toIso8601String()];
     }
 
     public function read(Request $request, string $id): JsonResponse

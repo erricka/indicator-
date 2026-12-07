@@ -93,10 +93,19 @@ async function startSession(res: Response, company: string) {
  * when this phone must first confirm the profile's number.
  */
 export async function signIn(company: string, username: string, password: string) {
+  await grant(company, { grant_type: 'password', username, password });
+}
+
+/** The sign-in QR code from HR: company, employee ID and a one-time code. */
+export async function signInWithInvite(company: string, username: string, inviteToken: string) {
+  await grant(company, { grant_type: 'invite', username, invite_token: inviteToken });
+}
+
+async function grant(company: string, fields: Record<string, string>) {
   // Android: listen before asking, so a text that arrives quickly is not missed.
   if (smsRetriever.available()) await smsRetriever.start();
   const res = await post('/auth/token', {
-    grant_type: 'password', company, username, password, client: 'mobile',
+    ...fields, company, client: 'mobile',
     device_id: await deviceId(), platform: Platform.OS === 'android' || Platform.OS === 'ios' ? Platform.OS : 'web',
     app_hash: smsRetriever.appHash() ?? undefined,
   });

@@ -117,5 +117,6 @@
     "Enter a valid phone number, e.g. 012 345 678.": "សូមបញ្ចូលលេខទូរសព្ទត្រឹមត្រូវ ឧ. 012 345 678។",
     "This phone number is already on another staff member's profile.": "លេខទូរសព្ទនេះមាននៅក្នុងប្រវត្តិរូបបុគ្គលិកផ្សេងរួចហើយ។",
     "Check in and out from your phone. It cannot be done on a computer.": "សូមចុះវត្តមានចូល និងចេញពីទូរសព្ទរបស់អ្នក។ មិនអាចធ្វើលើកុំព្យូទ័របានទេ។",
-    "The :year public holidays are not published yet. They are added automatically once they are.": "ថ្ងៃឈប់សម្រាកសាធារណៈឆ្នាំ :year មិនទាន់ប្រកាសនៅឡើយទេ។ វានឹងត្រូវបានបញ្ចូលដោយស្វ័យប្រវត្តិ នៅពេលប្រកាស។"
+    "The :year public holidays are not published yet. They are added automatically once they are.": "ថ្ងៃឈប់សម្រាកសាធារណៈឆ្នាំ :year មិនទាន់ប្រកាសនៅឡើយទេ។ វានឹងត្រូវបានបញ្ចូលដោយស្វ័យប្រវត្តិ នៅពេលប្រកាស។",
+    "This sign-in QR code is not valid any more. Ask HR to show it again.": "កូដ QR សម្រាប់ចូលនេះមិនអាចប្រើបានទៀតទេ។ សូមស្នើ HR បង្ហាញវាម្តងទៀត។"
 }

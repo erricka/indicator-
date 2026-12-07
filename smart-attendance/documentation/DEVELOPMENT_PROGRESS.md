@@ -70,6 +70,7 @@ twelve business questions still to confirm, with what the system does today.
 | Refresh tokens with rotation | ✅ | 30 days, stored hashed, rotated on each use; reusing an old one revokes the whole family. Test: `test_refresh_tokens_rotate_and_reuse_revokes_the_family`. |
 | Tenant-aware, role-based tokens | ✅ | Claims `typ`, `tid`, `tcode`, `role`. Suspended or expired companies stop working at once. Tests: `test_suspended_companies_…`, `test_expired_subscriptions_block_sign_in`. |
 | Session expiry and logout | ✅ | `POST /auth/logout` revokes the refresh token family. |
+| Sign-in QR code | ✅ | HR's "Connect their phone" QR holds the company, employee ID and a one-time code (`grant_type=invite`): scanning it in the app signs the person in with nothing to type. Shown again it is the same code until it is used or 7 days pass; leavers' codes stop working; the phone check by text still applies. Only a random value is stored, the code is derived from it with the app key. Test: `QrSignInTest`. |
 | Single sign-on | 🟡 | One token service for web and phone, and other services can verify tokens with the JWKS. No external identity provider (Google, Microsoft, SAML/OIDC). See decision 2. |
 | Password reset | ✅ | "Forgot password" on the web and in the app: a six-digit code by email (stored hashed, 15 minutes, five tries, one use, rate limited); with no email on the account, admins and the person's unit head are notified to reset it. The answer never reveals whether an account exists. Admins also reset passwords; the platform owner resets company admins. Test file: `PasswordResetTest`. 🟡 No SMS codes. |
 
@@ -181,7 +182,8 @@ by department scope (`User::manages()`).
 | Leave / missed-punch submitted, approved, rejected | ✅ | To the approver, then to the staff member, in each person's language. |
 | Check-in and check-out reminders | ✅ | `attendance:remind` every 5 minutes, once per session (no duplicates). |
 | Admin announcements | ✅ | To everyone or chosen units; on the web and now on the phone. |
-| History, read / unread | ✅ | Stored per company. |
+| History, read / unread | ✅ | Stored per company. Tapping one opens it in full (`GET /notifications/{id}`, which marks it read) with a button to the related screen, on the phone and on the web. Test: `QrSignInTest::test_a_notification_opens_in_full_and_is_marked_read`. |
+| Shown on the phone | 🟡 | Every kind (requests, decisions, late alerts, reminders, announcements, holiday imports, password-reset requests) is pushed to staff and managers once Firebase is set up (`FCM_PROJECT_ID`, `GOOGLE_APPLICATION_CREDENTIALS`, and the app built with the project's `google-services.json`); a push opens the notification in full. Until then the app checks every 30 seconds while it runs and shows new ones on the phone itself; it cannot while the app is closed. |
 | Device registration, several devices | ✅ | `device_tokens`; tokens a phone no longer accepts are removed. Test: `test_devices_expo_reports_as_gone_are_removed`. |
 | Failed delivery | 🟡 | Sent right after the response with two retries; failures are logged and dead tokens removed. No delivery log and no later retry (a queue would add both). |
 | Push to the web app | 🟡 | The web shows notifications in-app (bell); no browser push. See decision 12. |

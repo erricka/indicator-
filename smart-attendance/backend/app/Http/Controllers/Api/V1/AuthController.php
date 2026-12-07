@@ -16,6 +16,7 @@ use App\Services\AuditTrail;
 use App\Services\PasswordReset;
 use App\Services\PhoneCheck;
 use App\Services\ProfilePhoto;
+use App\Services\SignInInvites;
 use App\Support\PhoneNumber;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
@@ -26,16 +27,19 @@ use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
 {
-    public function __construct(private TokenIssuer $tokens, private TenantManager $tenancy, private PhoneCheck $phoneCheck) {}
+    public function __construct(private TokenIssuer $tokens, private TenantManager $tenancy, private PhoneCheck $phoneCheck, private SignInInvites $invites) {}
 
     /**
-     * OAuth2 token endpoint (password and refresh_token grants).
+     * OAuth2 token endpoint: password and refresh_token grants, and "invite" for
+     * the sign-in QR code HR shows a new employee.
      */
     public function token(TokenRequest $request): JsonResponse
     {
-        return $request->input('grant_type') === 'refresh_token'
-            ? $this->refresh($request)
-            : $this->password($request);
+        return match ($request->input('grant_type')) {
+            'refresh_token' => $this->refresh($request),
+            'invite' => $this->invite($request),
+            default => $this->password($request),
+        };
     }
 
     public function logout(Request $request): JsonResponse
@@ -181,18 +185,10 @@ class AuthController extends Controller
                 + ['user' => ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email, 'role' => 'super_admin']]);
         }
 
-        $tenant = Tenant::query()->where('code', mb_strtolower($company))->first();
-        if ($tenant === null) {
-            return $this->invalidGrant(__('Company, employee ID or password is incorrect.'));
+        $tenant = $this->openCompany($company, __('Company, employee ID or password is incorrect.'));
+        if ($tenant instanceof JsonResponse) {
+            return $tenant;
         }
-        if ($tenant->isExpired()) {
-            return response()->json(['error' => 'subscription_expired', 'message' => __("This company's subscription has expired. Contact your provider.")], 403);
-        }
-        if (! $tenant->isActive()) {
-            return response()->json(['error' => 'account_suspended', 'message' => __('This company account is suspended. Contact your provider.')], 403);
-        }
-
-        $this->tenancy->initialize($tenant);
         $user = User::query()
             ->where(fn ($q) => $q->whereRaw('lower(employee_code) = ?', [mb_strtolower($username)])
                 ->orWhereRaw('lower(email) = ?', [mb_strtolower($username)]))
@@ -200,6 +196,57 @@ class AuthController extends Controller
         if ($user === null || ! Hash::check($password, $user->password)) {
             return $this->invalidGrant(__('Company, employee ID or password is incorrect.'));
         }
+
+        return $this->admit($request, $tenant, $user);
+    }
+
+    /**
+     * The sign-in QR code from HR: company, employee ID and a one-time code, so a
+     * new employee signs in by scanning it. The phone check still applies.
+     */
+    private function invite(TokenRequest $request): JsonResponse
+    {
+        $wrong = __('This sign-in QR code is not valid any more. Ask HR to show it again.');
+        $tenant = $this->openCompany((string) $request->input('company'), $wrong);
+        if ($tenant instanceof JsonResponse) {
+            return $tenant;
+        }
+        $user = User::query()->whereRaw('lower(employee_code) = ?', [mb_strtolower(trim((string) $request->input('username')))])->first();
+        if ($user === null || ! $this->invites->valid($user, (string) $request->input('invite_token'))) {
+            return $this->invalidGrant($wrong);
+        }
+
+        return $this->admit($request, $tenant, $user, viaInvite: true);
+    }
+
+    /**
+     * The company by its code, with its database selected; an error answer when it
+     * does not exist or cannot be used.
+     */
+    private function openCompany(string $code, string $notFound): Tenant|JsonResponse
+    {
+        $tenant = Tenant::query()->where('code', mb_strtolower(trim($code)))->first();
+        if ($tenant === null) {
+            return $this->invalidGrant($notFound);
+        }
+        if ($tenant->isExpired()) {
+            return response()->json(['error' => 'subscription_expired', 'message' => __("This company's subscription has expired. Contact your provider.")], 403);
+        }
+        if (! $tenant->isActive()) {
+            return response()->json(['error' => 'account_suspended', 'message' => __('This company account is suspended. Contact your provider.')], 403);
+        }
+        $this->tenancy->initialize($tenant);
+
+        return $tenant;
+    }
+
+    /**
+     * Someone whose credentials checked out: signed in, unless their account is off
+     * or this phone must first confirm the number on their profile.
+     */
+    private function admit(TokenRequest $request, Tenant $tenant, User $user, bool $viaInvite = false): JsonResponse
+    {
+        $client = $request->input('client');
         if ($user->status !== 'active') {
             return response()->json(['error' => 'account_disabled', 'message' => __('Your account is disabled. Contact HR.')], 403);
         }
@@ -213,10 +260,13 @@ class AuthController extends Controller
             $deviceHash = PhoneCheck::hashDevice($deviceId);
             if ($this->phoneCheck->trusted($user, $deviceHash) === null) {
                 // First sign-in on this phone: it must receive a text on the profile's number.
-                $check = $this->phoneCheck->start($user, $deviceHash, $request->input('platform'), $request->input('app_hash'));
+                $check = $this->phoneCheck->start($user, $deviceHash, $request->input('platform'), $request->input('app_hash'), $viaInvite);
 
                 return response()->json(['error' => 'phone_check_required', 'message' => __('We sent a code to your phone number :phone. It will be filled in automatically.', ['phone' => $check['phone_hint']])] + $check, 403);
             }
+        }
+        if ($viaInvite) {
+            $this->invites->forget($user);
         }
 
         return $this->signedIn($request, $tenant, $user, $client, $deviceHash);
@@ -232,7 +282,10 @@ class AuthController extends Controller
             'challenge' => ['required', 'string', 'max:100'],
             'code' => ['required', 'string', 'size:'.PhoneCheck::CODE_LENGTH],
         ]);
-        ['user' => $user, 'device_hash' => $deviceHash] = $this->phoneCheck->verify($data['challenge'], $data['code']);
+        ['user' => $user, 'device_hash' => $deviceHash, 'via_invite' => $viaInvite] = $this->phoneCheck->verify($data['challenge'], $data['code']);
+        if ($viaInvite) {
+            $this->invites->forget($user);
+        }
 
         return $this->signedIn($request, $this->tenancy->tenant(), $user, 'mobile', $deviceHash);
     }

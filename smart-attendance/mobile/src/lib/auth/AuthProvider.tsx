@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 
 import { config } from '@/config';
-import { api, sessionStore, signIn as apiSignIn, signOut as apiSignOut, verifyPhone as apiVerifyPhone } from '@/lib/api/client';
+import { api, sessionStore, signIn as apiSignIn, signInWithInvite as apiSignInWithInvite, signOut as apiSignOut, verifyPhone as apiVerifyPhone } from '@/lib/api/client';
 import type { Me, Tenant } from '@/lib/api/types';
 import { setDisplayTimezone } from '@/lib/format';
 import { hasChosenLang, setLang } from '@/lib/i18n';
@@ -26,6 +26,8 @@ type AuthValue = {
   biometricEnabled: boolean;
   can(...permissions: string[]): boolean;
   signIn(company: string, username: string, password: string): Promise<void>;
+  /** The sign-in QR code HR shows a new employee: nothing to type. */
+  signInWithInvite(company: string, username: string, inviteToken: string): Promise<void>;
   /** Finishes a first sign-in on this phone with the code its text carried. */
   finishPhoneCheck(company: string, challenge: string, code: string): Promise<void>;
   signOut(): Promise<void>;
@@ -106,6 +108,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [loadMe, qc],
   );
 
+  const signInWithInvite = useCallback(
+    async (company: string, username: string, inviteToken: string) => {
+      qc.clear();
+      await apiSignInWithInvite(company, username, inviteToken);
+      await loadMe();
+      setStatus('signedIn');
+      registerForPush().catch(() => undefined);
+    },
+    [loadMe, qc],
+  );
+
   const finishPhoneCheck = useCallback(
     async (company: string, challenge: string, code: string) => {
       qc.clear();
@@ -146,10 +159,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       status, user, tenant, biometric, biometricEnabled,
       can: (...p) => p.some((x) => user?.permissions.includes(x)),
-      signIn, finishPhoneCheck, signOut, unlock, setBiometricEnabled,
+      signIn, signInWithInvite, finishPhoneCheck, signOut, unlock, setBiometricEnabled,
       reload: async () => void (await loadMe()),
     }),
-    [status, user, tenant, biometric, biometricEnabled, signIn, finishPhoneCheck, signOut, unlock, setBiometricEnabled, loadMe],
+    [status, user, tenant, biometric, biometricEnabled, signIn, signInWithInvite, finishPhoneCheck, signOut, unlock, setBiometricEnabled, loadMe],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

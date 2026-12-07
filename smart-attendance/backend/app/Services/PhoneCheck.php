@@ -72,9 +72,11 @@ class PhoneCheck
     /**
      * Texts a code to the profile number and returns what the app needs to wait for it.
      *
+     * `$viaInvite` marks a sign-in from the HR sign-in QR code, which is used up once it succeeds.
+     *
      * @return array{challenge: string, phone_hint: string, code_length: int, resend_in: int, expires_in: int}
      */
-    public function start(User $user, string $deviceHash, ?string $platform, ?string $appHash): array
+    public function start(User $user, string $deviceHash, ?string $platform, ?string $appHash, bool $viaInvite = false): array
     {
         $phone = PhoneNumber::normalize($user->phone);
         if ($phone === null) {
@@ -83,7 +85,7 @@ class PhoneCheck
         $challenge = Str::random(48);
         $state = [
             'tenant_id' => $this->tenancy->tenant()->id, 'user_id' => $user->id, 'device_hash' => $deviceHash,
-            'platform' => $platform, 'phone' => $phone, 'app_hash' => $appHash, 'attempts' => 0, 'sends' => 0,
+            'platform' => $platform, 'phone' => $phone, 'app_hash' => $appHash, 'attempts' => 0, 'sends' => 0, 'invite' => $viaInvite,
         ];
 
         return $this->send($challenge, $state);
@@ -111,7 +113,7 @@ class PhoneCheck
      * Checks the code. On success the phone becomes trusted and the person is returned
      * (the company database is already selected).
      *
-     * @return array{user: User, device_hash: string}
+     * @return array{user: User, device_hash: string, via_invite: bool}
      */
     public function verify(string $challenge, string $code): array
     {
@@ -138,7 +140,7 @@ class PhoneCheck
         );
         app(AuditTrail::class)->record('employee.phone_verified', $user);
 
-        return ['user' => $user, 'device_hash' => $state['device_hash']];
+        return ['user' => $user, 'device_hash' => $state['device_hash'], 'via_invite' => (bool) ($state['invite'] ?? false)];
     }
 
     /**

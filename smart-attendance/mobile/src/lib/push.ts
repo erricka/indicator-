@@ -76,21 +76,34 @@ export async function unregisterPush() {
   await api('/devices', { method: 'DELETE', body: { token } });
 }
 
-export function listenForPush(open: (screen: string) => void) {
+/** Whether the server can reach this phone by push (Firebase is set up and the phone is registered). */
+export const pushRegistered = () => registeredToken !== null;
+
+/** Shows a notification on the phone from the app itself (when push is not set up). */
+export async function showOnPhone(title: string, body: string, data: Record<string, unknown>) {
+  if (!Device.isDevice) return;
+  const { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') return;
+  await Notifications.scheduleNotificationAsync({ content: { title, body, data: { ...data, localAlert: true } }, trigger: Platform.OS === 'android' ? { channelId: 'default' } : null });
+}
+
+export type PushData = Record<string, unknown>;
+
+export function listenForPush(open: (data: PushData) => void) {
   let active = true;
-  const openScreen = (screen: unknown) => {
-    if (active && typeof screen === 'string') open(screen);
+  const openScreen = (data: PushData | undefined) => {
+    if (active && data && (typeof data.screen === 'string' || typeof data.notification_id === 'string')) open(data);
   };
   const local = Notifications.addNotificationResponseReceivedListener((response) => {
     const { data } = response.notification.request.content;
-    if (data?.fcmForeground) openScreen(data.screen);
+    if (data?.fcmForeground || data?.localAlert) openScreen(data);
   });
   let stopOpened: (() => void) | undefined;
   let stopForeground: (() => void) | undefined;
   try {
     const messaging = getMessaging();
-    stopOpened = onNotificationOpenedApp(messaging, (message) => openScreen(message.data?.screen));
-    void getInitialNotification(messaging).then((message) => openScreen(message?.data?.screen)).catch(() => undefined);
+    stopOpened = onNotificationOpenedApp(messaging, (message) => openScreen(message.data));
+    void getInitialNotification(messaging).then((message) => openScreen(message?.data ?? undefined)).catch(() => undefined);
     if (Platform.OS === 'android') {
       stopForeground = onMessage(messaging, async ({ notification, data }) => {
         if (!notification) return;

@@ -60,7 +60,7 @@ class ImportHolidays extends Command
                 if ($added > 0) {
                     // Lunar holidays move; ask the people who manage the calendar to check the dates.
                     User::query()->active()->get()->filter(fn (User $u) => $u->hasPermission(Permission::SettingsManage))
-                        ->each->notify(new AppNotification('holidays.imported', ':year public holidays added', ':count public holidays for :year were added to the calendar. Check the dates and switch off any your company works on.', ['screen' => 'holidays', 'year' => $year], push: false, replace: ['year' => $year, 'count' => $added]));
+                        ->each->notify(new AppNotification('holidays.imported', ':year public holidays added', ':count public holidays for :year were added to the calendar. Check the dates and switch off any your company works on.', ['screen' => 'holidays', 'year' => $year], replace: ['year' => $year, 'count' => $added]));
                 }
             }
         });

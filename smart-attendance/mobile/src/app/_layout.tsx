@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/api/client';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthProvider';
 import { DialogHost } from '@/lib/dialog';
 import { loadLang, useLang } from '@/lib/i18n';
+import { targetOf } from '@/lib/notices';
 import { listenForPush } from '@/lib/push';
 import { useInviteScanAllowed } from '@/lib/scan';
 import { colors } from '@/theme';
@@ -68,8 +69,13 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   // Tapping a push notification opens the related screen.
   useEffect(() => {
     if (Platform.OS === 'web' || status !== 'signedIn') return;
-    return listenForPush((screen) => {
-      const target = SCREEN_FOR[screen];
+    return listenForPush((data) => {
+      // The notification in full when the server sent its id; otherwise the screen it is about.
+      if (typeof data.notification_id === 'string' && data.notification_id) {
+        router.push({ pathname: '/notification/[id]', params: { id: data.notification_id } });
+        return;
+      }
+      const target = targetOf(data)?.to ?? SCREEN_FOR[String(data.screen)];
       if (target) router.push(target as never);
     });
   }, [status]);

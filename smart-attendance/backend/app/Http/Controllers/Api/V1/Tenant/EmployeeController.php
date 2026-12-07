@@ -21,6 +21,7 @@ use App\Services\EmploymentHistory;
 use App\Services\LeaveService;
 use App\Services\PhoneCheck;
 use App\Services\ProfilePhoto;
+use App\Services\SignInInvites;
 use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
 use Carbon\CarbonImmutable;
@@ -178,6 +179,7 @@ class EmployeeController extends Controller
         $tokens->revokeAllFor('tenant', $employee->id);
         $employee->deviceTokens()->delete();
         app(PhoneCheck::class)->forget($employee);
+        app(SignInInvites::class)->forget($employee);
         app(AuditTrail::class)->record('employee.left', $employee, null, ['left_on' => $from, 'reason' => $data['reason'] ?? null]);
 
         return response()->json(['data' => new UserResource($employee->load('department'))]);

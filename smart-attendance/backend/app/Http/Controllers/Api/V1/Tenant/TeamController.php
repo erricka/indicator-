@@ -9,6 +9,7 @@ use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
 use App\Models\User;
 use App\Services\ReportService;
+use App\Services\SignInInvites;
 use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
 use Carbon\CarbonImmutable;
@@ -49,15 +50,18 @@ class TeamController extends Controller
      * Text for the "connect app" QR code: scanning it fills in the company
      * code and employee ID on the sign-in screen (no password inside).
      */
-    public function invite(Request $request, User $employee, TenantManager $tenancy): JsonResponse
+    public function invite(Request $request, User $employee, TenantManager $tenancy, SignInInvites $invites): JsonResponse
     {
         abort_unless($request->user()->manages($employee), 403);
         $company = $tenancy->tenant()->code;
+        ['token' => $token, 'expires_at' => $expires] = $invites->for($employee);
 
         return response()->json([
-            'payload' => "khatt-invite:{$company}:{$employee->employee_code}",
+            // Scanned in the phone app, this signs the person in: nothing to type.
+            'payload' => "khatt-invite:{$company}:{$employee->employee_code}:{$token}",
             'company' => $company,
             'employee_code' => $employee->employee_code,
+            'expires_at' => $expires->toIso8601String(),
         ]);
     }
 }

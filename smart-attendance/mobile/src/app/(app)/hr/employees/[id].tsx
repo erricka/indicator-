@@ -182,7 +182,7 @@ export default function EmployeeScreen() {
         {invite && p && (
           <View style={{ alignItems: 'center', gap: 14 }}>
             <View style={styles.qr}><QRCode value={invite.payload} size={200} color={colors.ink} backgroundColor="#fff" /></View>
-            <AppText muted style={{ textAlign: 'center' }}>{tr('Ask {name} to tap “Scan invite QR” on the sign-in screen and point the camera here.', { name: p.name })}</AppText>
+            <AppText muted style={{ textAlign: 'center' }}>{tr('Ask {name} to tap “Scan invite QR” on the sign-in screen and point the camera here. They are signed in at once, with nothing to type. The code works once, within 7 days.', { name: p.name })}</AppText>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Chip label={`${tr('Company')}: ${invite.company}`} tone="blue" />
               <Chip label={`${tr('ID')}: ${invite.employee_code}`} />

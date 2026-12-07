@@ -3,34 +3,20 @@ import { router } from 'expo-router';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
-import { Card, Empty, Screen, TONE, type IconName, type Tone } from '@/components/ui/kit';
+import { Card, Empty, Screen, TONE } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
 import { keys, useAction, useNotifications } from '@/lib/api/queries';
 import type { Notice } from '@/lib/api/types';
 import { fmt } from '@/lib/format';
+import { look } from '@/lib/notices';
 import { colors } from '@/theme';
 import { tr } from '@/lib/i18n';
-
-function look(kind: string): { icon: IconName; tone: Tone } {
-  if (kind.endsWith('approved')) return { icon: 'checkmark-circle-outline', tone: 'green' };
-  if (kind.endsWith('rejected')) return { icon: 'close-circle-outline', tone: 'red' };
-  if (kind.endsWith('submitted')) return { icon: 'document-text-outline', tone: 'amber' };
-  if (kind === 'announcement') return { icon: 'megaphone-outline', tone: 'purple' };
-  if (kind.startsWith('reminder')) return { icon: 'alarm-outline', tone: 'orange' };
-  return { icon: 'notifications-outline', tone: 'blue' };
-}
-
-const TARGET: Record<string, string> = { leave: '/leave', overtime: '/overtime', team: '/team', attendance: '/', employees: '/hr/employees', holidays: '/holidays' };
 
 export default function NotificationsScreen() {
   const q = useNotifications();
   const readAll = useAction(() => api('/notifications/read-all', { method: 'POST' }), [keys.notifications]);
-  const read = useAction((id: string) => api(`/notifications/${id}/read`, { method: 'POST' }), [keys.notifications]);
-  const open = (n: Notice) => {
-    if (!n.read) read.mutate(n.id);
-    const to = n.data.screen ? TARGET[n.data.screen] : undefined;
-    if (to) router.push(to as never);
-  };
+  // Opens the notification in full (which marks it read).
+  const open = (n: Notice) => router.push({ pathname: '/notification/[id]', params: { id: n.id } });
   const unread = q.data?.unread ?? 0;
   return (
     <Screen
@@ -50,7 +36,7 @@ export default function NotificationsScreen() {
                   <AppText weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{tr(n.data.title)}</AppText>
                   <AppText variant="caption" muted>{fmt.ago(n.created_at)}</AppText>
                 </View>
-                <AppText variant="label" muted weight="regular" numberOfLines={3}>{tr(n.data.body)}</AppText>
+                <AppText variant="label" muted weight="regular" numberOfLines={2}>{tr(n.data.body)}</AppText>
               </View>
               {!n.read && <View style={styles.dot} />}
             </Card>

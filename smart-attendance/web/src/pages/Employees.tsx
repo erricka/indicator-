@@ -317,7 +317,7 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
 function InviteModal({ employee, password, onClose }: { employee: Employee | null; password: string | null; onClose: () => void }) {
   const toast = useToast();
   const me = useTenantUser();
-  const invite = useQuery({ queryKey: ['invite', employee?.id], enabled: !!employee, queryFn: () => api<{ payload: string; company: string; employee_code: string }>(`/employees/${employee!.id}/invite`) });
+  const invite = useQuery({ queryKey: ['invite', employee?.id], enabled: !!employee, staleTime: 0, gcTime: 0, queryFn: () => api<{ payload: string; company: string; employee_code: string }>(`/employees/${employee!.id}/invite`) });
   if (!employee) return null;
   const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast('success', tr('Copied.')));
   const message = `Hi ${employee.name.split(' ')[0]}, install KHCOLO Atten and sign in with\nCompany: ${me.tenant.code}\nEmployee ID: ${employee.employee_code}${password ? `\nTemporary password: ${password}` : ''}`;
@@ -328,7 +328,8 @@ function InviteModal({ employee, password, onClose }: { employee: Employee | nul
         <div className="rounded-2xl border border-line bg-white p-4 shadow-card">
           {invite.data ? <QRCodeSVG value={invite.data.payload} size={196} level="M" /> : <div className="size-[196px] animate-pulse rounded-lg bg-subtle" />}
         </div>
-        <p className="mt-4 max-w-xs text-center text-sm text-muted">{tr('In the app, tap')} <b className="text-ink">{tr('Scan invite')}</b> {tr('on the sign-in screen. Company and ID fill in automatically.')}</p>
+        <p className="mt-4 max-w-xs text-center text-sm text-muted">{tr('In the app, tap')} <b className="text-ink">{tr('Scan invite')}</b> {tr('on the sign-in screen. They are signed in at once, with nothing to type.')}</p>
+        <p className="mt-1 max-w-xs text-center text-xs text-muted">{tr('The code works once, within 7 days.')}</p>
         <div className="mt-5 w-full space-y-2 rounded-2xl border border-line bg-subtle p-4 text-sm">
           <Row label={tr('Company code')} value={me.tenant.code} />
           <Row label={tr('Employee ID')} value={employee.employee_code} />

@@ -63,7 +63,8 @@ class AppNotification extends Notification
      */
     public function toExpo(object $notifiable): array
     {
-        return $this->text() + ['data' => ['kind' => $this->kind] + $this->data];
+        // The id lets the app open this notification in full when the push is tapped.
+        return $this->text() + ['data' => ['kind' => $this->kind, 'notification_id' => (string) $this->id] + $this->data];
     }
 
     public function databaseType(object $notifiable): string

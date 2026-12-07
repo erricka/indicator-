@@ -55,6 +55,7 @@ Route::post('overtime/{overtime}/cancel', [OvertimeController::class, 'cancel'])
 
 Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
 Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+Route::get('notifications/{id}', [NotificationController::class, 'show'])->name('notifications.show');
 Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
 Route::post('devices', [NotificationController::class, 'registerDevice'])->name('devices.register');
 Route::delete('devices', [NotificationController::class, 'unregisterDevice'])->name('devices.unregister');

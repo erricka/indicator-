@@ -14,8 +14,8 @@ import { ChangePasswordModal } from './ChangePassword';
 import { LanguageSwitch } from './LanguageSwitch';
 import { Logo } from './Logo';
 import { QuickSearch } from './QuickSearch';
-import { Avatar, Badge, cx } from './ui';
-import { tr } from '@/lib/i18n';
+import { Avatar, Badge, Button, Modal, cx } from './ui';
+import { locale, tr } from '@/lib/i18n';
 
 type Item = { to: string; label: string; perms?: Permission[]; badge?: number };
 type Group = { key: string; label: string; icon: ReactNode; to?: string; perms?: Permission[]; children?: Item[] };
@@ -165,12 +165,16 @@ function NotificationsMenu() {
     await api('/notifications/read-all', { method: 'POST' });
     q.refetch();
   };
-  const go = (n: Notice) => {
+  const [detail, setDetail] = useState<Notice | null>(null);
+  // Clicking a notification shows it in full; it is marked read.
+  const show = (n: Notice) => {
     setOpen(false);
+    setDetail(n);
     if (!n.read) api(`/notifications/${n.id}/read`, { method: 'POST' }).then(() => q.refetch());
+  };
+  const targetOf = (n: Notice) => {
     const map: Record<string, string> = { leave: '/activities/leave', corrections: '/activities/missed', correction: '/activities/missed', overtime: '/activities/overtime', holidays: '/company/holidays', password: '/company/employees' };
-    const target = Object.entries(map).find(([k]) => n.kind.startsWith(k))?.[1];
-    if (target) navigate(target);
+    return Object.entries(map).find(([k]) => n.kind.startsWith(k))?.[1];
   };
   const unread = q.data?.unread ?? 0;
   return (
@@ -190,11 +194,11 @@ function NotificationsMenu() {
             <div className="max-h-[420px] overflow-y-auto scrollbar-thin">
               {(q.data?.data ?? []).length === 0 && <div className="px-4 py-10 text-center text-sm text-muted">{tr("You're all caught up.")}</div>}
               {q.data?.data.slice(0, 30).map((n) => (
-                <button key={n.id} onClick={() => go(n)} className="flex w-full gap-3 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-subtle">
+                <button key={n.id} onClick={() => show(n)} className="flex w-full gap-3 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-subtle">
                   <span className={cx('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-brand-500')} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-ink">{tr(n.data.title)}</span>
-                    <span className="mt-0.5 block text-[13px] text-muted">{tr(n.data.body)}</span>
+                    <span className="mt-0.5 line-clamp-2 block text-[13px] text-muted">{tr(n.data.body)}</span>
                   </span>
                   <span className="shrink-0 text-xs text-muted">{fmt.ago(n.created_at)}</span>
                 </button>
@@ -202,6 +206,17 @@ function NotificationsMenu() {
             </div>
           </div>
         </>
+      )}
+      {detail && (
+        <Modal open onClose={() => setDetail(null)} title={tr(detail.data.title)} width={480}
+          description={new Date(detail.created_at).toLocaleString(locale(), { dateStyle: 'full', timeStyle: 'short' })}
+          footer={<>
+            {targetOf(detail) && <Button onClick={() => { navigate(targetOf(detail)!); setDetail(null); }}>{tr('Open')}</Button>}
+            <Button variant="primary" onClick={() => setDetail(null)}>{tr('Done')}</Button>
+          </>}>
+          <p className="whitespace-pre-line text-[15px] leading-relaxed text-ink">{tr(detail.data.body)}</p>
+          {typeof detail.data.from === 'string' && <p className="mt-4 border-t border-line pt-3 text-sm text-muted">{tr('From {name}', { name: detail.data.from })}</p>}
+        </Modal>
       )}
     </div>
   );

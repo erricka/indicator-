@@ -285,7 +285,8 @@ class ReportAndStructureTest extends TestCase
         $this->actingAsTenantUser($staff)->getJson('/api/v1/employees')->assertForbidden();
         $this->actingAsTenantUser($staff)->postJson('/api/v1/employees', ['employee_code' => 'X', 'phone' => '012 000 107', 'name' => 'X'])->assertForbidden();
         $this->actingAsTenantUser($admin)->getJson("/api/v1/employees/{$staff->id}/invite")
-            ->assertOk()->assertJsonPath('payload', 'khatt-invite:acme:KH-0241');
+            ->assertOk()->assertJsonPath('employee_code', 'KH-0241')
+            ->assertJson(fn ($json) => $json->where('payload', fn (string $p) => (bool) preg_match('/^khatt-invite:acme:KH-0241:[0-9a-f]{32}$/', $p))->etc());
     }
 
     public function test_an_empty_password_from_the_form_generates_a_temporary_one(): void

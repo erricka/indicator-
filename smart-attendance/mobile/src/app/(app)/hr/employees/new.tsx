@@ -111,7 +111,7 @@ export default function NewEmployeeScreen() {
           ) : null}
           <AppText variant="title" style={{ textAlign: 'center', marginTop: 12 }}>{p.name}</AppText>
           <AppText muted style={{ textAlign: 'center', marginTop: 4 }}>
-            {tr('Ask {name} to open the app, tap “Scan invite QR” on the sign-in screen and point the camera here.', { name: p.name })}
+            {tr('Ask {name} to open the app, tap “Scan invite QR” on the sign-in screen and point the camera here. They are signed in at once, with nothing to type. The code works once, within 7 days.', { name: p.name })}
           </AppText>
         </Card>
 

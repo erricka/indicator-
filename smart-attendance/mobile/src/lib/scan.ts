@@ -16,10 +16,14 @@ export const scanBus = {
   },
 };
 
-/** `khatt-invite:{company}:{employee_code}` from the admin's “Connect app” QR. */
+/**
+ * `khatt-invite:{company}:{employee_code}:{token}` from HR's sign-in QR code.
+ * With the one-time token the app signs the person in straight away; older
+ * codes without it only fill in the company and employee ID.
+ */
 export function parseInvite(value: string) {
-  const m = /^khatt-invite:([a-z0-9-]+):(.+)$/.exec(value.trim());
-  return m ? { company: m[1], employeeCode: m[2] } : null;
+  const m = /^khatt-invite:([a-z0-9-]+):(.+?)(?::([0-9a-f]{32}))?$/.exec(value.trim());
+  return m ? { company: m[1], employeeCode: m[2], token: m[3] ?? null } : null;
 }
 
 /**

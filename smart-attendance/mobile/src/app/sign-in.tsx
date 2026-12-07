@@ -20,7 +20,7 @@ import { tr } from '@/lib/i18n';
 const LAST_COMPANY = 'khatt.lastCompany';
 
 export default function SignInScreen() {
-  const { signIn } = useAuth();
+  const { signIn, signInWithInvite } = useAuth();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ reset?: string; username?: string }>();
   const [company, setCompany] = useState('');
@@ -30,28 +30,19 @@ export default function SignInScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    secureStorage.get(LAST_COMPANY).then((c) => c && setCompany(c)).catch(() => undefined);
-    return scanBus.listen((value) => {
-      const invite = parseInvite(value);
-      if (!invite) return setError("That QR code isn't a KHCOLO Atten invite.");
-      setCompany(invite.company);
-      setUsername(invite.employeeCode);
-      setError(null);
-    });
-  }, []);
-
-  const submit = async () => {
+  /** Signed in, or on to the phone check: either way the company is remembered. */
+  const attempt = async (companyCode: string, go: () => Promise<void>) => {
+    const code = companyCode.trim().toLowerCase();
     setBusy(true);
     setError(null);
     try {
-      await signIn(company, username, password);
-      secureStorage.set(LAST_COMPANY, company.trim().toLowerCase()).catch(() => undefined);
+      await go();
+      secureStorage.set(LAST_COMPANY, code).catch(() => undefined);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'phone_check_required') {
         // First sign-in on this phone: wait for the text sent to the profile's number.
-        secureStorage.set(LAST_COMPANY, company.trim().toLowerCase()).catch(() => undefined);
-        phoneCheckStore.set({ ...(e.data as unknown as PhoneCheck), message: e.message, company: company.trim().toLowerCase() });
+        secureStorage.set(LAST_COMPANY, code).catch(() => undefined);
+        phoneCheckStore.set({ ...(e.data as unknown as PhoneCheck), message: e.message, company: code });
         router.push('/verify-phone');
         return;
       }
@@ -60,6 +51,24 @@ export default function SignInScreen() {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    secureStorage.get(LAST_COMPANY).then((c) => c && setCompany(c)).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    return scanBus.listen((value) => {
+      const invite = parseInvite(value);
+      if (!invite) return setError(tr("That QR code isn't a KHCOLO Atten invite."));
+      setCompany(invite.company);
+      setUsername(invite.employeeCode);
+      setError(null);
+      // HR's sign-in QR code: signs the person in, nothing to type.
+      const token = invite.token;
+      if (token) void attempt(invite.company, () => signInWithInvite(invite.company, invite.employeeCode, token));
+    });
+  }, [signInWithInvite]);
+
+  const submit = () => attempt(company, () => signIn(company, username, password));
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
@@ -76,7 +85,7 @@ export default function SignInScreen() {
         <View style={styles.scanIcon}><Ionicons name="qr-code-outline" size={22} color={colors.primary} /></View>
         <View style={{ flex: 1 }}>
           <AppText weight="semibold">{tr('Scan invite QR')}</AppText>
-          <AppText variant="caption" muted>{tr('Fills in your company and employee ID')}</AppText>
+          <AppText variant="caption" muted>{tr('Signs you in with the QR code from HR')}</AppText>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
       </Pressable>
