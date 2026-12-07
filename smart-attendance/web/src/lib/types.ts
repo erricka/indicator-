@@ -17,8 +17,19 @@ export type Employee = {
   avatar_url: string | null; must_change_password: boolean; last_login_at: string | null; location_ids?: number[];
 };
 
+/** What an owner portal user may do (owners: everything; users.manage is owners only). */
+export type PlatformPermission =
+  | 'tenants.view' | 'tenants.create' | 'tenants.update' | 'tenants.admin_passwords' | 'tenants.reset_data'
+  | 'audit.view' | 'monitoring.view' | 'users.manage';
+
+export type PlatformUser = {
+  id: number; name: string; email: string; role: 'owner' | 'sub_admin'; status: 'active' | 'inactive';
+  permissions: PlatformPermission[]; all_tenants: boolean; tenants: { id: string; code: string; name: string }[];
+  last_login_at: string | null; created_at: string | null;
+};
+
 export type Me =
-  | { type: 'super_admin'; user: { id: number; name: string; email: string; role: 'super_admin' } }
+  | { type: 'super_admin'; user: { id: number; name: string; email: string; role: 'super_admin'; platform_role: 'owner' | 'sub_admin'; permissions: PlatformPermission[]; all_tenants: boolean } }
   | { type: 'tenant'; user: Employee; tenant: Tenant };
 
 export type Department = {

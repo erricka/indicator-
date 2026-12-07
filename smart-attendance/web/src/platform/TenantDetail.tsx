@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, Copy, KeyRound, PauseCircle, PlayCircle, RotateCcw, Save, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { useAuth } from '@/lib/auth';
 import { AuditList, type AuditEntry } from '@/components/AuditTrail';
 import { Avatar, Button, Card, Chip, cx, Field, Input, KeyValue, Modal, PageHeader, Section, Select, Skeleton, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -15,10 +16,12 @@ type Detail = { data: Tenant; stats: { employees: number; active_employees: numb
 
 export function TenantDetailPage() {
   const { id } = useParams();
+  const { platformCan } = useAuth();
+  const canEdit = platformCan('tenants.update');
   const q = useQuery({ queryKey: ['tenant', id], queryFn: () => api<Detail>(`/central/tenants/${id}`) });
   const [f, setF] = useState({ name: '', contact_name: '', contact_email: '', plan: '', max_employees: '', max_admins: 3, expires_at: '', timezone: '' });
   const [reset, setReset] = useState<{ name: string; code: string; password: string } | null>(null);
-  const activity = useQuery({ queryKey: ['tenant-activity', id], queryFn: () => api<Paged<AuditEntry>>('/central/audit-log', { query: { tenant_id: id, per_page: 30 } }).then((r) => r.data) });
+  const activity = useQuery({ enabled: platformCan('audit.view'), queryKey: ['tenant-activity', id], queryFn: () => api<Paged<AuditEntry>>('/central/audit-log', { query: { tenant_id: id, per_page: 30 } }).then((r) => r.data) });
   useEffect(() => {
     const t = q.data?.data;
     if (t) setF({ name: t.name, contact_name: t.contact_name ?? '', contact_email: t.contact_email ?? '', plan: t.plan ?? '', max_employees: t.max_employees ? String(t.max_employees) : '', max_admins: t.max_admins, expires_at: t.expires_at ?? '', timezone: t.timezone });
@@ -42,9 +45,9 @@ export function TenantDetailPage() {
     <div className="mx-auto max-w-[1200px] pb-10">
       <div className="px-4 pt-5 sm:px-6"><Link to="/platform" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"><ArrowLeft className="size-4" /> {tr('Companies')}</Link></div>
       <PageHeader title={<span className="flex items-center gap-3">{t.name} <Chip tone={s.tone}>{s.label}</Chip></span>} subtitle={<>Company code <b className="font-mono text-ink-2">{t.code}</b> · created {fmt.ago(t.created_at)}</>}
-        actions={t.status === 'suspended' ? <Button variant="success" icon={<PlayCircle className="size-4" />} loading={toggle.isPending} onClick={() => toggle.mutate(false)}>{tr('Re-activate')}</Button> : <Button icon={<PauseCircle className="size-4" />} loading={toggle.isPending} onClick={() => confirm(`Suspend ${t.name}? Nobody in the company can sign in until you re-activate it.`) && toggle.mutate(true)}>{tr('Suspend')}</Button>} />
+        actions={!canEdit ? null : t.status === 'suspended' ? <Button variant="success" icon={<PlayCircle className="size-4" />} loading={toggle.isPending} onClick={() => toggle.mutate(false)}>{tr('Re-activate')}</Button> : <Button icon={<PauseCircle className="size-4" />} loading={toggle.isPending} onClick={() => confirm(`Suspend ${t.name}? Nobody in the company can sign in until you re-activate it.`) && toggle.mutate(true)}>{tr('Suspend')}</Button>} />
       <div className="grid gap-4 px-4 sm:px-6 lg:grid-cols-[1fr_360px]">
-        <Section title={tr('Company & subscription')} actions={<Button size="sm" variant="primary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button>}>
+        <Section title={tr('Company & subscription')} actions={canEdit && <Button size="sm" variant="primary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button>}>
           <div className="grid gap-4 p-5 sm:grid-cols-2">
             <Field label={tr('Name')} error={fieldError(save.error, 'name')} className="sm:col-span-2"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
             <Field label={tr('Contact person')}><Input value={f.contact_name} onChange={(e) => setF({ ...f, contact_name: e.target.value })} /></Field>
@@ -78,14 +81,14 @@ export function TenantDetailPage() {
                 <div key={a.id} className="flex items-center gap-3 px-5 py-3">
                   <Avatar name={a.name} size={34} />
                   <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold text-ink">{a.name}</div><div className="text-xs text-muted">{a.employee_code}{a.email ? ` · ${a.email}` : ''}</div></div>
-                  <Button size="sm" icon={<KeyRound className="size-3.5" />} onClick={() => confirm(`Reset ${a.name}'s password?`) && resetPw.mutate(a)}>{tr('Reset')}</Button>
+                  {platformCan('tenants.admin_passwords') && <Button size="sm" icon={<KeyRound className="size-3.5" />} onClick={() => confirm(`Reset ${a.name}'s password?`) && resetPw.mutate(a)}>{tr('Reset')}</Button>}
                 </div>
               ))}
             </div>
           </Card>
         </div>
       </div>
-      <div className="px-4 pt-4 sm:px-6">
+      {platformCan('tenants.reset_data') && <div className="px-4 pt-4 sm:px-6">
         <Card className="flex flex-wrap items-center gap-4 border-red-200 p-5 dark:border-red-500/30">
           <span className="grid size-10 place-items-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/10"><AlertTriangle className="size-5" /></span>
           <div className="min-w-0 flex-1">
@@ -94,12 +97,12 @@ export function TenantDetailPage() {
           </div>
           <Button variant="danger" icon={<RotateCcw className="size-4" />} onClick={() => setWipe(true)}>{tr('Reset data…')}</Button>
         </Card>
-      </div>
-      <div className="px-4 pt-4 sm:px-6">
+      </div>}
+      {platformCan('audit.view') && <div className="px-4 pt-4 sm:px-6">
         <Section title={tr('Activity')} description={tr('What platform owners changed for this company.')}>
           <AuditList entries={activity.data ?? []} />
         </Section>
-      </div>
+      </div>}
       <ResetDataModal open={wipe} tenantId={String(id)} code={t.code} name={t.name} onClose={() => setWipe(false)} />
       <Modal open={!!reset} onClose={() => setReset(null)} title={tr('Temporary password')} description={reset ? `${reset.name} · ${reset.code}` : ''} footer={<Button variant="primary" onClick={() => setReset(null)}>{tr('Done')}</Button>}>
         <div className="rounded-2xl border border-line bg-subtle p-5 text-center font-mono text-2xl font-semibold tracking-wider text-ink">{reset?.password}</div>

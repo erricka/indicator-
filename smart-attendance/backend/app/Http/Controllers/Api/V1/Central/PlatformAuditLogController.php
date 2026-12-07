@@ -19,7 +19,10 @@ class PlatformAuditLogController extends Controller
             'from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
+        // Sub-admins see what happened to their own companies only.
+        $scope = $request->user()->tenantIds();
         $page = PlatformAuditEntry::query()
+            ->when($scope !== null, fn ($q) => $q->whereIn('tenant_id', $scope))
             ->when($request->string('tenant_id')->toString(), fn ($q, $id) => $q->where('tenant_id', $id))
             ->when($request->string('action')->toString(), fn ($q, $action) => $q->where('action', 'like', addcslashes($action, '%_').'%'))
             ->when($request->date('from'), fn ($q, $d) => $q->where('created_at', '>=', $d->startOfDay()->utc()))

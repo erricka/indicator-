@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Auth\JwtAuthenticator;
+use App\Models\SuperAdmin;
 use App\Services\AuditTrail;
 use App\Services\EmploymentHistory;
 use App\Services\Sms\LogGateway;
@@ -14,6 +15,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -36,6 +38,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Owner portal users in /central/users/{platformUser}.
+        Route::model('platformUser', SuperAdmin::class);
         Auth::viaRequest('jwt', fn (Request $request) => $this->app->make(JwtAuthenticator::class)->authenticate($request));
 
         // The phone number and code steps of signing in: per sign-in, so staff signing in

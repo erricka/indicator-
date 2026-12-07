@@ -27,6 +27,28 @@ class MonitoringController extends Controller
     {
         $build = fn () => $this->snapshot($tenancy);
         $data = $request->boolean('fresh') ? $build() : Cache::remember('platform.monitoring', 120, $build);
+        $scope = $request->user()->tenantIds();
+        if ($scope !== null) {
+            // Sub-admins see their own companies only, and nothing platform-wide.
+            $companies = array_values(array_filter($data['companies'], fn (array $c) => in_array($c['id'], $scope, true)));
+            $count = fn (string $status) => count(array_filter($companies, fn ($c) => $c['status'] === $status));
+            $data = [
+                'generated_at' => $data['generated_at'],
+                'totals' => [
+                    'companies' => count($companies), 'active' => $count(Tenant::STATUS_ACTIVE), 'suspended' => $count(Tenant::STATUS_SUSPENDED),
+                    'expired' => count(array_filter($companies, fn ($c) => $c['expired'])),
+                    'employees' => array_sum(array_map(fn ($c) => (int) $c['employees'], $companies)),
+                    'checkins_today' => array_sum(array_map(fn ($c) => (int) $c['checkins_today'], $companies)),
+                    'database_mb' => round(array_sum(array_map(fn ($c) => (float) $c['database_mb'], $companies)), 1),
+                    'central_mb' => null,
+                    'push_sent_7d' => array_sum(array_map(fn ($c) => $c['push']['sent'], $companies)),
+                    'push_failed_7d' => array_sum(array_map(fn ($c) => $c['push']['failed'], $companies)),
+                    'failed_setups' => 0,
+                ],
+                'companies' => $companies,
+                'failed_setups' => [],
+            ];
+        }
 
         return response()->json($data);
     }

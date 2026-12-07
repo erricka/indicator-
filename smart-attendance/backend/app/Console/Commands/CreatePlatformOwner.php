@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\PlatformRole;
 use App\Models\SuperAdmin;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -44,7 +45,7 @@ class CreatePlatformOwner extends Command
         }
         $created = $owner === null;
         $owner ??= new SuperAdmin(['email' => $email]);
-        $owner->fill(['name' => $this->option('name'), 'password' => $password])->save();
+        $owner->fill(['name' => $this->option('name'), 'password' => $password, 'role' => PlatformRole::Owner, 'all_tenants' => true, 'status' => SuperAdmin::STATUS_ACTIVE])->save();
 
         $this->components->info($created ? "Platform owner {$email} created." : "Password reset for {$email}.");
         if ($given === null || $given === '') {

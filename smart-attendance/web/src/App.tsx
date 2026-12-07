@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { AppLayout } from './components/Layout';
 import { Spinner } from './components/ui';
 import { useAuth } from './lib/auth';
-import type { Permission } from './lib/types';
+import type { Permission, PlatformPermission } from './lib/types';
 import { AccountPage } from './pages/Account';
 import { AuditLogPage } from './pages/AuditLog';
 import { AnnouncementsPage } from './pages/Announcements';
@@ -29,6 +29,7 @@ import { MonitoringPage } from './platform/Monitoring';
 import { PlatformLayout } from './platform/PlatformLayout';
 import { TenantDetailPage } from './platform/TenantDetail';
 import { TenantsPage } from './platform/Tenants';
+import { PlatformUsersPage } from './platform/Users';
 
 function Loading() {
   return (
@@ -54,6 +55,11 @@ function RequirePlatform({ children }: { children: ReactNode }) {
   return children;
 }
 
+function PlatformGate({ perms, children }: { perms: PlatformPermission[]; children: ReactNode }) {
+  const { platformCan } = useAuth();
+  return platformCan(...perms) ? children : <Navigate to="/platform" replace />;
+}
+
 function Gate({ perms, children }: { perms: Permission[]; children: ReactNode }) {
   const { can } = useAuth();
   return can(...perms) ? children : <Navigate to="/me" replace />;
@@ -72,7 +78,8 @@ export function App() {
       <Route path="/platform" element={<RequirePlatform><PlatformLayout /></RequirePlatform>}>
         <Route index element={<TenantsPage />} />
         <Route path="tenants/:id" element={<TenantDetailPage />} />
-        <Route path="monitoring" element={<MonitoringPage />} />
+        <Route path="monitoring" element={<PlatformGate perms={['monitoring.view']}><MonitoringPage /></PlatformGate>} />
+        <Route path="users" element={<PlatformGate perms={['users.manage']}><PlatformUsersPage /></PlatformGate>} />
       </Route>
       <Route element={<RequireCompany><AppLayout /></RequireCompany>}>
         <Route index element={<Home />} />

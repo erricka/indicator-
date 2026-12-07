@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PhotoPicker } from '@/components/PhotoPicker';
 import { JobHistory, RecordChanges } from '@/components/JobHistory';
-import { Copy, KeyRound, Pencil, QrCode, Search, UserPlus, Users } from 'lucide-react';
+import { Copy, KeyRound, Mail, Pencil, Phone, QrCode, Search, UserPlus, Users } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Avatar, Button, Card, Checkbox, Chip, cx, Drawer, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Toggle, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -118,6 +118,37 @@ export function EmployeesPage() {
   );
 }
 
+/**
+ * Contact details from the person's profile. The server only sends a record to HR admins
+ * and to supervisors of the person's unit, so this is never shown to other staff.
+ */
+function ContactCard({ employee: e }: { employee: Employee }) {
+  const row = (label: string, value: ReactNode) => (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-0.5 truncate text-sm font-medium text-ink">{value}</dd>
+    </div>
+  );
+  return (
+    <section className="rounded-2xl border border-line bg-subtle/60 p-4" aria-label={tr('Contact details')}>
+      <div className="mb-3 flex items-center gap-3">
+        <Avatar name={e.name} size={44} src={e.avatar_url} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[15px] font-semibold text-ink">{e.name}</div>
+          <div className="text-[13px] text-muted">{e.employee_code}</div>
+        </div>
+        <Chip tone={e.status === 'active' ? 'green' : 'gray'}>{e.status === 'active' ? tr('Active') : tr('Inactive')}</Chip>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2">
+        {row(tr('Phone number'), e.phone ? <a href={`tel:${e.phone}`} className="inline-flex items-center gap-1.5 text-brand-600 hover:underline"><Phone className="size-3.5" />{e.phone}</a> : '—')}
+        {row(tr('Email'), e.email ? <a href={`mailto:${e.email}`} className="inline-flex items-center gap-1.5 text-brand-600 hover:underline"><Mail className="size-3.5" />{e.email}</a> : '—')}
+        {row(tr('Department'), e.department?.name ?? '—')}
+        {row(tr('Position'), e.position ?? '—')}
+      </dl>
+    </section>
+  );
+}
+
 const MODES = [
   { value: 'office', label: tr('Office (inside a work site)') },
   { value: 'remote', label: tr('Remote / work from home') },
@@ -206,12 +237,13 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
             onSaved={(r) => { setAvatar(r.data.avatar_url); void qc.invalidateQueries({ queryKey: ['employees'] }); }}
           />
         )}
+        {original && <ContactCard employee={original} />}
         {save.error && !Object.keys((save.error as { errors?: object }).errors ?? {}).length ? <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{errorText(save.error)}</div> : null}
         <section className="grid gap-4 sm:grid-cols-2">
           <Field label={tr('Full name')} error={err('name')}><Input value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!!employee && !isManager} /></Field>
           <Field label={tr('Employee ID')} error={err('employee_code')} hint={tr('Used to sign in.')}><Input value={form.employee_code} onChange={(e) => set('employee_code', e.target.value)} disabled={!!employee && !isManager} placeholder="KH-0300" /></Field>
           <Field label={tr('Email')} error={err('email')}><Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} disabled={!!employee && !isManager} /></Field>
-          <Field label={tr('Phone number')} error={err('phone')} hint={tr('Required. Their first sign-in on a phone sends a code to this number.')}><Input type="tel" required value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="012 345 678" /></Field>
+          <Field label={tr('Phone number')} error={err('phone')} hint={tr('Required. Each sign-in sends a code to this number.')}><Input type="tel" required value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="012 345 678" /></Field>
           <Field label={tr('Department')} error={err('department_id')}>
             <Select value={form.department_id} onChange={(e) => set('department_id', e.target.value)} disabled={!!employee && !isManager}>
               <option value="">—</option>

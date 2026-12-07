@@ -32,7 +32,8 @@ class JwtAuthenticator
         }
 
         if (($claims->typ ?? null) === 'central') {
-            return SuperAdmin::query()->find($claims->sub);
+            // A switched-off owner portal user is signed out at once.
+            return SuperAdmin::query()->where('status', SuperAdmin::STATUS_ACTIVE)->find($claims->sub);
         }
 
         if (($claims->typ ?? null) !== 'tenant' || ! isset($claims->tid)) {

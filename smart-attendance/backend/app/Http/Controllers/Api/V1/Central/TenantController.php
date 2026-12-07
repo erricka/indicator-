@@ -25,7 +25,8 @@ use Illuminate\Validation\Rules\Password;
 use Throwable;
 
 /**
- * Super admin: companies hosted on the platform.
+ * Owner portal: companies hosted on the platform. The route says which permission each
+ * action needs; sub-admins only see and change the companies they look after.
  */
 class TenantController extends Controller
 {
@@ -33,7 +34,7 @@ class TenantController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $tenants = Tenant::query()
+        $tenants = $request->user()->limitTenants(Tenant::query())
             ->when($request->string('search')->toString(), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'ilike', "%{$s}%")->orWhere('code', 'ilike', "%{$s}%")))
             ->when($request->string('status')->toString(), fn ($q, $status) => $q->where('status', $status))
             ->orderBy('name')
@@ -60,6 +61,11 @@ class TenantController extends Controller
             throw $e;
         }
         $tenant = $result['tenant'];
+        $creator = $request->user();
+        if (! $creator->seesAllTenants()) {
+            // A sub-admin looks after the companies they create.
+            $creator->tenants()->syncWithoutDetaching([$tenant->id]);
+        }
         $audit->record('company.created', $tenant, null, [
             ...$tenant->only(['name', 'code', 'database', 'plan', 'max_employees', 'max_admins', 'timezone', 'country_code']),
             'expires_at' => $tenant->expires_at?->toDateString(),
@@ -79,8 +85,9 @@ class TenantController extends Controller
         ], 201);
     }
 
-    public function show(Tenant $tenant): JsonResponse
+    public function show(Request $request, Tenant $tenant): JsonResponse
     {
+        $this->authorizeTenant($request, $tenant);
         $this->tenancy->initialize($tenant);
         $stats = [
             'employees' => User::query()->count(),
@@ -93,22 +100,25 @@ class TenantController extends Controller
 
     public function update(UpdateTenantRequest $request, Tenant $tenant): TenantResource
     {
+        $this->authorizeTenant($request, $tenant);
         $tenant->update($request->validated());
         Cache::forget("tenant:{$tenant->id}");
 
         return new TenantResource($tenant);
     }
 
-    public function suspend(Tenant $tenant): TenantResource
+    public function suspend(Request $request, Tenant $tenant): TenantResource
     {
+        $this->authorizeTenant($request, $tenant);
         $tenant->forceFill(['status' => Tenant::STATUS_SUSPENDED])->save();
         Cache::forget("tenant:{$tenant->id}");
 
         return new TenantResource($tenant);
     }
 
-    public function activate(Tenant $tenant): TenantResource
+    public function activate(Request $request, Tenant $tenant): TenantResource
     {
+        $this->authorizeTenant($request, $tenant);
         $tenant->forceFill(['status' => Tenant::STATUS_ACTIVE])->save();
         Cache::forget("tenant:{$tenant->id}");
 
@@ -125,6 +135,7 @@ class TenantController extends Controller
             'user_id' => ['nullable', 'integer'],
             'password' => ['nullable', 'string', Password::min(8)],
         ]);
+        $this->authorizeTenant($request, $tenant);
         $this->tenancy->initialize($tenant);
 
         $admin = User::query()->where('role', Role::Admin)
@@ -153,6 +164,7 @@ class TenantController extends Controller
             'scope' => ['required', Rule::in(TenantDataReset::SCOPES)],
             'confirm' => ['required', 'string'],
         ]);
+        $this->authorizeTenant($request, $tenant);
         if ($data['confirm'] !== $tenant->code) {
             throw new ApiException('CONFIRMATION_MISMATCH', 'Type the company code exactly to confirm.');
         }
@@ -162,5 +174,13 @@ class TenantController extends Controller
         app(AuditTrail::class)->record('company.data_reset', $tenant, null, ['scope' => $data['scope'], 'deleted' => array_filter($deleted)]);
 
         return response()->json(['scope' => $data['scope'], 'deleted' => $deleted]);
+    }
+
+    /**
+     * Sub-admins may only touch the companies they look after.
+     */
+    private function authorizeTenant(Request $request, Tenant $tenant): void
+    {
+        abort_unless($request->user()->canAccessTenant($tenant), 403, __('You do not have permission to do this.'));
     }
 }

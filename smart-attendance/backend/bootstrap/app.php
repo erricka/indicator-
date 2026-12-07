@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsurePermission;
+use App\Http\Middleware\EnsurePlatformPermission;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnsureTenantUser;
 use App\Http\Middleware\SetLocale;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.user' => EnsureTenantUser::class,
             'super.admin' => EnsureSuperAdmin::class,
             'permission' => EnsurePermission::class,
+            'platform.can' => EnsurePlatformPermission::class,
         ]);
         $middleware->api(prepend: [SetLocale::class]);
         // There is no sign-in page on the server: a signed-out API call gets a plain 401.

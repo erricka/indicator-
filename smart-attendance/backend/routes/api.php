@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AppUpdateController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Central\MonitoringController;
 use App\Http\Controllers\Api\V1\Central\PlatformAuditLogController;
+use App\Http\Controllers\Api\V1\Central\PlatformUserController;
 use App\Http\Controllers\Api\V1\Central\TenantController;
 use Illuminate\Support\Facades\Route;
 
@@ -34,14 +35,26 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('me/photo', [AuthController::class, 'updatePhoto'])->name('me.photo');
         Route::delete('me/photo', [AuthController::class, 'deletePhoto'])->name('me.photo.delete');
 
+        // Owner portal. Each route names the permission it needs; sub-admins only reach the
+        // companies they look after, and only owners manage the portal's users.
         Route::prefix('central')->name('central.')->middleware('super.admin')->group(function () {
-            Route::apiResource('tenants', TenantController::class)->except('destroy');
-            Route::post('tenants/{tenant}/suspend', [TenantController::class, 'suspend'])->name('tenants.suspend');
-            Route::post('tenants/{tenant}/activate', [TenantController::class, 'activate'])->name('tenants.activate');
-            Route::post('tenants/{tenant}/reset-admin-password', [TenantController::class, 'resetAdminPassword'])->name('tenants.reset-admin-password');
-            Route::post('tenants/{tenant}/reset-data', [TenantController::class, 'resetData'])->middleware('throttle:5,1')->name('tenants.reset-data');
-            Route::get('audit-log', [PlatformAuditLogController::class, 'index'])->name('audit-log');
-            Route::get('monitoring', [MonitoringController::class, 'index'])->name('monitoring');
+            Route::get('tenants', [TenantController::class, 'index'])->middleware('platform.can:tenants.view')->name('tenants.index');
+            Route::post('tenants', [TenantController::class, 'store'])->middleware('platform.can:tenants.create')->name('tenants.store');
+            Route::get('tenants/{tenant}', [TenantController::class, 'show'])->middleware('platform.can:tenants.view')->name('tenants.show');
+            Route::match(['put', 'patch'], 'tenants/{tenant}', [TenantController::class, 'update'])->middleware('platform.can:tenants.update')->name('tenants.update');
+            Route::post('tenants/{tenant}/suspend', [TenantController::class, 'suspend'])->middleware('platform.can:tenants.update')->name('tenants.suspend');
+            Route::post('tenants/{tenant}/activate', [TenantController::class, 'activate'])->middleware('platform.can:tenants.update')->name('tenants.activate');
+            Route::post('tenants/{tenant}/reset-admin-password', [TenantController::class, 'resetAdminPassword'])->middleware('platform.can:tenants.admin_passwords')->name('tenants.reset-admin-password');
+            Route::post('tenants/{tenant}/reset-data', [TenantController::class, 'resetData'])->middleware(['platform.can:tenants.reset_data', 'throttle:5,1'])->name('tenants.reset-data');
+            Route::get('audit-log', [PlatformAuditLogController::class, 'index'])->middleware('platform.can:audit.view')->name('audit-log');
+            Route::get('monitoring', [MonitoringController::class, 'index'])->middleware('platform.can:monitoring.view')->name('monitoring');
+
+            Route::middleware('platform.can:users.manage')->group(function () {
+                Route::get('users', [PlatformUserController::class, 'index'])->name('users.index');
+                Route::post('users', [PlatformUserController::class, 'store'])->name('users.store');
+                Route::patch('users/{platformUser}', [PlatformUserController::class, 'update'])->name('users.update');
+                Route::post('users/{platformUser}/reset-password', [PlatformUserController::class, 'resetPassword'])->name('users.reset-password');
+            });
         });
 
         Route::middleware('tenant.user')->group(base_path('routes/tenant.php'));

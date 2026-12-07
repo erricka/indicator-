@@ -846,7 +846,9 @@ export function handle(state: State, method: string, path: string, q: URLSearchP
     if (!raw) return { status: 401, json: { message: 'Unauthenticated.' } };
     const t = parseToken(raw);
     if (t.typ === 'central') {
-      if (path === '/me') return ok({ type: 'super_admin', user: { id: state.owner.id, name: state.owner.name, email: state.owner.email, role: 'super_admin' } });
+      if (path === '/me') return ok({ type: 'super_admin', user: { id: state.owner.id, name: state.owner.name, email: state.owner.email, role: 'super_admin', platform_role: 'owner', all_tenants: true, permissions: ['tenants.view', 'tenants.create', 'tenants.update', 'tenants.admin_passwords', 'tenants.reset_data', 'audit.view', 'monitoring.view', 'users.manage'] } });
+      // The demo has only its owner; adding portal users needs the real server.
+      if (path === '/central/users' && method === 'GET') return ok({ data: [{ id: state.owner.id, name: state.owner.name, email: state.owner.email, role: 'owner', status: 'active', permissions: [], all_tenants: true, tenants: [], last_login_at: null, created_at: null }], permissions: [] });
       if (path === '/me/password') return (state.owner.password = str(body.password)), ok({ message: 'Password changed.' });
       for (const [m, re, h] of centralRoutes) {
         const match = method === m && re.exec(path);

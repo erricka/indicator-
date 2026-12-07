@@ -96,7 +96,13 @@ export default function EmployeeScreen() {
             <View style={styles.chips}>
               <Chip label={p.employee_code} icon="id-card-outline" tone="blue" />
               {p.department && <Chip label={p.department.name} icon="business-outline" />}
-              {p.status !== 'active' && <Chip label={tr('Inactive')} tone="red" />}
+              <Chip label={p.status === 'active' ? tr('Active') : tr('Inactive')} tone={p.status === 'active' ? 'green' : 'red'} />
+            </View>
+            <View style={styles.details} accessibilityLabel={tr('Contact details')}>
+              <AppText variant="label" muted>{tr('Phone number')}</AppText>
+              <AppText weight="semibold" selectable>{p.phone ?? '—'}</AppText>
+              <AppText variant="label" muted style={{ marginTop: 8 }}>{tr('Email')}</AppText>
+              <AppText weight="semibold" selectable>{p.email ?? '—'}</AppText>
             </View>
             <View style={styles.contact}>
               <Button title={tr('Call')} icon="call-outline" size="sm" variant="secondary" disabled={!p.phone} onPress={() => void Linking.openURL(`tel:${p.phone}`)} style={{ flex: 1 }} />
@@ -204,7 +210,8 @@ export default function EmployeeScreen() {
 const styles = StyleSheet.create({
   hero: { alignItems: 'center', paddingVertical: 20, marginTop: 4 },
   chips: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap', justifyContent: 'center' },
-  contact: { flexDirection: 'row', gap: 10, marginTop: 16, alignSelf: 'stretch' },
+  details: { alignSelf: 'stretch', marginTop: 16, padding: 14, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
+  contact: { flexDirection: 'row', gap: 10, marginTop: 12, alignSelf: 'stretch' },
   week: { flexDirection: 'row', justifyContent: 'space-between' },
   dayDot: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   weekStats: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },

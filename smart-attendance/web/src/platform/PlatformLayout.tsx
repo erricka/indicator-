@@ -1,4 +1,4 @@
-import { Activity, Building2, LogOut, Moon, Sun } from 'lucide-react';
+import { Activity, Building2, LogOut, Moon, Sun, UsersRound } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { Logo } from '@/components/Logo';
@@ -9,7 +9,8 @@ import { tr } from '@/lib/i18n';
 import { PORTAL_PATH } from '@/pages/Login';
 
 export function PlatformLayout() {
-  const { me, logout } = useAuth();
+  const { me, logout, platformCan } = useAuth();
+  const role = me?.type === 'super_admin' && me.user.platform_role === 'sub_admin' ? tr('Sub-admin') : tr('Owner');
   const { dark, set } = useTheme();
   const navigate = useNavigate();
   return (
@@ -20,16 +21,23 @@ export function PlatformLayout() {
           <NavLink to="/platform" end className={({ isActive }) => cx('flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold', isActive ? 'bg-subtle text-ink' : 'text-muted hover:text-ink')}>
             <Building2 className="size-4" /> {tr('Companies')}
           </NavLink>
-          <NavLink to="/platform/monitoring" className={({ isActive }) => cx('flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold', isActive ? 'bg-subtle text-ink' : 'text-muted hover:text-ink')}>
-            <Activity className="size-4" /> {tr('Monitoring')}
-          </NavLink>
+          {platformCan('users.manage') && (
+            <NavLink to="/platform/users" className={({ isActive }) => cx('flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold', isActive ? 'bg-subtle text-ink' : 'text-muted hover:text-ink')}>
+              <UsersRound className="size-4" /> {tr('Users')}
+            </NavLink>
+          )}
+          {platformCan('monitoring.view') && (
+            <NavLink to="/platform/monitoring" className={({ isActive }) => cx('flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold', isActive ? 'bg-subtle text-ink' : 'text-muted hover:text-ink')}>
+              <Activity className="size-4" /> {tr('Monitoring')}
+            </NavLink>
+          )}
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <LanguageSwitch className="hidden sm:flex" />
           <button onClick={() => set(dark ? 'light' : 'dark')} className="grid size-10 place-items-center rounded-[10px] border border-line-strong text-ink-2 hover:bg-subtle" aria-label={tr('Toggle theme')}>{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}</button>
           <div className="hidden items-center gap-2.5 sm:flex">
             <Avatar name={me?.user.name ?? tr('Owner')} size={36} />
-            <div className="leading-tight"><div className="text-sm font-semibold text-ink">{me?.user.name}</div><div className="text-xs text-muted">{tr('Super admin')}</div></div>
+            <div className="leading-tight"><div className="text-sm font-semibold text-ink">{me?.user.name}</div><div className="text-xs text-muted">{role}</div></div>
           </div>
           <button onClick={() => logout().then(() => navigate(PORTAL_PATH))} className="grid size-10 place-items-center rounded-[10px] border border-line-strong text-ink-2 hover:bg-subtle" aria-label={tr('Sign out')}><LogOut className="size-4" /></button>
         </div>

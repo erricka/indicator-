@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlarmClock, Building2, CheckCircle2, Copy, Database, PauseCircle, Plus, Search, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useAuth } from '@/lib/auth';
 import { Avatar, Button, Card, Chip, cx, Drawer, Empty, Field, Input, PageHeader, Select, StatCard, Tabs, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmt } from '@/lib/format';
@@ -24,6 +25,8 @@ export function tenantTone(t: Tenant) {
 
 export function TenantsPage() {
   const navigate = useNavigate();
+  const { platformCan } = useAuth();
+  const canCreate = platformCan('tenants.create');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [creating, setCreating] = useState(false);
@@ -35,7 +38,7 @@ export function TenantsPage() {
   return (
     <div className="mx-auto max-w-[1400px] pb-10">
       <PageHeader title={tr('Companies')} subtitle={tr("Every customer runs in its own database. Sign a new company up and it's ready in seconds with 3 admin accounts.")}
-        actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>{tr('New company')}</Button>} />
+        actions={canCreate && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>{tr('New company')}</Button>} />
       <div className="grid grid-cols-2 gap-3 px-4 sm:px-6 xl:grid-cols-4">
         <StatCard icon={<Building2 className="size-[18px]" />} label={tr('Companies')} value={all.data?.length ?? '—'} caption={tr('Tenants on the platform')} />
         <StatCard icon={<CheckCircle2 className="size-[18px]" />} label={tr('Active')} value={all.data?.filter((t) => t.status === 'active' && !t.expired).length ?? '—'} caption={tr('Can sign in')} tone="#10b981" />
@@ -67,7 +70,7 @@ export function TenantsPage() {
               })}
             </tbody>
           </table>
-          {list.data?.data.length === 0 && <Empty icon={<Building2 className="size-5" />} title={tr('No companies yet')} body={tr('Sign up your first customer.')} action={<Button variant="primary" onClick={() => setCreating(true)}>{tr('New company')}</Button>} />}
+          {list.data?.data.length === 0 && <Empty icon={<Building2 className="size-5" />} title={tr('No companies yet')} body={canCreate ? tr('Sign up your first customer.') : tr('No companies have been given to you yet.')} action={canCreate && <Button variant="primary" onClick={() => setCreating(true)}>{tr('New company')}</Button>} />}
         </div>
       </Card>
       {creating && <NewTenant onClose={() => setCreating(false)} />}

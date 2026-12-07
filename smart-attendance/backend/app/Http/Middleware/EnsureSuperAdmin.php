@@ -14,7 +14,8 @@ class EnsureSuperAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless($request->user() instanceof SuperAdmin, Response::HTTP_FORBIDDEN, 'Super admin only.');
+        $user = $request->user();
+        abort_unless($user instanceof SuperAdmin && $user->isActive(), Response::HTTP_FORBIDDEN, 'Super admin only.');
 
         return $next($request);
     }

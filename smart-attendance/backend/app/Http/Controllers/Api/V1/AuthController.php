@@ -57,7 +57,7 @@ class AuthController extends Controller
     {
         $user = $request->user();
         if ($user instanceof SuperAdmin) {
-            return response()->json(['type' => 'super_admin', 'user' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => 'super_admin']]);
+            return response()->json(['type' => 'super_admin', 'user' => $this->platformUser($user)]);
         }
 
         return response()->json([
@@ -118,7 +118,8 @@ class AuthController extends Controller
         $user = $request->user();
         abort_unless(Hash::check($validated['current_password'], $user->password), 422, 'Your current password is incorrect.');
 
-        $user->forceFill(['password' => $validated['password'], 'must_change_password' => false])->save();
+        // Owner portal users have no "must change password" flag.
+        $user->forceFill(['password' => $validated['password']] + ($user instanceof User ? ['must_change_password' => false] : []))->save();
         if ($user instanceof User) {
             app(AuditTrail::class)->record('employee.password_changed', $user);
         }
@@ -179,10 +180,13 @@ class AuthController extends Controller
             if ($admin === null || ! Hash::check($password, $admin->password)) {
                 return $this->invalidGrant(__('Email or password is incorrect.'));
             }
+            if (! $admin->isActive()) {
+                return response()->json(['error' => 'account_disabled', 'message' => __('Your account is disabled. Contact the platform owner.')], 403);
+            }
             $admin->forceFill(['last_login_at' => now()])->save();
 
             return response()->json($this->tokens->forSuperAdmin($admin, $client, $request->ip(), $request->userAgent())
-                + ['user' => ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email, 'role' => 'super_admin']]);
+                + ['user' => $this->platformUser($admin)]);
         }
 
         $tenant = $this->openCompany($company, __('Company, employee ID or password is incorrect.'));
@@ -337,7 +341,10 @@ class AuthController extends Controller
 
         if ($scope === 'central') {
             $record = $this->tokens->consume('central', $secret);
-            $admin = SuperAdmin::query()->findOrFail($record->user_id);
+            $admin = SuperAdmin::query()->where('status', SuperAdmin::STATUS_ACTIVE)->find($record->user_id);
+            if ($admin === null) {
+                return $this->invalidGrant(__('The refresh token is invalid.'));
+            }
 
             return response()->json($this->tokens->forSuperAdmin($admin, $client, $request->ip(), $request->userAgent(), $record->family_id));
         }
@@ -380,6 +387,20 @@ class AuthController extends Controller
         return User::query()->active()
             ->where(fn ($q) => $q->whereRaw('lower(employee_code) = ?', [$login])->orWhereRaw('lower(email) = ?', [$login]))
             ->first();
+    }
+
+    /**
+     * An owner portal user as the apps see them: `role` stays "super_admin" (the portal),
+     * `platform_role` says owner or sub-admin and `permissions` what they may do.
+     *
+     * @return array<string, mixed>
+     */
+    private function platformUser(SuperAdmin $admin): array
+    {
+        return [
+            'id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email, 'role' => 'super_admin',
+            'platform_role' => $admin->role->value, 'permissions' => $admin->platformPermissions(), 'all_tenants' => $admin->seesAllTenants(),
+        ];
     }
 
     private function invalidGrant(string $message): JsonResponse

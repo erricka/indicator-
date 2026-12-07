@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, auth, signIn, signOut, verifyPhoneCode } from './api';
-import type { Me, Permission } from './types';
+import type { Me, Permission, PlatformPermission } from './types';
 import { tr } from '@/lib/i18n';
 
 type AuthState = {
@@ -9,6 +9,8 @@ type AuthState = {
   loading: boolean;
   signedIn: boolean;
   can: (...perms: Permission[]) => boolean;
+  /** Owner portal: whether the signed-in portal user has any of these permissions. */
+  platformCan: (...perms: PlatformPermission[]) => boolean;
   login: (company: string | null, username: string, password: string) => Promise<void>;
   /** The last sign-in step: the code texted to the profile's phone number. */
   finishWithCode: (company: string | null, challenge: string, code: string) => Promise<void>;
@@ -28,11 +30,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(() => {
     const me = hasSession ? meQuery.data : undefined;
     const perms = me?.type === 'tenant' ? me.user.permissions : [];
+    const platformPerms = me?.type === 'super_admin' ? (me.user.permissions ?? []) : [];
     return {
       me,
       loading: hasSession && meQuery.isLoading,
       signedIn: hasSession,
       can: (...p) => p.some((x) => perms.includes(x)),
+      platformCan: (...p) => p.some((x) => platformPerms.includes(x)),
       login: async (company, username, password) => {
         qc.clear();
         await signIn(company, username, password);

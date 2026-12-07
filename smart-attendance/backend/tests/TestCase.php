@@ -139,7 +139,7 @@ abstract class TestCase extends BaseTestCase
 
     protected function actingAsSuperAdmin(): static
     {
-        $admin = SuperAdmin::query()->create(['name' => 'Platform Owner', 'email' => 'owner@platform.test', 'password' => 'owner-pass-1']);
+        $admin = SuperAdmin::query()->create(['name' => 'Platform Owner', 'email' => 'owner@platform.test', 'password' => 'owner-pass-1', 'role' => 'owner', 'all_tenants' => true]);
         $tokens = $this->app->make(TokenIssuer::class)->forSuperAdmin($admin, 'web', null, null);
 
         return $this->withToken($tokens['access_token']);
