@@ -241,40 +241,54 @@ class AuthController extends Controller
     }
 
     /**
-     * Someone whose credentials checked out: signed in, unless their account is off
-     * or this phone must first confirm the number on their profile.
+     * Someone whose credentials checked out: signed in, unless their account is off or
+     * they must still confirm their phone number (then the answer starts that step).
      */
     private function admit(TokenRequest $request, Tenant $tenant, User $user, bool $viaInvite = false): JsonResponse
     {
-        $client = $request->input('client');
+        $client = $this->clientOf($request);
         if ($user->status !== 'active') {
             return response()->json(['error' => 'account_disabled', 'message' => __('Your account is disabled. Contact HR.')], 403);
         }
 
-        $deviceHash = null;
-        if ($client === 'mobile' && $this->phoneCheck->enabled()) {
-            $deviceId = (string) $request->input('device_id', '');
-            if ($deviceId === '') {
-                return response()->json(['error' => 'app_update_required', 'message' => __('Please update the app to sign in.')], 403);
+        if ($this->phoneCheck->required($user)) {
+            $deviceHash = null;
+            if ($client === 'app') {
+                $deviceId = (string) $request->input('device_id', '');
+                if ($deviceId === '') {
+                    return response()->json(['error' => 'app_update_required', 'message' => __('Please update the app to sign in.')], 403);
+                }
+                $deviceHash = PhoneCheck::hashDevice($deviceId);
             }
-            $deviceHash = PhoneCheck::hashDevice($deviceId);
-            if ($this->phoneCheck->trusted($user, $deviceHash) === null) {
-                // First sign-in on this phone: it must receive a text on the profile's number.
-                $check = $this->phoneCheck->start($user, $deviceHash, $request->input('platform'), $request->input('app_hash'), $viaInvite);
+            $check = $this->phoneCheck->begin($user, $client, $deviceHash, $request->input('platform'), $request->input('app_hash'), $viaInvite);
 
-                return response()->json(['error' => 'phone_check_required', 'message' => __('We sent a code to your phone number :phone. It will be filled in automatically.', ['phone' => $check['phone_hint']])] + $check, 403);
-            }
+            return response()->json(['error' => 'phone_number_required', 'message' => __('Enter the phone number registered to your account. We will text a code to it.')] + $check, 403);
         }
         if ($viaInvite) {
             $this->invites->forget($user);
         }
 
-        return $this->signedIn($request, $tenant, $user, $client, $deviceHash);
+        return $this->signedIn($request, $tenant, $user, $client, null);
     }
 
     /**
-     * Second step of the phone app's first sign-in on a phone: the code the phone
-     * received by text. Answers like a successful password sign-in.
+     * Second step of signing in: the phone number the person typed. When it is the one on
+     * their profile, a code is texted to it; otherwise the sign-in is refused.
+     */
+    public function confirmPhoneNumber(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'challenge' => ['required', 'string', 'max:100'],
+            'phone' => ['required', 'string', 'max:30', 'regex:/^\+?[0-9][0-9 ()\-]{5,28}$/'],
+        ]);
+        $check = $this->phoneCheck->confirmNumber($data['challenge'], $data['phone']);
+
+        return response()->json($check + ['message' => __('We sent a code to your phone number :phone.', ['phone' => $check['phone_hint']])]);
+    }
+
+    /**
+     * Last step of signing in: the code from the text. Answers like a successful
+     * password sign-in.
      */
     public function verifyPhone(Request $request): JsonResponse
     {
@@ -282,12 +296,21 @@ class AuthController extends Controller
             'challenge' => ['required', 'string', 'max:100'],
             'code' => ['required', 'string', 'size:'.PhoneCheck::CODE_LENGTH],
         ]);
-        ['user' => $user, 'device_hash' => $deviceHash, 'via_invite' => $viaInvite] = $this->phoneCheck->verify($data['challenge'], $data['code']);
+        ['user' => $user, 'client' => $client, 'device_hash' => $deviceHash, 'via_invite' => $viaInvite] = $this->phoneCheck->verify($data['challenge'], $data['code']);
         if ($viaInvite) {
             $this->invites->forget($user);
         }
 
-        return $this->signedIn($request, $this->tenancy->tenant(), $user, 'mobile', $deviceHash);
+        return $this->signedIn($request, $this->tenancy->tenant(), $user, $client, $deviceHash);
+    }
+
+    /**
+     * "app" for the installed phone app on Android or iPhone; "web" for the website and for
+     * the phone app opened in a browser. Only the app can clock in and out.
+     */
+    private function clientOf(Request $request): string
+    {
+        return $request->input('client') === 'mobile' && in_array($request->input('platform'), ['android', 'ios'], true) ? 'app' : 'web';
     }
 
     public function resendPhoneCode(Request $request): JsonResponse
@@ -331,6 +354,13 @@ class AuthController extends Controller
         }
         // A session started on a checked phone stays checked while that phone is still trusted.
         $deviceHash = $record->device_hash !== null && $this->phoneCheck->trusted($user, $record->device_hash) !== null ? $record->device_hash : null;
+        // The session keeps the kind it began with: a website session cannot turn into the app's.
+        $client = match ($record->client) {
+            'app' => 'app',
+            // Sessions from before "app" existed: the installed app's requests never come from a browser.
+            'mobile' => str_contains((string) $request->userAgent(), 'Mozilla/') ? 'web' : 'app',
+            default => 'web',
+        };
 
         return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), $record->family_id, $deviceHash));
     }

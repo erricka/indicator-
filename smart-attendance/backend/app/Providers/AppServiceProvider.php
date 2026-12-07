@@ -38,6 +38,12 @@ class AppServiceProvider extends ServiceProvider
     {
         Auth::viaRequest('jwt', fn (Request $request) => $this->app->make(JwtAuthenticator::class)->authenticate($request));
 
+        // The phone number and code steps of signing in: per sign-in, so staff signing in
+        // together from one office network do not hold each other up.
+        RateLimiter::for('phone-check', fn (Request $request) => [
+            Limit::perMinute(10)->by('phone-check:'.hash('sha256', (string) $request->input('challenge'))),
+            Limit::perMinute(120)->by('phone-check-ip:'.$request->ip()),
+        ]);
         RateLimiter::for('auth', fn (Request $request) => [
             Limit::perMinute(10)->by('auth:'.$request->ip().'|'.mb_strtolower((string) $request->input('username'))),
             Limit::perMinute(60)->by('auth-ip:'.$request->ip()),

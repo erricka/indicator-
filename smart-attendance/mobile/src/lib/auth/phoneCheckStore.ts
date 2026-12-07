@@ -1,10 +1,15 @@
-import type { PhoneCheck } from '@/lib/api/client';
+import type { PhoneCheck, PhoneNumberStep } from '@/lib/api/client';
 
-/** The phone check waiting for its text, kept in memory only (never in a URL). */
-let pending: (PhoneCheck & { company: string }) | null = null;
+/**
+ * The sign-in waiting for the phone number and then the texted code, kept in memory
+ * only (never in a URL). `phone_hint` is set once the code was sent.
+ */
+type Pending = PhoneNumberStep & Partial<Omit<PhoneCheck, 'challenge' | 'message' | 'expires_in'>> & { company: string };
+
+let pending: Pending | null = null;
 
 export const phoneCheckStore = {
-  set: (next: PhoneCheck & { company: string }) => {
+  set: (next: Pending) => {
     pending = next;
   },
   get: () => pending,

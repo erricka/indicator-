@@ -67,7 +67,10 @@ async function toError(res: Response): Promise<ApiError> {
 
 type TokenResponse = { access_token: string; refresh_token: string; expires_in: number };
 
-/** The first sign-in on a phone: a text with a code went to the profile's number. */
+/** Signing in, step 2: the person must type the phone number on their profile. */
+export type PhoneNumberStep = { challenge: string; expires_in: number; message: string };
+
+/** Signing in, step 3: a text with a code went to the profile's number. */
 export type PhoneCheck = { challenge: string; phone_hint: string; code_length: number; resend_in: number; expires_in: number; message: string };
 
 async function post(path: string, body: unknown): Promise<Response> {
@@ -89,8 +92,8 @@ async function startSession(res: Response, company: string) {
 }
 
 /**
- * Throws an ApiError with code "phone_check_required" (its `data` is a PhoneCheck)
- * when this phone must first confirm the profile's number.
+ * Throws an ApiError with code "phone_number_required" (its `data` is a PhoneNumberStep)
+ * when the person must still confirm the phone number on their profile.
  */
 export async function signIn(company: string, username: string, password: string) {
   await grant(company, { grant_type: 'password', username, password });
@@ -102,8 +105,6 @@ export async function signInWithInvite(company: string, username: string, invite
 }
 
 async function grant(company: string, fields: Record<string, string>) {
-  // Android: listen before asking, so a text that arrives quickly is not missed.
-  if (smsRetriever.available()) await smsRetriever.start();
   const res = await post('/auth/token', {
     ...fields, company, client: 'mobile',
     device_id: await deviceId(), platform: Platform.OS === 'android' || Platform.OS === 'ios' ? Platform.OS : 'web',
@@ -112,7 +113,16 @@ async function grant(company: string, fields: Record<string, string>) {
   await startSession(res, company);
 }
 
-/** Second step: the code from the text (read by the phone itself, never typed). */
+/** The phone number the person typed: when it is the one on their profile, a code is texted to it. */
+export async function confirmPhoneNumber(challenge: string, phone: string): Promise<PhoneCheck> {
+  // Android: listen before asking, so a text that arrives quickly is not missed.
+  if (smsRetriever.available()) await smsRetriever.start();
+  const res = await post('/auth/phone/number', { challenge, phone });
+  if (!res.ok) throw await toError(res);
+  return (await res.json()) as PhoneCheck;
+}
+
+/** Last step: the code from the text (filled in by the phone, or typed). */
 export async function verifyPhone(company: string, challenge: string, code: string) {
   await startSession(await post('/auth/phone/verify', { challenge, code }), company);
 }

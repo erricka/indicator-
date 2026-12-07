@@ -2,6 +2,7 @@ import { Building2, CheckCircle2, Eye, EyeOff, Lock, MapPin, ShieldCheck, UserRo
 import { useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ForgotPassword } from '@/components/ForgotPassword';
+import { PhoneCheck } from '@/components/PhoneCheck';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { Logo } from '@/components/Logo';
 import { Avatar, Button, Chip, Field, Input } from '@/components/ui';
@@ -13,7 +14,7 @@ import { tr } from '@/lib/i18n';
 export const PORTAL_PATH = '/portal-khc';
 
 export function LoginPage({ portal = false }: { portal?: boolean }) {
-  const { login, me } = useAuth();
+  const { login, finishWithCode, me } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const mode: 'company' | 'platform' = portal ? 'platform' : 'company';
@@ -26,6 +27,8 @@ export function LoginPage({ portal = false }: { portal?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [forgot, setForgot] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Set once the password is accepted and the phone number must be confirmed. */
+  const [challenge, setChallenge] = useState<string | null>(null);
 
   if (me) return <Navigate to={me.type === 'super_admin' ? '/platform' : '/'} replace />;
 
@@ -38,6 +41,11 @@ export function LoginPage({ portal = false }: { portal?: boolean }) {
       if (mode === 'company') localStorage.setItem('khatt.lastCompany', company.trim().toLowerCase());
       navigate(mode === 'platform' ? '/platform' : '/', { replace: true });
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'phone_number_required') {
+        localStorage.setItem('khatt.lastCompany', company.trim().toLowerCase());
+        setChallenge(String(err.data.challenge));
+        return;
+      }
       setError(err instanceof ApiError ? err.message : tr('Could not reach the server. Check your connection.'));
     } finally {
       setBusy(false);
@@ -56,7 +64,16 @@ export function LoginPage({ portal = false }: { portal?: boolean }) {
           <h1 className="text-[32px] leading-tight font-bold tracking-[-0.02em] text-ink">{portal ? tr('Platform portal') : tr('Welcome back')}</h1>
           <p className="mt-2 text-[15px] text-muted">{portal ? tr('Sign in to manage companies, subscriptions and monitoring.') : tr('Sign in to manage attendance, leave and your team.')}</p>
 
-          {forgot ? (
+          {challenge ? (
+            <PhoneCheck
+              challenge={challenge}
+              onRestart={() => (setChallenge(null), setPassword(''), setError(null))}
+              onCode={async (code) => {
+                await finishWithCode(company.trim().toLowerCase(), challenge, code);
+                navigate('/', { replace: true });
+              }}
+            />
+          ) : forgot ? (
             <ForgotPassword
               company={company}
               username={username}

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, auth, signIn, signOut } from './api';
+import { api, auth, signIn, signOut, verifyPhoneCode } from './api';
 import type { Me, Permission } from './types';
 import { tr } from '@/lib/i18n';
 
@@ -10,6 +10,8 @@ type AuthState = {
   signedIn: boolean;
   can: (...perms: Permission[]) => boolean;
   login: (company: string | null, username: string, password: string) => Promise<void>;
+  /** The last sign-in step: the code texted to the profile's phone number. */
+  finishWithCode: (company: string | null, challenge: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   refetch: () => void;
 };
@@ -34,6 +36,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: async (company, username, password) => {
         qc.clear();
         await signIn(company, username, password);
+        await qc.fetchQuery({ queryKey: ['me'], queryFn: () => api<Me>('/me') });
+      },
+      finishWithCode: async (company, challenge, code) => {
+        qc.clear();
+        await verifyPhoneCode(company, challenge, code);
         await qc.fetchQuery({ queryKey: ['me'], queryFn: () => api<Me>('/me') });
       },
       logout: async () => {

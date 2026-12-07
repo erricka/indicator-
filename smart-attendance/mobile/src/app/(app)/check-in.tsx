@@ -22,7 +22,6 @@ import { formatDistance, measureAll } from '@/lib/geo/geofence';
 import { useLiveLocation } from '@/lib/location/useLiveLocation';
 import { scanBus } from '@/lib/scan';
 import { colors, shadow } from '@/theme';
-import { isComputer } from '@/lib/device/isComputer';
 import { tr } from '@/lib/i18n';
 import { goBack } from '@/lib/nav';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -42,21 +41,22 @@ function toAreas(today: Today): AllowedArea[] {
   });
 }
 
-/** On a computer, explain that checking in is done on a phone. */
+/** In a browser (website or the phone app opened in one), explain that checking in is done in the app. */
 function UseYourPhone() {
   return (
     <Screen title={tr('Check in')} back>
       <Empty
         icon="phone-portrait-outline"
-        title={tr('Use your phone to check in')}
-        body={tr('Check in and out from your phone. It cannot be done on a computer.')}
+        title={tr('Use the phone app to check in')}
+        body={tr('Clock in and out with the phone app. It cannot be done on a website or a computer.')}
       />
     </Screen>
   );
 }
 
+/** Only the installed app on Android or iPhone can clock in (the server refuses browsers too). */
 export default function CheckInScreen() {
-  return isComputer() ? <UseYourPhone /> : <CheckInFlow />;
+  return Platform.OS === 'web' ? <UseYourPhone /> : <CheckInFlow />;
 }
 
 function CheckInFlow() {

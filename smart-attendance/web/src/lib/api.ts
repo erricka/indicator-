@@ -20,6 +20,8 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public errors: Record<string, string[]> = {},
+    /** The whole error answer, e.g. the sign-in challenge with "phone_number_required". */
+    public data: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -63,26 +65,58 @@ export const auth = {
 type TokenResponse = { access_token: string; refresh_token: string; expires_in: number };
 
 async function parseError(res: Response): Promise<ApiError> {
-  let body: { error?: string; message?: string; errors?: Record<string, string[]> } = {};
+  let body: { error?: string; message?: string; errors?: Record<string, string[]> } & Record<string, unknown> = {};
   try {
     body = await res.json();
   } catch {
     /* not JSON */
   }
   const first = body.errors ? Object.values(body.errors)[0]?.[0] : undefined;
-  return new ApiError(res.status, body.error ?? String(res.status), first ?? body.message ?? res.statusText, body.errors ?? {});
+  return new ApiError(res.status, body.error ?? String(res.status), first ?? body.message ?? res.statusText, body.errors ?? {}, body);
 }
 
-export async function signIn(company: string | null, username: string, password: string) {
-  const res = await fetch(`${BASE}/auth/token`, {
+function post(path: string, body: unknown) {
+  return fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ grant_type: 'password', company: company || null, username, password, client: 'web' }),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Language': lang },
+    body: JSON.stringify(body),
   });
+}
+
+async function startSession(res: Response, company: string | null) {
   if (!res.ok) throw await parseError(res);
   const data = (await res.json()) as TokenResponse;
   write({ access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + data.expires_in * 1000, company });
   return data;
+}
+
+/**
+ * Throws an ApiError with code "phone_number_required" (its `data` holds the
+ * `challenge`) when the person must still confirm the phone number on their profile.
+ */
+export async function signIn(company: string | null, username: string, password: string) {
+  return startSession(await post('/auth/token', { grant_type: 'password', company: company || null, username, password, client: 'web' }), company);
+}
+
+/** A code was texted to the profile's number. */
+export type PhoneCodeSent = { challenge: string; phone_hint: string; code_length: number; resend_in: number; expires_in: number; message: string };
+
+/** The phone number the person typed: when it is the one on their profile, a code is texted to it. */
+export async function confirmPhoneNumber(challenge: string, phone: string): Promise<PhoneCodeSent> {
+  const res = await post('/auth/phone/number', { challenge, phone });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as PhoneCodeSent;
+}
+
+export async function resendPhoneCode(challenge: string): Promise<PhoneCodeSent> {
+  const res = await post('/auth/phone/resend', { challenge });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as PhoneCodeSent;
+}
+
+/** The code from the text: finishes signing in. */
+export async function verifyPhoneCode(company: string | null, challenge: string, code: string) {
+  return startSession(await post('/auth/phone/verify', { challenge, code }), company);
 }
 
 async function refresh(): Promise<Session | null> {

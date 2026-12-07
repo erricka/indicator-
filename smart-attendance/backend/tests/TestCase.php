@@ -79,14 +79,16 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Sends requests with a real signed access token for this company user.
+     * Sends requests with a real signed access token for this company user, as the
+     * installed phone app (the only place clocking in works) or, with `$client` "web",
+     * the website.
      */
-    protected function actingAsTenantUser(User $user, ?Tenant $tenant = null): static
+    protected function actingAsTenantUser(User $user, ?Tenant $tenant = null, string $client = 'app'): static
     {
         $manager = $this->app->make(TenantManager::class);
         $tenant ??= $manager->tenant();
         $manager->initialize($tenant);
-        $tokens = $this->app->make(TokenIssuer::class)->forTenantUser($tenant, $user, 'web', null, null);
+        $tokens = $this->app->make(TokenIssuer::class)->forTenantUser($tenant, $user, $client, null, null);
 
         return $this->withToken($tokens['access_token']);
     }

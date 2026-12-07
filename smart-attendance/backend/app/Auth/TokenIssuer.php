@@ -31,7 +31,7 @@ class TokenIssuer
             'tcode' => $tenant->code,
             'role' => $user->role->value,
             'name' => $user->name,
-        ] + ($deviceHash !== null ? ['pv' => true] : []));
+        ] + ($client !== null ? ['cl' => $client] : []) + ($deviceHash !== null ? ['pv' => true] : []));
 
         return $this->response($access, $this->newRefreshToken('tenant', $tenant->id, $user->id, $client, $ip, $userAgent, $familyId, $deviceHash));
     }

@@ -15,10 +15,11 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Proves that a phone holds the number on the person's profile before the
- * phone app may sign in on it. The first sign-in on a phone texts a code to
- * that number; the app reads the text itself (it cannot be typed in) and
- * sends the code back. From then on that phone is trusted.
+ * The second step of every sign-in to a company: the person types the phone
+ * number on their profile, and only when it matches is a code texted to it.
+ * Phones fill the code in from the text by themselves (Android's SMS
+ * Retriever, iPhone and browser one-time-code autofill); it can also be typed.
+ * A phone app session that passed it is marked as from a checked phone.
  */
 class PhoneCheck
 {
@@ -29,6 +30,9 @@ class PhoneCheck
     public const RESEND_AFTER_SECONDS = 30;
 
     private const MAX_ATTEMPTS = 5;
+
+    /** Wrong phone numbers allowed before the sign-in has to start again. */
+    private const MAX_NUMBER_TRIES = 3;
 
     private const MAX_SENDS = 4;
 
@@ -48,6 +52,15 @@ class PhoneCheck
         $tenant = $this->tenancy->current();
 
         return $tenant === null || ! in_array($tenant->code, $skip, true);
+    }
+
+    /**
+     * Whether this person must confirm their number to sign in: everyone, except an
+     * admin who has no number on their profile (HR accounts the provider set up).
+     */
+    public function required(User $user): bool
+    {
+        return $this->enabled() && (PhoneNumber::normalize($user->phone) !== null || ! $user->isAdmin());
     }
 
     public static function hashDevice(string $deviceId): string
@@ -70,25 +83,53 @@ class PhoneCheck
     }
 
     /**
-     * Texts a code to the profile number and returns what the app needs to wait for it.
+     * Starts the check after the password (or sign-in QR code) was accepted. Nothing is
+     * texted yet: first the person must type the number on their profile.
      *
-     * `$viaInvite` marks a sign-in from the HR sign-in QR code, which is used up once it succeeds.
+     * `$deviceHash` is set for the installed phone app; `$viaInvite` marks a sign-in from the
+     * HR sign-in QR code, which is used up once it succeeds.
      *
-     * @return array{challenge: string, phone_hint: string, code_length: int, resend_in: int, expires_in: int}
+     * @return array{challenge: string, expires_in: int}
      */
-    public function start(User $user, string $deviceHash, ?string $platform, ?string $appHash, bool $viaInvite = false): array
+    public function begin(User $user, string $client, ?string $deviceHash, ?string $platform, ?string $appHash, bool $viaInvite = false): array
     {
         $phone = PhoneNumber::normalize($user->phone);
         if ($phone === null) {
             throw new ApiException('phone_missing', 'There is no phone number on your profile. Ask HR to add it, then sign in again.', 403);
         }
         $challenge = Str::random(48);
-        $state = [
-            'tenant_id' => $this->tenancy->tenant()->id, 'user_id' => $user->id, 'device_hash' => $deviceHash,
-            'platform' => $platform, 'phone' => $phone, 'app_hash' => $appHash, 'attempts' => 0, 'sends' => 0, 'invite' => $viaInvite,
-        ];
+        Cache::put($this->key($challenge), [
+            'tenant_id' => $this->tenancy->tenant()->id, 'user_id' => $user->id, 'client' => $client, 'device_hash' => $deviceHash,
+            'platform' => $platform, 'phone' => $phone, 'app_hash' => $appHash, 'attempts' => 0, 'number_tries' => 0, 'sends' => 0,
+            'invite' => $viaInvite, 'confirmed' => false,
+        ], now()->addMinutes(self::LIFETIME_MINUTES));
 
-        return $this->send($challenge, $state);
+        return ['challenge' => $challenge, 'expires_in' => self::LIFETIME_MINUTES * 60];
+    }
+
+    /**
+     * The number the person typed. It must be the one on their profile; then the code is
+     * texted to it. After a few wrong numbers the sign-in must start again.
+     *
+     * @return array{challenge: string, phone_hint: string, code_length: int, resend_in: int, expires_in: int}
+     */
+    public function confirmNumber(string $challenge, string $typed): array
+    {
+        $state = $this->load($challenge);
+        if ($state['confirmed']) {
+            throw new ApiException('ALREADY_SENT', 'The code was already sent. Ask for a new one if it did not arrive.', 409);
+        }
+        if (PhoneNumber::normalize($typed) !== $state['phone']) {
+            $state['number_tries']++;
+            if ($state['number_tries'] >= self::MAX_NUMBER_TRIES) {
+                Cache::forget($this->key($challenge));
+                throw new ApiException('INVALID_CHALLENGE', 'This sign-in has expired. Please sign in again.', 410);
+            }
+            Cache::put($this->key($challenge), $state, now()->addMinutes(self::LIFETIME_MINUTES));
+            throw new ApiException('PHONE_MISMATCH', 'This is not the phone number registered to your account. Check it, or ask HR to update your profile.', 422);
+        }
+
+        return $this->send($challenge, ['confirmed' => true] + $state);
     }
 
     /**
@@ -97,6 +138,9 @@ class PhoneCheck
     public function resend(string $challenge): array
     {
         $state = $this->load($challenge);
+        if (! $state['confirmed']) {
+            throw new ApiException('PHONE_NUMBER_REQUIRED', 'Enter the phone number registered to your account first.', 409);
+        }
         $wait = (int) ($state['sent_at'] + self::RESEND_AFTER_SECONDS - now()->getTimestamp());
         if ($wait > 0) {
             throw new ApiException('TOO_SOON', 'Please wait :seconds seconds before asking for another code.', 429, ['seconds' => $wait]);
@@ -110,14 +154,17 @@ class PhoneCheck
     }
 
     /**
-     * Checks the code. On success the phone becomes trusted and the person is returned
-     * (the company database is already selected).
+     * Checks the code. On success the person is returned (the company database is
+     * already selected), and a phone app's phone becomes trusted.
      *
-     * @return array{user: User, device_hash: string, via_invite: bool}
+     * @return array{user: User, client: string, device_hash: ?string, via_invite: bool}
      */
     public function verify(string $challenge, string $code): array
     {
         $state = $this->load($challenge);
+        if (! $state['confirmed']) {
+            throw new ApiException('PHONE_NUMBER_REQUIRED', 'Enter the phone number registered to your account first.', 409);
+        }
         $user = User::query()->active()->find($state['user_id']);
         if ($user === null || PhoneNumber::normalize($user->phone) !== $state['phone']) {
             Cache::forget($this->key($challenge));
@@ -134,13 +181,15 @@ class PhoneCheck
         }
         Cache::forget($this->key($challenge));
 
-        TrustedDevice::query()->updateOrCreate(
-            ['user_id' => $user->id, 'device_hash' => $state['device_hash']],
-            ['platform' => $state['platform'], 'phone' => $state['phone'], 'verified_at' => now(), 'last_used_at' => now()],
-        );
+        if ($state['device_hash'] !== null) {
+            TrustedDevice::query()->updateOrCreate(
+                ['user_id' => $user->id, 'device_hash' => $state['device_hash']],
+                ['platform' => $state['platform'], 'phone' => $state['phone'], 'verified_at' => now(), 'last_used_at' => now()],
+            );
+        }
         app(AuditTrail::class)->record('employee.phone_verified', $user);
 
-        return ['user' => $user, 'device_hash' => $state['device_hash'], 'via_invite' => (bool) ($state['invite'] ?? false)];
+        return ['user' => $user, 'client' => $state['client'], 'device_hash' => $state['device_hash'], 'via_invite' => (bool) ($state['invite'] ?? false)];
     }
 
     /**

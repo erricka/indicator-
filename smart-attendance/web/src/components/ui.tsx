@@ -2,8 +2,7 @@ import clsx from 'clsx';
 import { Check, ChevronDown, Loader2, X } from 'lucide-react';
 import {
   createContext, useCallback, useContext, useEffect, useId, useState,
-  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
-} from 'react';
+  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { tr } from '@/lib/i18n';
 
@@ -71,7 +70,7 @@ export function Field({ label, hint, error, children, className }: { label?: Rea
 const control =
   'w-full rounded-[10px] border border-line-strong bg-surface px-3 text-sm text-ink placeholder:text-muted/80 shadow-card outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:bg-subtle';
 
-export function Input({ className, icon, ...rest }: InputHTMLAttributes<HTMLInputElement> & { icon?: ReactNode }) {
+export function Input({ className, icon, ...rest }: InputHTMLAttributes<HTMLInputElement> & { icon?: ReactNode; ref?: Ref<HTMLInputElement> }) {
   if (!icon) return <input {...rest} className={cx(control, 'h-10', className)} />;
   return (
     <div className={cx('relative', className)}>

@@ -100,12 +100,13 @@ class QrSignInTest extends TestCase
         $staff->update(['phone' => '012 345 678']);
         $qr = $this->scan($admin, $staff);
 
-        $this->signIn($qr)->assertForbidden()->assertJsonPath('error', 'phone_check_required');
+        $this->signIn($qr)->assertForbidden()->assertJsonPath('error', 'phone_number_required');
         // Until the text is confirmed, the QR code still works (e.g. to start again).
-        $check = $this->signIn($qr)->assertForbidden()->assertJsonPath('error', 'phone_check_required')->assertJsonMissingPath('access_token');
-        $this->assertSame('+85512345678', $this->texts[1]['to']);
+        $check = $this->signIn($qr)->assertForbidden()->assertJsonPath('error', 'phone_number_required')->assertJsonMissingPath('access_token');
+        $this->postJson('/api/v1/auth/phone/number', ['challenge' => $check->json('challenge'), 'phone' => '012 345 678'])->assertOk();
+        $this->assertSame('+85512345678', $this->texts[0]['to']);
 
-        preg_match('/#(\d{6})$/', $this->texts[1]['body'], $m);
+        preg_match('/#(\d{6})$/', $this->texts[0]['body'], $m);
         $this->postJson('/api/v1/auth/phone/verify', ['challenge' => $check->json('challenge'), 'code' => $m[1]])->assertOk()->assertJsonStructure(['access_token']);
 
         $this->signIn($qr, 'phone-b-0000000000000002')->assertUnauthorized();

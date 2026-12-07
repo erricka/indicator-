@@ -9,7 +9,7 @@ import { AppText } from '@/components/ui/AppText';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { Banner, Button, Field, Input } from '@/components/ui/kit';
 import { config } from '@/config';
-import { ApiError, type PhoneCheck } from '@/lib/api/client';
+import { ApiError, type PhoneNumberStep } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/queries';
 import { phoneCheckStore } from '@/lib/auth/phoneCheckStore';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -40,10 +40,10 @@ export default function SignInScreen() {
       await go();
       secureStorage.set(LAST_COMPANY, code).catch(() => undefined);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'phone_check_required') {
-        // First sign-in on this phone: wait for the text sent to the profile's number.
+      if (e instanceof ApiError && e.code === 'phone_number_required') {
+        // Next: the phone number on the profile, then the code texted to it.
         secureStorage.set(LAST_COMPANY, code).catch(() => undefined);
-        phoneCheckStore.set({ ...(e.data as unknown as PhoneCheck), message: e.message, company: code });
+        phoneCheckStore.set({ ...(e.data as unknown as PhoneNumberStep), message: e.message, company: code });
         router.push('/verify-phone');
         return;
       }
