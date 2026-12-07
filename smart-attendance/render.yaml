@@ -62,6 +62,9 @@ services:
       # The demo company has made-up numbers, so it is skipped.
       - key: PHONE_CHECK_SKIP_COMPANIES
         value: demo
+      # Push notifications (Firebase Cloud Messaging): add the Firebase service account
+      # key as a Secret File named firebase-service-account.json, then set
+      # FCM_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-service-account.json.
       # Until a mail server is set (MAIL_MAILER=smtp, MAIL_HOST, MAIL_PORT, MAIL_USERNAME,
       # MAIL_PASSWORD), "Forgot password" asks HR instead of emailing a code.
       - key: MAIL_MAILER
