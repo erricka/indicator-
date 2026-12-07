@@ -4,13 +4,18 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 
 use App\Auth\TokenIssuer;
 use App\Enums\Permission;
+use App\Enums\RequestStatus;
 use App\Enums\Role;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\SaveEmployeeRequest;
 use App\Http\Resources\UserResource;
+use App\Models\AttendanceCorrection;
 use App\Models\EmploymentRecord;
+use App\Models\LeaveRequest;
+use App\Models\OvertimeRequest;
 use App\Models\User;
+use App\Services\ApprovalWorkflow;
 use App\Services\AuditTrail;
 use App\Services\EmploymentHistory;
 use App\Services\LeaveService;
@@ -18,9 +23,11 @@ use App\Services\ProfilePhoto;
 use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
@@ -39,7 +46,7 @@ class EmployeeController extends Controller
             ->when($request->string('search')->toString(), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'ilike', "%{$s}%")->orWhere('employee_code', 'ilike', "%{$s}%")->orWhere('email', 'ilike', "%{$s}%")))
             ->when($request->integer('department_id'), fn ($q, $d) => $q->where('department_id', $d))
             ->when($request->string('role')->toString(), fn ($q, $r) => $q->where('role', $r))
-            ->when($request->string('status')->toString(), fn ($q, $s) => $q->where('status', $s), fn ($q) => $q->where('status', 'active'))
+            ->when($request->string('status')->toString(), fn ($q, $s) => $q->whereIn('status', explode(',', $s)), fn ($q) => $q->where('status', 'active'))
             ->orderBy('name')
             ->paginate(min(200, $request->integer('per_page', 50)));
 
@@ -120,6 +127,52 @@ class EmployeeController extends Controller
         }
 
         return new UserResource($employee->load('department', 'locations:id,name'));
+    }
+
+    /**
+     * Someone left the company: they can no longer sign in, their open requests
+     * are withdrawn, they leave the staff list and stop counting towards the
+     * plan. Their attendance stays in past reports and the job history.
+     */
+    public function destroy(Request $request, User $employee, TokenIssuer $tokens, EmploymentHistory $history, TenantSettings $settings, ApprovalWorkflow $approvals): JsonResponse
+    {
+        $actor = $request->user();
+        $data = $request->validate([
+            'left_on' => ['nullable', 'date_format:Y-m-d'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        if ($employee->is($actor)) {
+            throw new ApiException('FORBIDDEN', 'You cannot remove your own account.', 403);
+        }
+        if ($employee->role === Role::Admin && User::query()->active()->where('role', Role::Admin)->whereKeyNot($employee->id)->doesntExist()) {
+            throw new ApiException('LAST_ADMIN', 'The company needs at least one admin.', 422);
+        }
+        if ($employee->status === 'inactive') {
+            return response()->json(['data' => new UserResource($employee->load('department'))]);
+        }
+
+        $today = CarbonImmutable::now($settings->timezone())->toDateString();
+        $from = min($data['left_on'] ?? $today, $today);
+        $start = $history->currentStart($employee);
+        if ($start !== null && $from < $start) {
+            $from = $start;
+        }
+
+        DB::connection('tenant')->transaction(function () use ($employee, $actor, $history, $from, $data, $approvals) {
+            foreach ([LeaveRequest::class, AttendanceCorrection::class, OvertimeRequest::class] as $model) {
+                $model::query()->where('user_id', $employee->id)->where('status', RequestStatus::Pending)->get()
+                    ->each(function (Model $open) use ($actor, $approvals) {
+                        $open->forceFill(['status' => RequestStatus::Cancelled, 'decided_by' => $actor->id, 'decided_at' => now(), 'response_note' => __('Left the company')])->save();
+                        $approvals->clearWaitingAlerts(ApprovalWorkflow::kindOf($open), $open);
+                    });
+            }
+            $history->using($from, $data['reason'] ?? 'Left the company', fn () => $employee->update(['status' => 'inactive']));
+        });
+        $tokens->revokeAllFor('tenant', $employee->id);
+        $employee->deviceTokens()->delete();
+        app(AuditTrail::class)->record('employee.left', $employee, null, ['left_on' => $from, 'reason' => $data['reason'] ?? null]);
+
+        return response()->json(['data' => new UserResource($employee->load('department'))]);
     }
 
     /**

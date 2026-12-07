@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
@@ -12,6 +13,7 @@ import { useAuth, useMe } from '@/lib/auth/AuthProvider';
 import { confirmAction, showMessage } from '@/lib/dialog';
 import { STATUS, companyToday, fmt, isoDate, parseDate } from '@/lib/format';
 import { formatDate, tr } from '@/lib/i18n';
+import { goBack } from '@/lib/nav';
 import { colors } from '@/theme';
 
 const daysBefore = (d: string, n: number) => {
@@ -25,6 +27,7 @@ export default function EmployeeScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { user: me } = useMe();
   const { can } = useAuth();
+  const qc = useQueryClient();
   const today = companyToday();
   const person = useEmployee(id);
   const days = usePersonDays(id, daysBefore(today, 6), today);
@@ -54,9 +57,28 @@ export default function EmployeeScreen() {
       }
     }, true);
 
+  const remove = () =>
+    confirmAction(
+      tr('Remove {name}?', { name: p?.name ?? '' }),
+      tr('Use this when someone has left the company. They are signed out and can no longer use the app, their open requests are withdrawn, and they leave the staff list. Their past attendance stays in the reports.'),
+      tr('Remove'),
+      async () => {
+        try {
+          await api(`/employees/${id}`, { method: 'DELETE', body: {} });
+          await Promise.all([qc.invalidateQueries({ queryKey: ['employees'] }), qc.invalidateQueries({ queryKey: ['employee', id] })]);
+          showMessage(tr('Removed'), tr('{name} was removed from the staff list.', { name: p?.name ?? '' }));
+          goBack();
+        } catch (e) {
+          showMessage(tr('Could not remove'), errorMessage(e) ?? '');
+        }
+      },
+      true,
+    );
+
   const actions: { icon: IconName; tone: Tone; label: string; onPress: () => void; show: boolean }[] = [
-    { icon: 'qr-code-outline', tone: 'blue', label: tr('Connect their phone'), onPress: () => void openInvite(), show: true },
+    { icon: 'qr-code-outline', tone: 'blue', label: tr('Connect their phone'), onPress: () => void openInvite(), show: p?.status === 'active' },
     { icon: 'key-outline', tone: 'amber', label: tr('Reset password'), onPress: resetPassword, show: p?.id !== me.id && can('staff.manage', 'staff.create') },
+    { icon: 'person-remove-outline', tone: 'red', label: tr('Remove (left the company)'), onPress: remove, show: p?.id !== me.id && p?.status === 'active' && can('staff.manage') },
   ];
   const week = days.data ?? [];
   const worked = week.reduce((n, d) => n + d.worked_minutes, 0);

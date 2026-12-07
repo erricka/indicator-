@@ -4,7 +4,8 @@ import { useDeferredValue, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
-import { Avatar, Banner, Card, Chip, Empty, Input, Screen } from '@/components/ui/kit';
+import { Avatar, Banner, Button, Card, Chip, Empty, Input, Screen, Segmented } from '@/components/ui/kit';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { errorMessage, useEmployees } from '@/lib/api/queries';
 import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
@@ -15,14 +16,25 @@ const ROLE = { admin: { label: 'Admin', tone: 'purple' }, supervisor: { label: '
 export default function EmployeesScreen() {
   const [search, setSearch] = useState('');
   const query = useDeferredValue(search.trim());
-  const list = useEmployees(query);
+  const [status, setStatus] = useState<'active' | 'inactive'>('active');
+  const list = useEmployees(query, true, status);
+  const { can } = useAuth();
+  const canAdd = can('staff.create', 'staff.manage');
   const people = list.data?.data ?? [];
 
   return (
-    <Screen title={tr('Employees')} back refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={colors.primary} />}>
+    <Screen
+      title={tr('Employees')}
+      back
+      refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={colors.primary} />}>
+      {canAdd && (
+        <Button title={tr('Add staff')} icon="person-add-outline" onPress={() => router.push('/hr/employees/new')} style={{ marginBottom: 12 }} />
+      )}
+      <Segmented value={status} onChange={setStatus} items={[{ value: 'active', label: tr('Working') }, { value: 'inactive', label: tr('Left') }]} />
+      <View style={{ height: 12 }} />
       <Input icon="search" value={search} onChangeText={setSearch} placeholder={tr('Search name or employee ID')} autoCapitalize="none" autoCorrect={false} />
       <AppText variant="caption" muted style={{ marginTop: 12, marginBottom: 8 }}>
-        {list.data ? tr('{n} people', { n: list.data.meta.total }) : tr('Loading…')}
+        {list.data ? tr(status === 'active' ? '{n} people' : '{n} people who left', { n: list.data.meta.total }) : tr('Loading…')}
       </AppText>
       {list.error && <Banner text={errorMessage(list.error) ?? ''} />}
       <View style={{ gap: 10 }}>

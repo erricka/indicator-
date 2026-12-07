@@ -41,8 +41,10 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
     enabled: tab === 'approvals' || tab === 'all',
     queryFn: () => api<Paged<T>>(endpoint, { query: { scope, status: tab === 'all' ? status : '', page, per_page: 25 } }),
     placeholderData: (p) => p,
+    // Supervisor and HR share this list: refresh so requests someone else decided drop off.
+    refetchInterval: tab === 'approvals' ? 20_000 : undefined,
   });
-  const pendingCount = useQuery({ queryKey: [queryKey, 'approvals', 'count'], queryFn: () => api<Paged<T>>(endpoint, { query: { scope: 'approvals', per_page: 1 } }).then((r) => r.meta.total) });
+  const pendingCount = useQuery({ queryKey: [queryKey, 'approvals', 'count'], refetchInterval: 30_000, queryFn: () => api<Paged<T>>(endpoint, { query: { scope: 'approvals', per_page: 1 } }).then((r) => r.meta.total) });
   const rows = (list.data?.data ?? []).filter((r) => !term || r.user?.name.toLowerCase().includes(term) || r.user?.employee_code.toLowerCase().includes(term));
 
   const cancel = useAction((r: T) => api(`${endpoint}/${r.id}/cancel`, { method: 'POST' }), { success: tr('Request revoked and balance restored.'), invalidate: [[queryKey], ['pending-counts']] });
@@ -135,7 +137,7 @@ function DecideModal<T extends Base>({ endpoint, queryKey, target, onClose, summ
   const [note, setNote] = useState('');
   const decide = useAction(
     () => api(`${endpoint}/${target!.r.id}/${target!.approve ? 'approve' : 'reject'}`, { method: 'POST', body: { note: note || null } }),
-    { success: target?.approve ? tr('Approved — the employee has been notified.') : tr('Rejected — the employee has been notified.'), invalidate: [[queryKey], ['pending-counts'], ['grid'], ['dashboard']], onSuccess: () => (setNote(''), onClose()) },
+    { success: target?.approve ? tr('Approved — the employee has been notified.') : tr('Rejected — the employee has been notified.'), invalidate: [[queryKey], ['pending-counts'], ['grid'], ['dashboard']], onSuccess: () => (setNote(''), onClose()), onConflict: () => (setNote(''), onClose()) },
   );
   if (!target) return null;
   return (

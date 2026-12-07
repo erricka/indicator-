@@ -6,6 +6,8 @@ use App\Enums\Permission;
 use App\Enums\RequestStatus;
 use App\Enums\Role;
 use App\Exceptions\ApiException;
+use App\Models\AttendanceCorrection;
+use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Notifications\AppNotification;
 use App\Notifications\TelegramReporter;
@@ -73,7 +75,14 @@ class ApprovalWorkflow
         DB::connection('tenant')->transaction(function () use ($request, $actor, $approve, $note, $onApprove) {
             $locked = $request->newQuery()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
             if ($locked->status !== RequestStatus::Pending) {
-                throw new ApiException('NOT_PENDING', 'This request has already been decided.', 409);
+                // Supervisor and HR can both see a request: whoever was second learns who decided it.
+                $by = $locked->decided_by ? User::query()->whereKey($locked->decided_by)->value('name') : null;
+                throw match (true) {
+                    $locked->status === RequestStatus::Cancelled => new ApiException('NOT_PENDING', 'This request was withdrawn.', 409),
+                    $by === null => new ApiException('NOT_PENDING', 'This request has already been decided.', 409),
+                    $locked->status === RequestStatus::Approved => new ApiException('NOT_PENDING', ':name already approved this request.', 409, ['name' => $by]),
+                    default => new ApiException('NOT_PENDING', ':name already rejected this request.', 409, ['name' => $by]),
+                };
             }
             $request->forceFill([
                 'status' => $approve ? RequestStatus::Approved : RequestStatus::Rejected,
@@ -85,6 +94,8 @@ class ApprovalWorkflow
                 $onApprove($request);
             }
         });
+
+        $this->clearWaitingAlerts($kind, $request);
 
         $verb = $approve ? 'approved' : 'rejected';
         $requester->notify(new AppNotification(
@@ -100,6 +111,27 @@ class ApprovalWorkflow
     }
 
     /**
+     * Once a request is decided or withdrawn, the "waiting for your approval"
+     * alerts sent to its approvers are out of date, so they are removed.
+     */
+    public static function kindOf(Model $request): string
+    {
+        return match (true) {
+            $request instanceof LeaveRequest => 'leave',
+            $request instanceof AttendanceCorrection => 'correction',
+            default => 'overtime',
+        };
+    }
+
+    public function clearWaitingAlerts(string $kind, Model $request): void
+    {
+        DB::connection('tenant')->table('notifications')
+            ->where('data->kind', "{$kind}.submitted")
+            ->where('data->request_id', $request->getKey())
+            ->delete();
+    }
+
+    /**
      * The requester withdraws a pending request.
      */
     public function cancel(Model $request, User $actor): Model
@@ -111,6 +143,7 @@ class ApprovalWorkflow
             throw new ApiException('NOT_PENDING', 'Only pending requests can be cancelled.', 409);
         }
         $request->forceFill(['status' => RequestStatus::Cancelled, 'decided_by' => $actor->id, 'decided_at' => now()])->save();
+        $this->clearWaitingAlerts(self::kindOf($request), $request);
 
         return $request;
     }

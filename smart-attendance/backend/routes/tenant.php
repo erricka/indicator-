@@ -95,6 +95,7 @@ Route::middleware('permission:staff.create,staff.manage')->group(function () {
     Route::post('employees/{employee}/reset-password', [EmployeeController::class, 'resetPassword'])->name('employees.reset-password');
     Route::match(['post', 'delete'], 'employees/{employee}/photo', [EmployeeController::class, 'photo'])->name('employees.photo');
 });
+Route::middleware('permission:staff.manage')->delete('employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
 Route::middleware('permission:staff.manage,checkin.control')->patch('employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
 Route::middleware('permission:checkin.control,corrections.edit')->group(function () {
     Route::get('punches', [PunchController::class, 'index'])->name('punches.index');

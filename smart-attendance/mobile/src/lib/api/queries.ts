@@ -32,15 +32,15 @@ export const HR_PERMISSIONS = ['staff.create', 'staff.manage', 'checkin.control'
 
 export const useDashboard = (date: string, enabled = true) =>
   useQuery({ queryKey: ['dashboard', date], enabled, queryFn: () => api<{ data: Dashboard }>('/dashboard', { query: { date } }).then((r) => r.data), refetchInterval: 60_000 });
-export const useEmployees = (search: string, enabled = true) =>
-  useQuery({ queryKey: ['employees', search], enabled, queryFn: () => api<{ data: Employee[]; meta: { total: number } }>('/employees', { query: { search: search || undefined, per_page: 200 } }) });
+export const useEmployees = (search: string, enabled = true, status: 'active' | 'inactive' = 'active') =>
+  useQuery({ queryKey: ['employees', search, status], enabled, queryFn: () => api<{ data: Employee[]; meta: { total: number } }>('/employees', { query: { search: search || undefined, status, per_page: 200 } }) });
 export const useEmployee = (id: number) => useQuery({ queryKey: ['employee', id], queryFn: () => api<{ data: Employee }>(`/employees/${id}`).then((r) => r.data) });
 export const useJobHistory = (id: number) => useQuery({ queryKey: ['job-history', id], queryFn: () => api<{ data: JobPeriod[] }>(`/employees/${id}/history`).then((r) => r.data) });
 export const usePersonDays = (userId: number, from: string, to: string) =>
   useQuery({ queryKey: ['grid', userId, from, to], queryFn: () => api<{ data: GridRow[] }>('/reports/grid', { query: { user_id: userId, from, to } }).then((r) => r.data[0]?.days ?? []) });
 /** Requests waiting for this person's decision, across leave, missed punches and overtime. */
 const pendingQuery = (path: string, enabled: boolean) => ({
-  queryKey: [path, 'approvals', ''], enabled, queryFn: () => api<Paged<unknown>>(path, { query: { scope: 'approvals', per_page: 50 } }),
+  queryKey: [path, 'approvals', ''], enabled, refetchInterval: 20_000, queryFn: () => api<Paged<unknown>>(path, { query: { scope: 'approvals', per_page: 50 } }),
 });
 export function usePendingCount(enabled: boolean) {
   const leave = useQuery(pendingQuery('/leave/requests', enabled));
@@ -50,7 +50,9 @@ export function usePendingCount(enabled: boolean) {
 }
 
 export function useRequests<T>(path: string, scope: 'mine' | 'approvals', status?: string) {
-  return useQuery({ queryKey: [path, scope, status ?? ''], queryFn: () => api<Paged<T>>(path, { query: { scope, status, per_page: 50 } }) });
+  // Supervisor and HR share the approval list: refresh it often so a request
+  // someone else already decided drops off.
+  return useQuery({ queryKey: [path, scope, status ?? ''], refetchInterval: scope === 'approvals' ? 20_000 : undefined, queryFn: () => api<Paged<T>>(path, { query: { scope, status, per_page: 50 } }) });
 }
 
 /** A mutation that refreshes the given queries afterwards. */

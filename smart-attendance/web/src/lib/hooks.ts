@@ -26,7 +26,7 @@ export function usePendingCounts(enabled: boolean) {
 /**
  * Mutation with toasts and cache invalidation in one place.
  */
-export function useAction<TVars, TResult = unknown>(fn: (v: TVars) => Promise<TResult>, opts: { success?: string | ((r: TResult) => string); invalidate?: QueryKey[]; onSuccess?: (r: TResult) => void } = {}) {
+export function useAction<TVars, TResult = unknown>(fn: (v: TVars) => Promise<TResult>, opts: { success?: string | ((r: TResult) => string); invalidate?: QueryKey[]; onSuccess?: (r: TResult) => void; onConflict?: () => void } = {}) {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
@@ -37,7 +37,14 @@ export function useAction<TVars, TResult = unknown>(fn: (v: TVars) => Promise<TR
       if (msg) toast('success', msg);
       opts.onSuccess?.(r);
     },
-    onError: (e) => toast('error', e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'),
+    onError: (e) => {
+      toast('error', e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+      // 409: someone else changed it first (e.g. the supervisor already decided), so show the latest.
+      if (e instanceof ApiError && e.status === 409) {
+        opts.invalidate?.forEach((k) => qc.invalidateQueries({ queryKey: k }));
+        opts.onConflict?.();
+      }
+    },
   });
 }
 

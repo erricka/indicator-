@@ -4,7 +4,7 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Avatar, Button, Card, Chip, Empty, Field, Input, Screen, Segmented, Sheet } from '@/components/ui/kit';
-import { api } from '@/lib/api/client';
+import { api, ApiError } from '@/lib/api/client';
 import { errorMessage, useRequests, useTeam } from '@/lib/api/queries';
 import type { Correction, LeaveRequest, Overtime } from '@/lib/api/types';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -46,7 +46,15 @@ export default function TeamScreen() {
       qc.invalidateQueries({ queryKey: [path] });
       qc.invalidateQueries({ queryKey: ['team'] });
     } catch (e) {
-      showMessage(tr('Could not save'), errorMessage(e) ?? '');
+      if (e instanceof ApiError && e.status === 409) {
+        // Someone else (supervisor or HR) decided it first: drop it from the list.
+        setDeciding(null);
+        setNote('');
+        qc.invalidateQueries({ queryKey: [path] });
+        showMessage(tr('Already decided'), errorMessage(e) ?? '');
+      } else {
+        showMessage(tr('Could not save'), errorMessage(e) ?? '');
+      }
     } finally {
       setBusy(false);
     }
