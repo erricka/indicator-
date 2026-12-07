@@ -11,6 +11,7 @@ import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 import type { AttendanceMapProps } from './map-types';
+import { OFFICE_PIN_HEIGHT, OfficePin } from './OfficePin';
 import { SchematicMap } from './SchematicMap';
 
 const TILE_URL = process.env.EXPO_PUBLIC_OSM_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -56,7 +57,9 @@ export function AttendanceMap(props: AttendanceMapProps) {
     const maxX = Math.max(...ws.map((p) => p.x));
     const minY = Math.min(...ws.map((p) => p.y));
     const maxY = Math.max(...ws.map((p) => p.y));
-    const usableH = Math.max(80, h - insetTop - insetBottom - 48);
+    // Room above for the office pin's label.
+    const pinRoom = 56;
+    const usableH = Math.max(80, h - insetTop - insetBottom - 48 - pinRoom);
     const usableW = Math.max(80, w - 64);
     // Fit the zone and the person, but never closer than about 120 m across.
     const fitX = maxX - minX > 0 ? Math.log2(usableW / (maxX - minX)) : MAX_ZOOM;
@@ -72,7 +75,7 @@ export function AttendanceMap(props: AttendanceMapProps) {
     const cx = ((minX + maxX) / 2) * scale;
     const cy = ((minY + maxY) / 2) * scale;
     const ox = w / 2 - cx;
-    const oy = insetTop + 24 + usableH / 2 - cy;
+    const oy = insetTop + 24 + pinRoom + usableH / 2 - cy;
     const toXY = (p: GeoPoint) => {
       const q = world(p);
       return { x: q.x * scale + ox, y: q.y * scale + oy };
@@ -126,19 +129,19 @@ export function AttendanceMap(props: AttendanceMapProps) {
           ) : null}
           {me ? <Circle cx={me.x} cy={me.y} r={halo} fill="rgba(43,69,244,0.24)" /> : null}
         </Svg>
-        {areas.map((area) => {
-          const p = toXY(areaCenter(area));
-          return (
-            <View key={area.id} style={[styles.officePin, { left: p.x - 15, top: p.y - 15 }]} pointerEvents="none" accessibilityLabel={area.name}>
-              <Ionicons name="business" size={15} color="#fff" />
-            </View>
-          );
-        })}
         {me ? (
           <View style={[styles.userPin, { left: me.x - 26, top: me.y - 26 }]} pointerEvents="none" accessibilityLabel={tr('You are here')}>
             <Ionicons name="person" size={24} color={colors.primary} />
           </View>
         ) : null}
+        {areas.map((area) => {
+          const p = toXY(areaCenter(area));
+          return (
+            <View key={area.id} style={[styles.officeAnchor, { left: p.x - 100, top: p.y - OFFICE_PIN_HEIGHT + 4 }]} pointerEvents="none">
+              <OfficePin name={area.name} />
+            </View>
+          );
+        })}
       </>
     );
   }
@@ -165,7 +168,7 @@ export function AttendanceMap(props: AttendanceMapProps) {
 const styles = StyleSheet.create({
   root: { overflow: 'hidden', backgroundColor: colors.mapLand },
   tiles: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, filter: 'saturate(0.45) brightness(1.04)' },
-  officePin: { position: 'absolute', width: 30, height: 30, borderRadius: 15, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
+  officeAnchor: { position: 'absolute', width: 200, alignItems: 'center' },
   userPin: {
     position: 'absolute',
     width: 52,

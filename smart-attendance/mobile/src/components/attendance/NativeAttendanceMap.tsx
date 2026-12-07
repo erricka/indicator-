@@ -9,6 +9,7 @@ import { areaCenter, areaOutline, regionFor } from '@/lib/geo/geofence';
 import { colors } from '@/theme';
 
 import type { AttendanceMapProps } from './map-types';
+import { OfficePin } from './OfficePin';
 import { SchematicMap } from './SchematicMap';
 
 const OSM_STYLE: StyleSpecification = {
@@ -59,7 +60,7 @@ export default function NativeAttendanceMap(props: AttendanceMapProps) {
       longitude + longitudeDelta / 2, latitude + latitudeDelta / 2,
     ], {
       duration,
-      padding: { top: insetTop + 28, bottom: insetBottom + 16, left: 32, right: 32 },
+      padding: { top: insetTop + 84, bottom: insetBottom + 16, left: 32, right: 32 },
     });
   };
   const frameFromEffect = useEffectEvent(frame);
@@ -94,13 +95,6 @@ export default function NativeAttendanceMap(props: AttendanceMapProps) {
             </GeoJSONSource>
           );
         })}
-        {areas.map((area) => (
-          <ViewAnnotation id={'pin-' + area.id} key={area.id} lngLat={coordinate(areaCenter(area))}>
-            <View style={styles.officePin} accessibilityLabel={area.name}>
-              <Ionicons name="business" size={13} color="#fff" />
-            </View>
-          </ViewAnnotation>
-        ))}
         {fix?.accuracy ? (
           <GeoJSONSource id="gps-accuracy" data={polygon(circle(fix, fix.accuracy))}>
             <Layer id="gps-accuracy-fill" type="fill" paint={{ 'fill-color': colors.primary, 'fill-opacity': 0.24 }} />
@@ -113,6 +107,11 @@ export default function NativeAttendanceMap(props: AttendanceMapProps) {
             </View>
           </ViewAnnotation>
         ) : null}
+        {areas.map((area) => (
+          <ViewAnnotation id={'pin-' + area.id} key={area.id} lngLat={coordinate(areaCenter(area))} anchor="bottom" offset={[0, 4]}>
+            <OfficePin name={area.name} />
+          </ViewAnnotation>
+        ))}
       </Map>
       <Pressable
         accessibilityRole="link"
@@ -126,7 +125,6 @@ export default function NativeAttendanceMap(props: AttendanceMapProps) {
 
 const styles = StyleSheet.create({
   root: { overflow: 'hidden', backgroundColor: colors.mapLand },
-  officePin: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
   userPin: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#0F1324', shadowOpacity: 0.22, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
   attribution: { position: 'absolute', right: 8, backgroundColor: '#fff', paddingHorizontal: 6, borderRadius: 4 },
 });
