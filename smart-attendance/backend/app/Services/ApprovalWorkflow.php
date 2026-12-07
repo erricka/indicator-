@@ -13,6 +13,7 @@ use App\Notifications\AppNotification;
 use App\Notifications\TelegramReporter;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,12 +28,33 @@ class ApprovalWorkflow
 
     public function approverFor(User $requester): ?User
     {
-        $head = $requester->department?->approverFor($requester);
-        if ($head !== null && $head->status === 'active') {
-            return $head;
+        // The nearest unit head, or failing that a supervisor of the unit, going up the tree.
+        $department = $requester->department;
+        while ($department !== null) {
+            $head = $department->head_user_id !== null && $department->head_user_id !== $requester->id ? $department->head : null;
+            if ($head !== null && $head->status === 'active') {
+                return $head;
+            }
+            $supervisor = $this->supervisorsOf($department->id, $requester)->first();
+            if ($supervisor !== null) {
+                return $supervisor;
+            }
+            $department = $department->parent;
         }
 
         return User::query()->active()->where('role', Role::Admin)->whereKeyNot($requester->id)->orderBy('id')->first();
+    }
+
+    /**
+     * Active supervisors who belong to the unit and may approve, other than the requester.
+     *
+     * @return Collection<int, User>
+     */
+    private function supervisorsOf(int $departmentId, User $requester): Collection
+    {
+        return User::query()->active()->where('role', Role::Supervisor)->where('department_id', $departmentId)
+            ->whereKeyNot($requester->id)->orderBy('id')->get()
+            ->filter(fn (User $u) => $u->hasPermission(Permission::RequestsApprove))->values();
     }
 
     public function canDecide(User $actor, User $requester): bool
@@ -49,14 +71,20 @@ class ApprovalWorkflow
      */
     public function submitted(Model $request, User $requester, string $kind, Closure|string $summary, array $data = []): void
     {
+        // The approver, and every supervisor of the requester's unit: any of them may decide.
         $approver = $request->approver_id ? User::query()->find($request->approver_id) : null;
-        $approver?->notify(new AppNotification(
-            "{$kind}.submitted",
-            ':name · :summary',
-            'Waiting for your approval',
-            ['screen' => 'approvals', 'request_type' => $kind, 'request_id' => $request->getKey()] + $data,
-            replace: ['name' => $requester->name, 'summary' => $summary],
-        ));
+        $recipients = collect([$approver])->filter()
+            ->merge($requester->department_id ? $this->supervisorsOf($requester->department_id, $requester) : [])
+            ->unique('id');
+        foreach ($recipients as $recipient) {
+            $recipient->notify(new AppNotification(
+                "{$kind}.submitted",
+                ':name · :summary',
+                'Waiting for your approval',
+                ['screen' => 'approvals', 'request_type' => $kind, 'request_id' => $request->getKey()] + $data,
+                replace: ['name' => $requester->name, 'summary' => $summary],
+            ));
+        }
         $this->telegram->message('request', "📝 {$requester->name} requested ".value($summary));
     }
 

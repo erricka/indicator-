@@ -10,6 +10,7 @@ use App\Models\DeviceToken;
 use App\Models\Holiday;
 use App\Models\LeaveBalance;
 use App\Models\LeaveType;
+use App\Models\OvertimeRequest;
 use App\Models\Setting;
 use App\Models\Timetable;
 use App\Models\User;
@@ -276,5 +277,41 @@ class RequestWorkflowTest extends TestCase
         $this->actingAsTenantUser($admin)->postJson('/api/v1/notifications/broadcast', ['title' => 'Hi', 'body' => 'There', 'user_ids' => [$staff->id]])->assertOk();
 
         $this->assertSame(0, DeviceToken::query()->count());
+    }
+
+    public function test_overtime_reaches_the_units_supervisors_even_without_a_head(): void
+    {
+        ['staff' => $staff, 'supervisor' => $supervisor, 'department' => $department, 'admin' => $admin] = $this->company();
+        $department->update(['head_user_id' => null]);
+        $second = User::factory()->supervisor()->create(['employee_code' => 'SUP-2', 'name' => 'Sina Supervisor', 'department_id' => $department->id]);
+
+        $id = $this->actingAsTenantUser($staff)->postJson('/api/v1/overtime', ['work_date' => '2026-12-02', 'start_time' => '17:00', 'end_time' => '19:30', 'reason' => 'Stock count'])
+            ->assertCreated()->json('data.id');
+
+        // The unit's supervisor approves it (not an admin), and every supervisor of the unit is told.
+        $this->assertSame($supervisor->id, OvertimeRequest::query()->find($id)->approver_id);
+        foreach ([$supervisor, $second] as $person) {
+            $notice = $person->fresh()->notifications()->sole();
+            $this->assertSame('overtime.submitted', $notice->type);
+            $this->assertSame('approvals', $notice->data['screen']);
+        }
+        $this->assertSame(0, $admin->fresh()->notifications()->count());
+        $this->actingAsTenantUser($second)->getJson('/api/v1/overtime?scope=approvals')->assertOk()->assertJsonPath('data.0.id', $id);
+
+        // Once one of them decides, the others' "waiting" alerts go away.
+        $this->actingAsTenantUser($second)->postJson("/api/v1/overtime/{$id}/approve")->assertOk();
+        $this->assertSame(0, $supervisor->fresh()->notifications()->count());
+    }
+
+    public function test_a_supervisor_is_told_even_when_someone_else_heads_the_unit(): void
+    {
+        ['staff' => $staff, 'department' => $department, 'admin' => $admin] = $this->company();
+        $department->update(['head_user_id' => $admin->id]);
+        $supervisor = User::query()->where('employee_code', 'SUP-1')->sole();
+
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/overtime', ['work_date' => '2026-12-02', 'start_time' => '17:00', 'end_time' => '18:00', 'reason' => 'Delivery'])->assertCreated();
+
+        $this->assertSame('overtime.submitted', $admin->fresh()->notifications()->sole()->type);
+        $this->assertSame('overtime.submitted', $supervisor->fresh()->notifications()->sole()->type);
     }
 }

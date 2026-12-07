@@ -91,20 +91,4 @@ class Department extends Model
 
         return $result;
     }
-
-    /**
-     * The nearest head above this department, used when the head themselves asks.
-     */
-    public function approverFor(User $requester): ?User
-    {
-        $department = $this;
-        while ($department !== null) {
-            if ($department->head_user_id !== null && $department->head_user_id !== $requester->id) {
-                return $department->head;
-            }
-            $department = $department->parent;
-        }
-
-        return null;
-    }
 }
