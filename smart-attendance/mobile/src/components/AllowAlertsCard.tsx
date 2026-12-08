@@ -5,7 +5,7 @@ import { AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/AppText';
 import { Button, TONE } from '@/components/ui/kit';
 import { tr } from '@/lib/i18n';
-import { alertPermission, allowAlerts, registerForPush, type AlertPermission } from '@/lib/push';
+import { alertPermission, allowAlerts, pushProblem, registerForPush, type AlertPermission } from '@/lib/push';
 
 // "Later" hides the card until the app is opened again.
 let hiddenUntilRestart = false;
@@ -19,6 +19,8 @@ export function AllowAlertsCard() {
   const [permission, setPermission] = useState<AlertPermission | null>(null);
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(hiddenUntilRestart);
+  // Allowed, but this browser could not connect to the server: why, with a retry.
+  const [problem, setProblem] = useState<string | null>(null);
 
   const apply = useCallback((now: AlertPermission) => {
     setPermission((before) => {
@@ -29,18 +31,24 @@ export function AllowAlertsCard() {
   }, []);
 
   useEffect(() => {
-    const check = () => alertPermission().catch((): AlertPermission => 'unsupported').then(apply);
+    const check = () => alertPermission().catch((): AlertPermission => 'unsupported').then((now) => {
+      apply(now);
+      // Browsers report why they could not connect; the installed app connects at sign-in.
+      if (now === 'granted' && Platform.OS === 'web') void registerForPush().catch(() => null).then(() => setProblem(pushProblem()));
+    });
     void check();
     const sub = AppState.addEventListener('change', (next) => next === 'active' && void check());
     return () => sub.remove();
   }, [apply]);
 
-  if (hidden || permission === null || permission === 'granted' || permission === 'unsupported') return null;
+  const failed = permission === 'granted' && problem !== null;
+  if (hidden || permission === null || (permission === 'granted' && !failed) || permission === 'unsupported') return null;
   const web = Platform.OS === 'web';
   const turnOn = async () => {
     setBusy(true);
     try {
       setPermission(await allowAlerts());
+      setProblem(pushProblem());
     } finally {
       setBusy(false);
     }
@@ -50,9 +58,11 @@ export function AllowAlertsCard() {
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Ionicons name="notifications-outline" size={22} color={TONE.amber.fg} />
         <View style={{ flex: 1 }}>
-          <AppText weight="semibold" color={TONE.amber.fg}>{tr('Turn on notifications')}</AppText>
+          <AppText weight="semibold" color={TONE.amber.fg}>{failed ? tr('Notifications could not connect') : tr('Turn on notifications')}</AppText>
           <AppText variant="caption" color={TONE.amber.fg}>
-            {permission === 'install'
+            {failed
+              ? `${tr('Notifications are allowed, but this device could not connect to the server.')} (${problem})`
+              : permission === 'install'
               ? tr('On iPhone, tap Share, then Add to Home Screen, and open KHCOLO Atten from your Home Screen to get notifications.')
               : permission === 'blocked' && web
                 ? tr('Notifications are blocked for this site. Tap the lock icon next to the address, open Notifications and choose Allow.')
@@ -66,7 +76,7 @@ export function AllowAlertsCard() {
         {/* A browser cannot open its own settings, and an iPhone needs the Home Screen first. */}
         {permission === 'install' || (permission === 'blocked' && web)
           ? <View style={{ flex: 1 }} />
-          : <Button title={permission === 'blocked' ? tr('Open settings') : tr('Allow notifications')} icon="notifications" size="sm" loading={busy} onPress={() => void turnOn()} style={{ flex: 1 }} />}
+          : <Button title={failed ? tr('Try again') : permission === 'blocked' ? tr('Open settings') : tr('Allow notifications')} icon="notifications" size="sm" loading={busy} onPress={() => void turnOn()} style={{ flex: 1 }} />}
         <Pressable onPress={() => { hiddenUntilRestart = true; setHidden(true); }} hitSlop={8}>
           <AppText variant="label" weight="medium" color={TONE.amber.fg}>{tr('Later')}</AppText>
         </Pressable>

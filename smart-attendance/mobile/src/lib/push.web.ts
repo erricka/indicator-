@@ -39,19 +39,61 @@ function loadSettings() {
   return settings;
 }
 
-async function worker() {
-  return navigator.serviceWorker.register(`${base}push-sw.js`, { scope: base });
+/** The service worker, ready to receive (getToken needs an active one). */
+async function workerRegistration() {
+  await navigator.serviceWorker.register(`${base}push-sw.js`, { scope: base });
+  return navigator.serviceWorker.ready;
 }
 
+// Why this browser is not connected (shown on the card and sent to the server log).
+let problem: string | null = null;
+const reported = new Set<string>();
+
+function fail(stage: string, error?: unknown) {
+  const detail = error instanceof Error ? `${error.name}: ${error.message}` : error ? String(error) : '';
+  problem = detail ? `${stage} (${detail})` : stage;
+  if (!reported.has(problem)) {
+    reported.add(problem);
+    void api('/devices/web-push/report', {
+      method: 'POST',
+      body: { stage, detail: detail.slice(0, 300), permission: 'Notification' in window ? Notification.permission : 'none', home_screen: fromHomeScreen() },
+    }).catch(() => undefined);
+  }
+  return null;
+}
+
+/** Why notifications are allowed but this browser could not connect, if so. */
+export const pushProblem = () => problem;
+
 async function preparePush() {
-  if (!browserCanPush() || Notification.permission !== 'granted' || signingOut) return null;
+  if (signingOut) return null;
+  // A browser without push (such as Safari on iPhone outside the Home Screen) is normal: the card says what to do.
+  if (!browserCanPush() || Notification.permission !== 'granted') return null;
   const web = await loadSettings();
-  if (!web.enabled || !(await isSupported())) return null;
-  const app = getApps()[0] ?? initializeApp(web.firebase);
-  const token = await getToken(getMessaging(app), { vapidKey: web.vapid_key, serviceWorkerRegistration: await worker() });
-  if (!token || signingOut) return null;
-  const saved = await api<{ push?: boolean }>('/devices', { method: 'POST', body: { token, platform: 'web' } });
-  serverPushes = saved?.push === true;
+  if (!web.enabled) return null;
+  if (!(await isSupported().catch(() => false))) return fail('firebase-unsupported');
+  let worker: ServiceWorkerRegistration;
+  try {
+    worker = await workerRegistration();
+  } catch (e) {
+    return fail('worker-failed', e);
+  }
+  let token: string;
+  try {
+    const app = getApps()[0] ?? initializeApp(web.firebase);
+    token = await getToken(getMessaging(app), { vapidKey: web.vapid_key, serviceWorkerRegistration: worker });
+  } catch (e) {
+    return fail('token-failed', e);
+  }
+  if (!token) return fail('token-empty');
+  if (signingOut) return null;
+  try {
+    const saved = await api<{ push?: boolean }>('/devices', { method: 'POST', body: { token, platform: 'web' } });
+    serverPushes = saved?.push === true;
+  } catch (e) {
+    return fail('save-failed', e);
+  }
+  problem = null;
   const previous = registeredToken;
   registeredToken = token;
   if (previous && previous !== token) await api('/devices', { method: 'DELETE', body: { token: previous } });
@@ -101,7 +143,7 @@ export async function allowAlerts(): Promise<AlertPermission> {
 /** Shows a notification from the page itself (when the server cannot push). */
 export async function showOnPhone(title: string, body: string, data: PushData) {
   if (!browserCanPush() || Notification.permission !== 'granted') return;
-  const sw = await worker().catch(() => null);
+  const sw = await workerRegistration().catch(() => null);
   await sw?.showNotification(title, { body, data, tag: typeof data.notification_id === 'string' ? data.notification_id : undefined, icon: `${base}apple-touch-icon.png` }).catch(() => undefined);
 }
 

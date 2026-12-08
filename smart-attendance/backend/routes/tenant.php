@@ -60,6 +60,7 @@ Route::post('notifications/{id}/read', [NotificationController::class, 'read'])-
 Route::post('devices', [NotificationController::class, 'registerDevice'])->name('devices.register');
 Route::delete('devices', [NotificationController::class, 'unregisterDevice'])->name('devices.unregister');
 Route::get('devices/web-push', [NotificationController::class, 'webPush'])->name('devices.web-push');
+Route::post('devices/web-push/report', [NotificationController::class, 'reportWebPush'])->middleware('throttle:10,1')->name('devices.web-push.report');
 
 Route::get('reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
 Route::get('reports/grid', [ReportController::class, 'grid'])->name('reports.grid');

@@ -80,6 +80,9 @@ export async function unregisterPush() {
   await api('/devices', { method: 'DELETE', body: { token } });
 }
 
+/** Why notifications are allowed but could not connect (browsers only; the installed app retries by itself). */
+export const pushProblem = (): string | null => null;
+
 /** Whether the server can reach this phone by push (Firebase works and the phone is registered). */
 export const pushRegistered = () => registeredToken !== null && serverPushes;
 

@@ -318,6 +318,11 @@ class RequestWorkflowTest extends TestCase
             'firebase' => ['apiKey' => 'web-api-key', 'appId' => '1:42:web:abc', 'messagingSenderId' => '42', 'projectId' => 'attendance-test'],
             'vapid_key' => 'BPublicKey',
         ]);
+
+        // A browser that could not turn notifications on says why, for the log.
+        Log::spy();
+        $api->postJson('/api/v1/devices/web-push/report', ['stage' => 'token-failed', 'detail' => 'AbortError', 'permission' => 'granted', 'home_screen' => true])->assertOk();
+        Log::shouldHaveReceived('warning')->with('Web push setup failed', \Mockery::on(fn ($c) => $c['stage'] === 'token-failed' && $c['home_screen'] === true));
     }
 
     public function test_the_phone_learns_whether_push_works_and_the_key_may_be_pasted_as_text(): void

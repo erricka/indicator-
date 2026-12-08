@@ -12,6 +12,7 @@ use App\Services\AuditTrail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 /**
@@ -99,6 +100,22 @@ class NotificationController extends Controller
             'firebase' => ['apiKey' => $web['api_key'], 'appId' => $web['app_id'], 'messagingSenderId' => (string) $web['sender_id'], 'projectId' => $project],
             'vapid_key' => $web['vapid_key'],
         ]);
+    }
+
+    /**
+     * A browser could not turn notifications on: why, for the server log (no tokens).
+     */
+    public function reportWebPush(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'stage' => ['required', 'string', 'max:40'],
+            'detail' => ['nullable', 'string', 'max:300'],
+            'permission' => ['nullable', 'string', 'max:20'],
+            'home_screen' => ['nullable', 'boolean'],
+        ]);
+        Log::warning('Web push setup failed', $data + ['user_agent' => mb_substr((string) $request->userAgent(), 0, 200)]);
+
+        return response()->json(['logged' => true]);
     }
 
     public function unregisterDevice(Request $request): JsonResponse
