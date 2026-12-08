@@ -23,6 +23,8 @@ return [
      */
     'defaults' => [
         'weekend_days' => [0, 6],
+        // Working days with the morning only (e.g. Saturday 08:00–12:00); 0 = Sunday … 6 = Saturday.
+        'half_days' => [],
         'checkin_verification' => 'gps_or_ip',
         'max_gps_accuracy_meters' => 50,
         'leave_reset_basis' => 'calendar_year',

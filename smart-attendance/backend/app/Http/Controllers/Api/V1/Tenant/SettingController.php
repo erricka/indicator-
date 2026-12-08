@@ -22,6 +22,7 @@ class SettingController extends Controller
     {
         // Every field is always sent, also the ones a company has never saved.
         $all = $settings->all() + ['telegram_chat_id' => null];
+        $all['half_days'] = $settings->halfDays();
         ['methods' => $all['checkin_methods'], 'require_all' => $all['checkin_require_all']] = $settings->checkinMethods();
         $all['checkin_verification'] = $settings->verification()->value;
         $all['telegram_bot_token'] = empty($all['telegram_bot_token']) ? null : '••••••';
@@ -34,6 +35,8 @@ class SettingController extends Controller
         $data = $request->validate([
             'weekend_days' => ['sometimes', 'array', 'max:6'],
             'weekend_days.*' => ['integer', 'between:0,6'],
+            'half_days' => ['sometimes', 'array', 'max:7'],
+            'half_days.*' => ['integer', 'between:0,6'],
             'checkin_verification' => ['sometimes', new Enum(CheckinVerification::class)],
             'checkin_methods' => ['sometimes', 'array', 'min:1'],
             'checkin_methods.*' => ['distinct', Rule::in(TenantSettings::CHECKIN_METHODS)],
@@ -61,6 +64,10 @@ class SettingController extends Controller
             // An older client chose one option: drop the ticked list so that choice applies as is.
             $data['checkin_methods'] = null;
             $data['checkin_require_all'] = null;
+        }
+        if (isset($data['half_days'])) {
+            // A day is a full working day, a morning or a weekend day: never two of these.
+            $data['half_days'] = array_values(array_unique(array_diff(array_map('intval', $data['half_days']), $data['weekend_days'] ?? $settings->weekendDays())));
         }
         $settings->put($data);
 

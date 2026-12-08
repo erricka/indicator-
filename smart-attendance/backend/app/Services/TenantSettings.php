@@ -113,6 +113,17 @@ class TenantSettings
     }
 
     /**
+     * Working days with the morning only, e.g. Saturday in a company that works Saturday
+     * mornings. A weekend day is never a half day.
+     *
+     * @return list<int> 0 = Sunday … 6 = Saturday
+     */
+    public function halfDays(): array
+    {
+        return array_values(array_diff(array_map('intval', (array) ($this->get('half_days') ?? [])), $this->weekendDays()));
+    }
+
+    /**
      * How an office punch is proven: the methods HR ticked (gps, ip, qr) and whether
      * all of them are needed or any one is enough. A company that only ever saved the
      * older single choice (checkin_verification) gets the same rule expressed this way.

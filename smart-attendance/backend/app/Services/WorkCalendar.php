@@ -104,6 +104,12 @@ class WorkCalendar
             }
         } elseif (in_array($date->dayOfWeek, $this->settings->weekendDays(), true) && ! $forcedWork) {
             return ['date' => $key, 'working' => false, 'reason' => 'weekend', 'holiday' => null, 'shift' => null];
+        } elseif ($shift !== null && in_array($date->dayOfWeek, $this->settings->halfDays(), true)) {
+            // A morning-only day in the company work week: the shift's sessions that start before noon.
+            $morning = $shift->timetables->filter(fn ($t) => substr((string) $t->start_time, 0, 5) < '12:00')->pluck('id')->map(fn ($id) => (int) $id)->all();
+            if ($morning !== [] && count($morning) < $shift->timetables->count()) {
+                $shift = $this->withSessions($shift, $morning, 'half');
+            }
         }
 
         $working = $shift !== null && $shift->timetables->isNotEmpty();

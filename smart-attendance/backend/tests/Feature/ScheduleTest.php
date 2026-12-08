@@ -94,6 +94,29 @@ class ScheduleTest extends TestCase
             ->assertJsonPath('data.0.scheduled_days', 27);   // 31 days − 4 Sundays
     }
 
+    public function test_the_company_work_week_can_make_saturday_a_morning(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $staff->update(['hire_date' => '2026-11-01']);
+        $api = $this->actingAsTenantUser($admin);
+
+        // Saturday: morning only; Sunday: weekend. A weekend day cannot also be a morning.
+        $api->putJson('/api/v1/settings', ['weekend_days' => [0], 'half_days' => [6, 0]])->assertOk()
+            ->assertJsonPath('data.weekend_days', [0])->assertJsonPath('data.half_days', [6]);
+        $me = fn () => $this->actingAsTenantUser($staff);
+
+        $this->at('2026-12-12 07:30');   // a Saturday
+        $sessions = $me()->getJson('/api/v1/attendance/today')->assertOk()->json('data.sessions');
+        $this->assertSame(['Morning'], array_column($sessions, 'name'));
+        $this->at('2026-12-11 07:30');   // Friday: the whole day
+        $this->assertSame(['Morning', 'Afternoon'], array_column($me()->getJson('/api/v1/attendance/today')->json('data.sessions'), 'name'));
+
+        $this->punch($staff, '2026-12-12', '08:00', Timetable::query()->where('name', 'Morning')->value('id'), 'in');
+        $this->punch($staff, '2026-12-12', '12:00', Timetable::query()->where('name', 'Morning')->value('id'), 'out');
+        $this->at('2026-12-14 07:00');
+        $this->assertSame(['present', 'weekend'], $this->statuses($admin, $staff, '2026-12-12', '2026-12-13'));
+    }
+
     public function test_an_overnight_session_belongs_to_the_day_it_starts(): void
     {
         ['staff' => $staff, 'admin' => $admin] = $this->company();

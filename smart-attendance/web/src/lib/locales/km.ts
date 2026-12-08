@@ -998,4 +998,12 @@ export const km: Record<string, string> = {
   "in the app. They are signed in at once, with nothing to type.": "ក្នុងកម្មវិធី។ ពួកគេនឹងចូលភ្លាមៗ ដោយមិនចាំបាច់វាយអ្វីទេ។",
   "The code works once, within 15 minutes.": "កូដនេះប្រើបានតែម្តង ក្នុងរយៈពេល ១៥ នាទី។",
   "Staff have no password: show them this code whenever they need to sign in again.": "បុគ្គលិកគ្មានពាក្យសម្ងាត់ទេ៖ សូមបង្ហាញកូដនេះរាល់ពេលដែលពួកគេត្រូវចូលម្តងទៀត។",
+  "Tap a day to switch it between a full day, the morning only and the weekend. Weekend days are never counted as absences.": "ចុចលើថ្ងៃមួយ ដើម្បីប្តូររវាង ពេញមួយថ្ងៃ ពេលព្រឹកតែប៉ុណ្ណោះ និងថ្ងៃសម្រាក។ ថ្ងៃសម្រាកមិនដែលរាប់ជាអវត្តមានទេ។",
+  "Morning only": "ពេលព្រឹកតែប៉ុណ្ណោះ",
+  "Morning only keeps the sessions that start before noon, e.g. Morning 08:00–12:00 in the standard shift. A shift with its own weekday pattern (Working Hours) decides its own days instead.": "ពេលព្រឹកតែប៉ុណ្ណោះ រក្សាវគ្គដែលចាប់ផ្តើមមុនថ្ងៃត្រង់ ឧ. ពេលព្រឹក 08:00–12:00 ក្នុងវេនស្តង់ដារ។ វេនដែលមានលំនាំថ្ងៃផ្ទាល់ខ្លួន (ម៉ោងធ្វើការ) កំណត់ថ្ងៃរបស់ខ្លួនជំនួសវិញ។",
+  "full day": "ពេញមួយថ្ងៃ",
+  "morning only": "ពេលព្រឹកតែប៉ុណ្ណោះ",
+  "weekend": "ថ្ងៃសម្រាក",
+  "Company work week": "សប្តាហ៍ធ្វើការរបស់ក្រុមហ៊ុន",
+  "Now follows the company work week": "ឥឡូវនេះអនុវត្តតាមសប្តាហ៍ធ្វើការរបស់ក្រុមហ៊ុន",
 };

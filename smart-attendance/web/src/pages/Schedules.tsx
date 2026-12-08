@@ -1,4 +1,5 @@
 import { CalendarClock, Clock3, Coffee, Moon, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button, Card, Checkbox, Chip, cx, Field, Input, Modal, PageHeader, Section, Toggle } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -65,9 +66,32 @@ function patternText(pattern: WeekPattern, all: Timetable[]) {
   }).join(' · ');
 }
 
+/** The company work week from Settings: weekend days and morning-only days (0 = Sunday). */
+type CompanyWeek = { weekend_days: number[]; half_days: number[] };
+const dayKind = (w: CompanyWeek, d: number) => (w.weekend_days.includes(d) ? 'weekend' : w.half_days.includes(d) ? 'morning' : 'full');
+const morningOf = (ids: number[], all: Timetable[]) => {
+  const am = ids.filter((id) => (all.find((t) => t.id === id)?.start_time ?? '99') < '12:00');
+  return am.length ? am : ids;
+};
+
+/** "Mon–Fri: full day · Sat: morning only · Sun: weekend" */
+function weekText(w: CompanyWeek) {
+  const label = { full: tr('full day'), morning: tr('morning only'), weekend: tr('weekend') };
+  const groups: { days: number[]; kind: keyof typeof label }[] = [];
+  for (const d of WEEK) {
+    const kind = dayKind(w, d);
+    const last = groups.at(-1);
+    if (last && last.kind === kind) last.days.push(d);
+    else groups.push({ days: [d], kind });
+  }
+  return groups.map((g) => `${g.days.length > 2 ? `${dayName(g.days[0])}–${dayName(g.days.at(-1)!)}` : g.days.map(dayName).join(', ')}: ${label[g.kind]}`).join(' · ');
+}
+
 export function SchedulesPage() {
   const timetables = useTimetables();
   const shifts = useShifts();
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<{ data: Partial<CompanyWeek> }>('/settings').then((r) => r.data) });
+  const week: CompanyWeek = { weekend_days: settings.data?.weekend_days ?? [0, 6], half_days: settings.data?.half_days ?? [] };
   const [tt, setTt] = useState<Partial<Timetable> | null>(null);
   const [shift, setShift] = useState<Partial<Shift> | null>(null);
   const all = timetables.data ?? [];
@@ -90,7 +114,9 @@ export function SchedulesPage() {
                     <div className="mt-1 text-[13px] text-muted">
                       {tr('{n} sessions · {h} h/day', { n: s.timetables.length, h: Math.round(s.timetables.reduce((a, t) => a + paid(t), 0) / 6) / 10 })}
                     </div>
-                    {s.weekdays && <div className="mt-1 text-[13px] text-ink-2">{patternText(s.weekdays, all)}</div>}
+                    {s.weekdays
+                      ? <div className="mt-1 text-[13px] text-ink-2">{patternText(s.weekdays, all)}</div>
+                      : <div className="mt-1 text-[13px] text-ink-2">{tr('Company work week')} · {weekText(week)}</div>}
                     {upcoming.map((v) => (
                       <div key={v.effective_from} className="mt-1.5"><Chip tone="amber" icon={<CalendarClock className="size-3" />}>{tr('Changes on {date}', { date: fmt.day(v.effective_from!) })}</Chip></div>
                     ))}
@@ -123,7 +149,7 @@ export function SchedulesPage() {
         </Section>
       </div>
       {tt && <TimetableModal t={tt} onClose={() => setTt(null)} />}
-      {shift && <ShiftModal s={shift} all={all} onClose={() => setShift(null)} />}
+      {shift && <ShiftModal s={shift} all={all} week={week} onClose={() => setShift(null)} />}
     </div>
   );
 }
@@ -149,7 +175,7 @@ function TimetableModal({ t, onClose }: { t: Partial<Timetable>; onClose: () => 
   );
 }
 
-function ShiftModal({ s, all, onClose }: { s: Partial<Shift>; all: Timetable[]; onClose: () => void }) {
+function ShiftModal({ s, all, week, onClose }: { s: Partial<Shift>; all: Timetable[]; week: CompanyWeek; onClose: () => void }) {
   const initialIds = (s.timetables ?? []).map((t) => t.id);
   const [f, setF] = useState({ name: s.name ?? '', color: s.color ?? '#2F6BFF', is_default: s.is_default ?? false, timetable_ids: initialIds });
   const [pattern, setPattern] = useState<WeekPattern | null>(s.weekdays ?? null);
@@ -164,7 +190,11 @@ function ShiftModal({ s, all, onClose }: { s: Partial<Shift>; all: Timetable[]; 
   });
   const save = useAction(() => api(s.id ? `/shifts/${s.id}` : '/shifts', { method: s.id ? 'PATCH' : 'POST', body: body() }), { success: tr('Shift saved.'), invalidate: [['shifts'], ['grid'], ['monthly'], ['daily'], ['dashboard']], onSuccess: onClose });
   const remove = useAction(() => api(`/shifts/${s.id}`, { method: 'DELETE' }), { success: tr('Shift removed.'), invalidate: [['shifts']], onSuccess: onClose });
-  const usePattern = (on: boolean) => setPattern(on ? Object.fromEntries([1, 2, 3, 4, 5].map((d) => [String(d), [...f.timetable_ids]])) : null);
+  // Starts from the company work week (full days, mornings, weekend), then each day can be changed.
+  const usePattern = (on: boolean) => setPattern(on ? Object.fromEntries(WEEK.flatMap((d) => {
+    const kind = dayKind(week, d);
+    return kind === 'weekend' || !f.timetable_ids.length ? [] : [[String(d), kind === 'morning' ? morningOf(f.timetable_ids, all) : [...f.timetable_ids]]];
+  })) : null);
   const toggleDay = (d: number, id: number, on: boolean) => setPattern((p) => {
     const cur = p?.[String(d)] ?? [];
     const next = { ...(p ?? {}), [String(d)]: on ? [...cur, id] : cur.filter((x) => x !== id) };
@@ -189,6 +219,7 @@ function ShiftModal({ s, all, onClose }: { s: Partial<Shift>; all: Timetable[]; 
 
         <div className="rounded-xl border border-line p-4">
           <Toggle checked={pattern !== null} onChange={usePattern} label={tr('Different sessions per weekday')} description={tr('For example full days Monday to Friday and Saturday mornings. Days without sessions are rest days; the company weekend does not apply to this shift.')} />
+          {pattern === null && <div className="mt-2 text-[13px] text-muted">{tr('Now follows the company work week')}: {weekText(week)}</div>}
           {pattern !== null && (
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-sm">
