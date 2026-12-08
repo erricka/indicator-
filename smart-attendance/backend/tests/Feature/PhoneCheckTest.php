@@ -177,12 +177,12 @@ class PhoneCheckTest extends TestCase
         $this->signIn(client: 'web', username: $admin->employee_code)->assertForbidden()->assertJsonPath('error', 'phone_number_required');
     }
 
-    public function test_phones_clock_in_and_computers_cannot(): void
+    public function test_phones_and_computers_clock_in(): void
     {
         $this->at('2026-12-02 07:55');
         ['admin' => $admin, 'staff' => $staff] = $this->company();
         $staff->update(['phone' => '012 345 678']);
-        $allowed = fn (TestResponse $r) => $r->assertJsonMissing(['error' => 'USE_YOUR_PHONE'])->assertJsonMissing(['error' => 'PHONE_CHECK_REQUIRED']);
+        $allowed = fn (TestResponse $r) => $r->assertJsonMissing(['error' => 'PHONE_CHECK_REQUIRED'])->assertJsonMissing(['error' => 'UNAUTHENTICATED']);
 
         // A phone's browser clocks in after the texted code, and stays confirmed through refresh.
         $this->withHeader('User-Agent', self::PHONE_BROWSER);
@@ -197,20 +197,14 @@ class PhoneCheckTest extends TestCase
         $app = $this->fullSignIn();
         $allowed($this->withToken($app->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps()));
 
-        // A computer signs in without a code but cannot clock in, even when it later pretends to be a phone.
+        // A computer signs in without a code and clocks in too, before and after refresh.
         $this->withHeader('User-Agent', self::COMPUTER);
         $texts = count($this->texts);
         $computer = $this->signIn(client: 'web')->assertOk();
         $this->assertCount($texts, $this->texts);
-        $this->withToken($computer->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())
-            ->assertForbidden()->assertJsonPath('error', 'USE_YOUR_PHONE');
-        $this->flushHeaders();
-        $this->withHeader('User-Agent', self::PHONE_BROWSER);
-        $this->withToken($computer->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())
-            ->assertForbidden()->assertJsonPath('error', 'USE_YOUR_PHONE');
-        $fresh = $this->postJson('/api/v1/auth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $computer->json('refresh_token'), 'client' => 'mobile', 'platform' => 'android'])->assertOk();
-        $this->withToken($fresh->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())
-            ->assertForbidden()->assertJsonPath('error', 'USE_YOUR_PHONE');
+        $allowed($this->withToken($computer->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps()));
+        $fresh = $this->postJson('/api/v1/auth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $computer->json('refresh_token'), 'client' => 'web'])->assertOk();
+        $allowed($this->withToken($fresh->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps()));
         $this->flushHeaders();
 
         // HR sees each sign-in: newest first, with the IP address and phone or computer.
@@ -297,7 +291,7 @@ class PhoneCheckTest extends TestCase
         $api->patchJson("/api/v1/employees/{$staff->id}", ['phone' => ''])->assertUnprocessable()->assertJsonValidationErrors('phone');
     }
 
-    public function test_without_an_sms_service_phones_clock_in_and_computers_cannot(): void
+    public function test_without_an_sms_service_every_device_clocks_in(): void
     {
         $this->app->bind(SmsGateway::class, fn () => null);
         $this->at('2026-12-02 07:55');
@@ -305,27 +299,10 @@ class PhoneCheckTest extends TestCase
         $web = $this->signIn(client: 'web')->assertOk();
         $this->withToken($web->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())->assertCreated();
 
-        $api = $this->actingAsTenantUser($staff);
-        foreach ([
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
-            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15',
-            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
-        ] as $ua) {
-            $api->withHeader('User-Agent', $ua)->postJson('/api/v1/attendance/punch', $this->gps())
-                ->assertForbidden()->assertJsonPath('error', 'USE_YOUR_PHONE');
-        }
-        // An iPad (or an iPhone asking for the desktop site) calls itself a Mac; the app says it has a touch screen.
-        $mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Safari/605.1.15';
-        $api->withHeader('User-Agent', $mac)->withHeader('X-Touch-Device', '1')->postJson('/api/v1/attendance/punch', $this->gps())
-            ->assertJsonMissing(['error' => 'USE_YOUR_PHONE']);
-        $this->flushHeaders();
-        // A touch screen does not make Windows a phone.
-        $this->actingAsTenantUser($staff)->withHeader('User-Agent', self::COMPUTER)->withHeader('X-Touch-Device', '1')->postJson('/api/v1/attendance/punch', $this->gps())
-            ->assertForbidden()->assertJsonPath('error', 'USE_YOUR_PHONE');
-        $this->flushHeaders();
-        $api = $this->actingAsTenantUser($staff);
-        foreach (['okhttp/4.12.0', self::PHONE_BROWSER] as $ua) {
-            $api->withHeader('User-Agent', $ua)->postJson('/api/v1/attendance/punch', $this->gps())->assertJsonMissing(['error' => 'USE_YOUR_PHONE']);
+        foreach ([self::COMPUTER, self::PHONE_BROWSER, 'okhttp/4.12.0'] as $ua) {
+            $this->actingAsTenantUser($staff)->withHeader('User-Agent', $ua)->postJson('/api/v1/attendance/punch', $this->gps())
+                ->assertJsonMissing(['error' => 'PHONE_CHECK_REQUIRED']);
+            $this->flushHeaders();
         }
     }
 }

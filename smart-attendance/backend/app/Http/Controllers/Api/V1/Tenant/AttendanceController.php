@@ -9,7 +9,6 @@ use App\Services\PhoneCheck;
 use App\Services\ReportService;
 use App\Services\TenantSettings;
 use App\Services\WorkCalendar;
-use App\Support\UserAgent;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -51,13 +50,9 @@ class AttendanceController extends Controller
             'selfie' => ['nullable', 'image', 'max:4096'],
             'selfie_key' => ['nullable', 'string', 'max:255'],
         ]);
-        // Clocking in works from the phone app and from a phone's browser, never from a
-        // computer: neither a session signed in on one, nor a request sent from one.
-        if ($request->attributes->get('device') === 'computer' || UserAgent::isComputer($request->userAgent(), UserAgent::touch($request))) {
-            throw new ApiException('USE_YOUR_PHONE', 'Check in and out from your phone. It cannot be done on a computer.', 403);
-        }
-        if (! $request->attributes->get('phone_verified') && app(PhoneCheck::class)->required($request->user())) {
-            // Check-ins only count from a session that confirmed the person's own number.
+        // Clocking in works from any signed-in device. A phone session counts only once it has
+        // confirmed the person's own number; computers sign in without the texted code.
+        if ($request->attributes->get('device') !== 'computer' && ! $request->attributes->get('phone_verified') && app(PhoneCheck::class)->required($request->user())) {
             throw new ApiException('PHONE_CHECK_REQUIRED', 'Sign in again so we can confirm your phone number.', 403);
         }
         $punch = $this->attendance->punch($request->user(), $data, $request->ip(), $request->file('selfie') ?? $data['selfie_key'] ?? null);

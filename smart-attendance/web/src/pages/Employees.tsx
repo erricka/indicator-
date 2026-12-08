@@ -173,7 +173,7 @@ function SignIns({ employeeId }: { employeeId: number }) {
           ))}
         </ul>
       )}
-      <p className="mt-2 text-[12px] text-muted">{tr('Computers can sign in but cannot clock in.')}</p>
+      <p className="mt-2 text-[12px] text-muted">{tr('Computers sign in without the text code.')}</p>
     </div>
   );
 }

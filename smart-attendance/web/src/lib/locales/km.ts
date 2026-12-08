@@ -946,7 +946,7 @@ export const km: Record<string, string> = {
   "Computer": "កុំព្យូទ័រ",
   "Phone app": "កម្មវិធីទូរស័ព្ទ",
   "Phone browser": "កម្មវិធីរុករកលើទូរស័ព្ទ",
-  "Computers can sign in but cannot clock in.": "កុំព្យូទ័រអាចចូលបាន ប៉ុន្តែមិនអាចចុះវត្តមានបានទេ។",
+  "Computers sign in without the text code.": "កុំព្យូទ័រចូលបានដោយមិនចាំបាច់លេខកូដតាមសារ។",
   "Paste the code from the text message. On a phone, you can also tap the code shown above the keyboard.": "សូមបិទភ្ជាប់ (paste) កូដពីសារ។ នៅលើទូរស័ព្ទ អ្នកក៏អាចចុចកូដដែលបង្ហាញនៅលើក្តារចុចបានដែរ។",
   "Typing the code is turned off. Paste it from the text message, or tap the code your phone suggests.": "ការវាយកូដត្រូវបានបិទ។ សូមបិទភ្ជាប់ (paste) កូដពីសារ ឬចុចកូដដែលទូរស័ព្ទរបស់អ្នកណែនាំ។",
   "Wrong number, or a new number? Ask HR to update your profile.": "លេខខុស ឬលេខថ្មី? សូមស្នើ HR ធ្វើបច្ចុប្បន្នភាពប្រវត្តិរូបរបស់អ្នក។",
