@@ -188,11 +188,16 @@ export default function EmployeeScreen() {
         {invite && p && (
           <View style={{ alignItems: 'center', gap: 14 }}>
             <View style={styles.qr}><QRCode value={invite.link ?? invite.payload} size={200} color={colors.ink} backgroundColor="#fff" /></View>
-            <AppText muted style={{ textAlign: 'center' }}>{tr('Ask {name} to point their phone camera here, or tap “Scan sign-in QR” in the app. They are signed in at once, with nothing to type. The code works once, within 15 minutes.', { name: p.name })}</AppText>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Chip label={`${tr('Company')}: ${invite.company}`} tone="blue" />
-              <Chip label={`${tr('ID')}: ${invite.employee_code}`} />
-            </View>
+            {/* Staff get the code alone: nothing to read, only scan. */}
+            {p.role !== 'staff' && (
+              <>
+                <AppText muted style={{ textAlign: 'center' }}>{tr('Ask {name} to point their phone camera here, or tap “Scan sign-in QR” in the app. They are signed in at once, with nothing to type. The code works once, within 15 minutes.', { name: p.name })}</AppText>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Chip label={`${tr('Company')}: ${invite.company}`} tone="blue" />
+                  <Chip label={`${tr('ID')}: ${invite.employee_code}`} />
+                </View>
+              </>
+            )}
           </View>
         )}
       </Sheet>

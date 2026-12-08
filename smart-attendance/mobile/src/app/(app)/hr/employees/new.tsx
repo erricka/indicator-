@@ -85,6 +85,8 @@ export default function NewEmployeeScreen() {
   if (created) {
     const p = created.person;
     const company = created.invite?.company ?? tenant?.code ?? '';
+    // Staff sign in only with the QR code: show the code alone, with nothing under it.
+    const qrOnly = p.role === 'staff' && !!created.invite;
     const details: [string, string | null | undefined][] = [
       [tr('Name'), p.name],
       [tr('Company code'), company],
@@ -109,25 +111,33 @@ export default function NewEmployeeScreen() {
           {created.invite ? (
             <View style={styles.qr}><QRCode value={created.invite.link ?? created.invite.payload} size={210} color={colors.ink} backgroundColor="#fff" /></View>
           ) : null}
-          <AppText variant="title" style={{ textAlign: 'center', marginTop: 12 }}>{p.name}</AppText>
-          <AppText muted style={{ textAlign: 'center', marginTop: 4 }}>
-            {tr('Ask {name} to point their phone camera here, or tap “Scan sign-in QR” in the app. They are signed in at once, with nothing to type. The code works once, within 15 minutes.', { name: p.name })}
-          </AppText>
+          {!qrOnly && (
+            <>
+              <AppText variant="title" style={{ textAlign: 'center', marginTop: 12 }}>{p.name}</AppText>
+              <AppText muted style={{ textAlign: 'center', marginTop: 4 }}>
+                {tr('Ask {name} to point their phone camera here, or tap “Scan sign-in QR” in the app. They are signed in at once, with nothing to type. The code works once, within 15 minutes.', { name: p.name })}
+              </AppText>
+            </>
+          )}
         </Card>
 
-        <AppText variant="label" weight="semibold" style={{ marginTop: 18, marginBottom: 8 }}>{tr('Account information')}</AppText>
-        <Card style={{ paddingVertical: 4 }}>
-          {details.filter(([, v]) => v).map(([k, v], i) => (
-            <View key={k} style={[styles.row, i > 0 && styles.rowBorder]}>
-              <AppText muted variant="label" weight="regular">{k}</AppText>
-              <AppText weight="semibold" selectable style={k === tr('Temporary password') ? { letterSpacing: 1.5 } : undefined}>{v}</AppText>
-            </View>
-          ))}
-        </Card>
-        {created.password && <AppText variant="caption" muted style={{ marginTop: 8 }}>{tr('They will choose their own password the first time they sign in.')}</AppText>}
+        {!qrOnly && (
+          <>
+            <AppText variant="label" weight="semibold" style={{ marginTop: 18, marginBottom: 8 }}>{tr('Account information')}</AppText>
+            <Card style={{ paddingVertical: 4 }}>
+              {details.filter(([, v]) => v).map(([k, v], i) => (
+                <View key={k} style={[styles.row, i > 0 && styles.rowBorder]}>
+                  <AppText muted variant="label" weight="regular">{k}</AppText>
+                  <AppText weight="semibold" selectable style={k === tr('Temporary password') ? { letterSpacing: 1.5 } : undefined}>{v}</AppText>
+                </View>
+              ))}
+            </Card>
+            {created.password && <AppText variant="caption" muted style={{ marginTop: 8 }}>{tr('They will choose their own password the first time they sign in.')}</AppText>}
+          </>
+        )}
 
         <View style={{ gap: 10, marginTop: 18 }}>
-          <Button title={tr('Share login details')} icon="share-outline" variant="secondary" onPress={share} />
+          {!qrOnly && <Button title={tr('Share login details')} icon="share-outline" variant="secondary" onPress={share} />}
           <Button title={tr('Open profile')} variant="secondary" onPress={() => router.replace({ pathname: '/hr/employees/[id]', params: { id: String(p.id) } })} />
           <Button title={tr('Add another person')} icon="person-add-outline" onPress={() => { setCreated(null); setForm((f) => ({ ...f, name: '', employee_code: '', phone: '', email: '', position: '' })); }} />
         </View>

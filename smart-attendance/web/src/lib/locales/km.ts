@@ -1007,4 +1007,10 @@ export const km: Record<string, string> = {
   "Company work week": "សប្តាហ៍ធ្វើការរបស់ក្រុមហ៊ុន",
   "Now follows the company work week": "ឥឡូវនេះអនុវត្តតាមសប្តាហ៍ធ្វើការរបស់ក្រុមហ៊ុន",
   "Required: the person’s own phone number.": "ចាំបាច់៖ លេខទូរស័ព្ទផ្ទាល់ខ្លួនរបស់បុគ្គលនោះ។",
+  "Each day has a morning and an afternoon. Tap a block to turn it on or off. A day with both off is a weekend day and is never counted as an absence.": "ថ្ងៃនីមួយៗមានពេលព្រឹក និងពេលរសៀល។ ចុចលើប្លុកមួយ ដើម្បីបើក ឬបិទវា។ ថ្ងៃដែលបិទទាំងពីរ គឺជាថ្ងៃសម្រាក ហើយមិនដែលរាប់ជាអវត្តមានទេ។",
+  "before 12:00": "មុនម៉ោង 12:00",
+  "from 12:00": "ចាប់ពីម៉ោង 12:00",
+  "Afternoon only": "ពេលរសៀលតែប៉ុណ្ណោះ",
+  "afternoon only": "ពេលរសៀលតែប៉ុណ្ណោះ",
+  "Morning keeps the sessions that start before noon and Afternoon the ones that start at noon or later, e.g. Morning 08:00–12:00 and Afternoon 13:00–17:00 in the standard shift. A shift with its own weekday pattern (Working Hours) decides its own days instead.": "ពេលព្រឹក រក្សាវគ្គដែលចាប់ផ្តើមមុនថ្ងៃត្រង់ ហើយពេលរសៀល រក្សាវគ្គដែលចាប់ផ្តើមចាប់ពីថ្ងៃត្រង់ ឧ. ពេលព្រឹក 08:00–12:00 និងពេលរសៀល 13:00–17:00 ក្នុងវេនស្តង់ដារ។ វេនដែលមានលំនាំថ្ងៃផ្ទាល់ខ្លួន (ម៉ោងធ្វើការ) កំណត់ថ្ងៃរបស់ខ្លួនជំនួសវិញ។",
 };

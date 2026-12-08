@@ -391,15 +391,19 @@ function InviteModal({ employee, password, onClose }: { employee: Employee | nul
         <div className="rounded-2xl border border-line bg-white p-4 shadow-card">
           {invite.data ? <QRCodeSVG value={invite.data.link ?? invite.data.payload} size={196} level="M" /> : <div className="size-[196px] animate-pulse rounded-lg bg-subtle" />}
         </div>
-        <p className="mt-4 max-w-xs text-center text-sm text-muted">{tr('Ask them to point their phone camera here, or tap')} <b className="text-ink">{tr('Scan sign-in QR')}</b> {tr('in the app. They are signed in at once, with nothing to type.')}</p>
-        <p className="mt-1 max-w-xs text-center text-xs text-muted">{tr('The code works once, within 15 minutes.')}</p>
-        {qrOnly && <p className="mt-2 max-w-xs text-center text-xs font-semibold text-amber-700">{tr('Staff have no password: show them this code whenever they need to sign in again.')}</p>}
-        <div className="mt-5 w-full space-y-2 rounded-2xl border border-line bg-subtle p-4 text-sm">
-          <Row label={tr('Company code')} value={me.tenant.code} />
-          <Row label={tr('Employee ID')} value={employee.employee_code} />
-          {password && <Row label={tr('Temporary password')} value={password} mono onCopy={() => copy(password)} />}
-        </div>
-        {password && <p className="mt-3 text-center text-xs text-muted">{tr("This password is shown once. They'll be asked to change it on first sign-in.")}</p>}
+        {/* Staff sign in only with this code: show it alone, with nothing under it. */}
+        {!qrOnly && (
+          <>
+            <p className="mt-4 max-w-xs text-center text-sm text-muted">{tr('Ask them to point their phone camera here, or tap')} <b className="text-ink">{tr('Scan sign-in QR')}</b> {tr('in the app. They are signed in at once, with nothing to type.')}</p>
+            <p className="mt-1 max-w-xs text-center text-xs text-muted">{tr('The code works once, within 15 minutes.')}</p>
+            <div className="mt-5 w-full space-y-2 rounded-2xl border border-line bg-subtle p-4 text-sm">
+              <Row label={tr('Company code')} value={me.tenant.code} />
+              <Row label={tr('Employee ID')} value={employee.employee_code} />
+              {password && <Row label={tr('Temporary password')} value={password} mono onCopy={() => copy(password)} />}
+            </div>
+            {password && <p className="mt-3 text-center text-xs text-muted">{tr("This password is shown once. They'll be asked to change it on first sign-in.")}</p>}
+          </>
+        )}
       </div>
     </Modal>
   );

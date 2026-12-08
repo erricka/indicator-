@@ -10,12 +10,12 @@ import type { CorrectionType, LeaveType } from '@/lib/types';
 import { tr } from '@/lib/i18n';
 
 type Settings = {
-  weekend_days: number[]; half_days: number[]; checkin_verification: string; checkin_methods: Method[]; checkin_require_all: boolean; max_gps_accuracy_meters: number; leave_reset_basis: string; require_selfie: boolean;
+  weekend_days: number[]; half_days: number[]; afternoon_days: number[]; checkin_verification: string; checkin_methods: Method[]; checkin_require_all: boolean; max_gps_accuracy_meters: number; leave_reset_basis: string; require_selfie: boolean;
   allowed_modes: string[]; telegram_bot_token: string | null; telegram_chat_id: string | null; telegram_events: string[];
 };
 
 const SETTING_DEFAULTS: Settings = {
-  weekend_days: [0, 6], half_days: [], checkin_verification: 'gps_or_ip', checkin_methods: ['gps', 'ip'], checkin_require_all: false, max_gps_accuracy_meters: 50, leave_reset_basis: 'calendar_year', require_selfie: false,
+  weekend_days: [0, 6], half_days: [], afternoon_days: [], checkin_verification: 'gps_or_ip', checkin_methods: ['gps', 'ip'], checkin_require_all: false, max_gps_accuracy_meters: 50, leave_reset_basis: 'calendar_year', require_selfie: false,
   allowed_modes: ['office', 'remote', 'field'], telegram_bot_token: null, telegram_chat_id: null, telegram_events: ['punch', 'request'],
 };
 
@@ -47,26 +47,43 @@ export function SettingsPage() {
       <div className="space-y-4 px-4 sm:px-6">
         {s && (
           <>
-            <Section title={tr('Work week')} description={tr('Tap a day to switch it between a full day, the morning only and the weekend. Weekend days are never counted as absences.')}>
-              <div className="flex flex-wrap gap-2 p-5">
+            <Section title={tr('Work week')} description={tr('Each day has a morning and an afternoon. Tap a block to turn it on or off. A day with both off is a weekend day and is never counted as an absence.')}>
+              <div className="grid grid-cols-4 gap-2 p-5 sm:grid-cols-7">
                 {WEEKDAYS.map((d, i) => {
                   const off = s.weekend_days.includes(i);
-                  const half = !off && s.half_days.includes(i);
-                  // Full day → morning only → weekend → full day.
-                  const next = () => setS((x) => x && (off
-                    ? { ...x, weekend_days: x.weekend_days.filter((y) => y !== i), half_days: x.half_days.filter((y) => y !== i) }
-                    : half
-                      ? { ...x, weekend_days: [...x.weekend_days, i], half_days: x.half_days.filter((y) => y !== i) }
-                      : { ...x, half_days: [...x.half_days, i] }));
-                  return (
-                    <button key={d} onClick={next} className={cx('h-16 w-24 rounded-xl border text-sm font-semibold transition', off ? 'hatch border-line-strong text-muted' : half ? 'border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200' : 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200')}>
-                      {d.slice(0, 3)}
-                      <div className="text-[11px] font-medium">{off ? tr('Weekend') : half ? tr('Morning only') : tr('Full day')}</div>
+                  const am = !off && !s.afternoon_days.includes(i);
+                  const pm = !off && !s.half_days.includes(i);
+                  // The two blocks decide which list the day is in: full day, morning, afternoon or weekend.
+                  const setDay = (nextAm: boolean, nextPm: boolean) => setS((x) => {
+                    if (!x) return x;
+                    const drop = (list: number[]) => list.filter((y) => y !== i);
+                    return {
+                      ...x,
+                      weekend_days: !nextAm && !nextPm ? [...drop(x.weekend_days), i] : drop(x.weekend_days),
+                      half_days: nextAm && !nextPm ? [...drop(x.half_days), i] : drop(x.half_days),
+                      afternoon_days: !nextAm && nextPm ? [...drop(x.afternoon_days), i] : drop(x.afternoon_days),
+                    };
+                  });
+                  const block = (on: boolean, label: string, time: string, toggle: () => void) => (
+                    <button type="button" role="switch" aria-checked={on} aria-label={`${d} ${label}`} onClick={toggle}
+                      className={cx('flex h-14 flex-col items-center justify-center rounded-lg border text-[12px] font-semibold transition', on ? 'border-brand-500 bg-brand-500 text-white shadow-sm hover:bg-brand-600' : 'hatch border-dashed border-line-strong text-muted hover:border-brand-400 hover:text-ink')}>
+                      {label}
+                      <span className={cx('text-[10px] font-medium', on ? 'text-white/80' : 'text-muted')}>{on ? time : tr('Off')}</span>
                     </button>
+                  );
+                  return (
+                    <div key={d} className={cx('rounded-xl border p-1.5', off ? 'border-line bg-subtle' : 'border-line')}>
+                      <div className={cx('pb-1.5 pt-0.5 text-center text-sm font-semibold', off ? 'text-muted' : 'text-ink')}>{d.slice(0, 3)}</div>
+                      <div className="grid gap-1.5">
+                        {block(am, tr('Morning'), tr('before 12:00'), () => setDay(!am, pm))}
+                        {block(pm, tr('Afternoon'), tr('from 12:00'), () => setDay(am, !pm))}
+                      </div>
+                      <div className="pt-1.5 text-center text-[11px] font-medium text-muted">{off ? tr('Weekend') : am && pm ? tr('Full day') : am ? tr('Morning only') : tr('Afternoon only')}</div>
+                    </div>
                   );
                 })}
               </div>
-              <p className="-mt-2 px-5 pb-5 text-[13px] text-muted">{tr('Morning only keeps the sessions that start before noon, e.g. Morning 08:00–12:00 in the standard shift. A shift with its own weekday pattern (Working Hours) decides its own days instead.')}</p>
+              <p className="-mt-2 px-5 pb-5 text-[13px] text-muted">{tr('Morning keeps the sessions that start before noon and Afternoon the ones that start at noon or later, e.g. Morning 08:00–12:00 and Afternoon 13:00–17:00 in the standard shift. A shift with its own weekday pattern (Working Hours) decides its own days instead.')}</p>
             </Section>
 
             <Section title={tr('Check-in verification')} description={tr('How the app proves someone is at work when they tap Clock In.')}>

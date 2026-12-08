@@ -117,6 +117,25 @@ class ScheduleTest extends TestCase
         $this->assertSame(['present', 'weekend'], $this->statuses($admin, $staff, '2026-12-12', '2026-12-13'));
     }
 
+    public function test_a_day_can_be_the_afternoon_only(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $staff->update(['hire_date' => '2026-11-01']);
+        $api = $this->actingAsTenantUser($admin);
+
+        // Saturday: afternoon only. A day is never both a morning and an afternoon: the morning wins.
+        $api->putJson('/api/v1/settings', ['weekend_days' => [0], 'half_days' => [5], 'afternoon_days' => [6, 5, 0]])->assertOk()
+            ->assertJsonPath('data.half_days', [5])->assertJsonPath('data.afternoon_days', [6]);
+        $me = fn () => $this->actingAsTenantUser($staff);
+
+        $this->at('2026-12-12 07:30');   // a Saturday
+        $this->assertSame(['Afternoon'], array_column($me()->getJson('/api/v1/attendance/today')->assertOk()->json('data.sessions'), 'name'));
+        $this->at('2026-12-11 07:30');   // Friday: the morning
+        $this->assertSame(['Morning'], array_column($me()->getJson('/api/v1/attendance/today')->json('data.sessions'), 'name'));
+        $this->at('2026-12-10 07:30');   // Thursday: the whole day
+        $this->assertSame(['Morning', 'Afternoon'], array_column($me()->getJson('/api/v1/attendance/today')->json('data.sessions'), 'name'));
+    }
+
     public function test_an_overnight_session_belongs_to_the_day_it_starts(): void
     {
         ['staff' => $staff, 'admin' => $admin] = $this->company();

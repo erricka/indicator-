@@ -104,11 +104,12 @@ class WorkCalendar
             }
         } elseif (in_array($date->dayOfWeek, $this->settings->weekendDays(), true) && ! $forcedWork) {
             return ['date' => $key, 'working' => false, 'reason' => 'weekend', 'holiday' => null, 'shift' => null];
-        } elseif ($shift !== null && in_array($date->dayOfWeek, $this->settings->halfDays(), true)) {
-            // A morning-only day in the company work week: the shift's sessions that start before noon.
-            $morning = $shift->timetables->filter(fn ($t) => substr((string) $t->start_time, 0, 5) < '12:00')->pluck('id')->map(fn ($id) => (int) $id)->all();
-            if ($morning !== [] && count($morning) < $shift->timetables->count()) {
-                $shift = $this->withSessions($shift, $morning, 'half');
+        } elseif ($shift !== null && ($part = $this->partOfDay($date->dayOfWeek)) !== null) {
+            // A morning-only or afternoon-only day in the company work week: the shift's sessions
+            // that start before noon, or at noon and after.
+            $keep = $shift->timetables->filter(fn ($t) => (substr((string) $t->start_time, 0, 5) < '12:00') === ($part === 'am'))->pluck('id')->map(fn ($id) => (int) $id)->all();
+            if ($keep !== [] && count($keep) < $shift->timetables->count()) {
+                $shift = $this->withSessions($shift, $keep, $part);
             }
         }
 
@@ -290,6 +291,18 @@ class WorkCalendar
     /**
      * @param  list<int>  $timetableIds
      */
+    /**
+     * 'am' on a morning-only day of the company work week, 'pm' on an afternoon-only day.
+     */
+    private function partOfDay(int $weekday): ?string
+    {
+        return match (true) {
+            in_array($weekday, $this->settings->halfDays(), true) => 'am',
+            in_array($weekday, $this->settings->afternoonDays(), true) => 'pm',
+            default => null,
+        };
+    }
+
     private function withSessions(Shift $shift, array $timetableIds, string $tag): Shift
     {
         return $this->resolved[$shift->id.'#'.spl_object_id($shift).$tag] ??= $this->build($shift, $timetableIds, $shift->getAttribute('weekdays'));

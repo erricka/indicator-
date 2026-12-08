@@ -66,17 +66,18 @@ function patternText(pattern: WeekPattern, all: Timetable[]) {
   }).join(' · ');
 }
 
-/** The company work week from Settings: weekend days and morning-only days (0 = Sunday). */
-type CompanyWeek = { weekend_days: number[]; half_days: number[] };
-const dayKind = (w: CompanyWeek, d: number) => (w.weekend_days.includes(d) ? 'weekend' : w.half_days.includes(d) ? 'morning' : 'full');
-const morningOf = (ids: number[], all: Timetable[]) => {
-  const am = ids.filter((id) => (all.find((t) => t.id === id)?.start_time ?? '99') < '12:00');
-  return am.length ? am : ids;
+/** The company work week from Settings: weekend, morning-only and afternoon-only days (0 = Sunday). */
+type CompanyWeek = { weekend_days: number[]; half_days: number[]; afternoon_days: number[] };
+const dayKind = (w: CompanyWeek, d: number) => (w.weekend_days.includes(d) ? 'weekend' : w.half_days.includes(d) ? 'morning' : w.afternoon_days.includes(d) ? 'afternoon' : 'full');
+/** The sessions starting before noon (morning) or from noon (afternoon); all of them if none match, as the server does. */
+const partOf = (ids: number[], all: Timetable[], morning: boolean) => {
+  const kept = ids.filter((id) => ((all.find((t) => t.id === id)?.start_time ?? '99') < '12:00') === morning);
+  return kept.length ? kept : ids;
 };
 
 /** "Mon–Fri: full day · Sat: morning only · Sun: weekend" */
 function weekText(w: CompanyWeek) {
-  const label = { full: tr('full day'), morning: tr('morning only'), weekend: tr('weekend') };
+  const label = { full: tr('full day'), morning: tr('morning only'), afternoon: tr('afternoon only'), weekend: tr('weekend') };
   const groups: { days: number[]; kind: keyof typeof label }[] = [];
   for (const d of WEEK) {
     const kind = dayKind(w, d);
@@ -91,7 +92,7 @@ export function SchedulesPage() {
   const timetables = useTimetables();
   const shifts = useShifts();
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<{ data: Partial<CompanyWeek> }>('/settings').then((r) => r.data) });
-  const week: CompanyWeek = { weekend_days: settings.data?.weekend_days ?? [0, 6], half_days: settings.data?.half_days ?? [] };
+  const week: CompanyWeek = { weekend_days: settings.data?.weekend_days ?? [0, 6], half_days: settings.data?.half_days ?? [], afternoon_days: settings.data?.afternoon_days ?? [] };
   const [tt, setTt] = useState<Partial<Timetable> | null>(null);
   const [shift, setShift] = useState<Partial<Shift> | null>(null);
   const all = timetables.data ?? [];
@@ -190,10 +191,10 @@ function ShiftModal({ s, all, week, onClose }: { s: Partial<Shift>; all: Timetab
   });
   const save = useAction(() => api(s.id ? `/shifts/${s.id}` : '/shifts', { method: s.id ? 'PATCH' : 'POST', body: body() }), { success: tr('Shift saved.'), invalidate: [['shifts'], ['grid'], ['monthly'], ['daily'], ['dashboard']], onSuccess: onClose });
   const remove = useAction(() => api(`/shifts/${s.id}`, { method: 'DELETE' }), { success: tr('Shift removed.'), invalidate: [['shifts']], onSuccess: onClose });
-  // Starts from the company work week (full days, mornings, weekend), then each day can be changed.
+  // Starts from the company work week (full days, mornings, afternoons, weekend), then each day can be changed.
   const usePattern = (on: boolean) => setPattern(on ? Object.fromEntries(WEEK.flatMap((d) => {
     const kind = dayKind(week, d);
-    return kind === 'weekend' || !f.timetable_ids.length ? [] : [[String(d), kind === 'morning' ? morningOf(f.timetable_ids, all) : [...f.timetable_ids]]];
+    return kind === 'weekend' || !f.timetable_ids.length ? [] : [[String(d), kind === 'full' ? [...f.timetable_ids] : partOf(f.timetable_ids, all, kind === 'morning')]];
   })) : null);
   const toggleDay = (d: number, id: number, on: boolean) => setPattern((p) => {
     const cur = p?.[String(d)] ?? [];

@@ -124,6 +124,17 @@ class TenantSettings
     }
 
     /**
+     * Working days with the afternoon only. A weekend day or a morning-only day is never
+     * an afternoon-only day.
+     *
+     * @return list<int> 0 = Sunday … 6 = Saturday
+     */
+    public function afternoonDays(): array
+    {
+        return array_values(array_diff(array_map('intval', (array) ($this->get('afternoon_days') ?? [])), $this->weekendDays(), $this->halfDays()));
+    }
+
+    /**
      * How an office punch is proven: the methods HR ticked (gps, ip, qr) and whether
      * all of them are needed or any one is enough. A company that only ever saved the
      * older single choice (checkin_verification) gets the same rule expressed this way.
