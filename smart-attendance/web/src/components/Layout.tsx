@@ -62,7 +62,7 @@ export function useNav(): Group[] {
 function NavGroup({ group, onNavigate }: { group: Group; onNavigate: () => void }) {
   const location = useLocation();
   const inside = group.children?.some((c) => location.pathname.startsWith(c.to)) ?? false;
-  const [open, setOpen] = useState(inside || group.key === 'activities');
+  const [open, setOpen] = useState(inside || group.key === 'activities' || group.key === 'company');
   useEffect(() => {
     if (inside) setOpen(true);
   }, [inside]);

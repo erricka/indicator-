@@ -1014,4 +1014,6 @@ export const km: Record<string, string> = {
   "afternoon only": "ពេលរសៀលតែប៉ុណ្ណោះ",
   "Morning keeps the sessions that start before noon and Afternoon the ones that start at noon or later, e.g. Morning 08:00–12:00 and Afternoon 13:00–17:00 in the standard shift. A shift with its own weekday pattern (Working Hours) decides its own days instead.": "ពេលព្រឹក រក្សាវគ្គដែលចាប់ផ្តើមមុនថ្ងៃត្រង់ ហើយពេលរសៀល រក្សាវគ្គដែលចាប់ផ្តើមចាប់ពីថ្ងៃត្រង់ ឧ. ពេលព្រឹក 08:00–12:00 និងពេលរសៀល 13:00–17:00 ក្នុងវេនស្តង់ដារ។ វេនដែលមានលំនាំថ្ងៃផ្ទាល់ខ្លួន (ម៉ោងធ្វើការ) កំណត់ថ្ងៃរបស់ខ្លួនជំនួសវិញ។",
   "Optional.": "មិនចាំបាច់។",
+  "Remove {name}? They left the company: they can no longer sign in, and their history is kept.": "ដក {name} ចេញ? គាត់បានចាកចេញពីក្រុមហ៊ុន៖ គាត់មិនអាចចូលបានទៀតទេ ហើយប្រវត្តិរបស់គាត់នៅតែរក្សាទុក។",
+  "Removed from the staff list.": "បានដកចេញពីបញ្ជីបុគ្គលិក។",
 };

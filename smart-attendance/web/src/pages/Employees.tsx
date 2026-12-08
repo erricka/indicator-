@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PhotoPicker } from '@/components/PhotoPicker';
 import { JobHistory, RecordChanges } from '@/components/JobHistory';
-import { Copy, KeyRound, Mail, Monitor, Pencil, Phone, QrCode, Search, Smartphone, UserPlus, Users } from 'lucide-react';
+import { Copy, KeyRound, Mail, Monitor, Pencil, Phone, QrCode, Search, Smartphone, UserMinus, UserPlus, Users } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
@@ -235,6 +235,9 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
       }
     },
   });
+  const remove = useAction(() => api(`/employees/${employee!.id}`, { method: 'DELETE', body: {} }), {
+    success: tr('Removed from the staff list.'), invalidate: [['employees'], ['employee'], ['departments'], ['job-history'], ['audit-log'], ['dashboard']], onSuccess: onClose,
+  });
   const err = (f: string) => fieldError(save.error, f);
   const qc = useQueryClient();
   const [avatar, setAvatar] = useState<string | null | undefined>(undefined);
@@ -249,7 +252,11 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
       description={employee ? `${employee.employee_code} · ${employee.position ?? employee.role}` : tr('They can sign in to the mobile app straight away.')}
       footer={
         <>
-          {employee && employee.role !== 'staff' && (isManager || can('staff.create')) && <Button className="mr-auto" icon={<KeyRound className="size-4" />} loading={reset.isPending} onClick={() => confirm(`Reset ${employee.name}'s password? They will be signed out everywhere.`) && reset.mutate(undefined)}>{tr('Reset password')}</Button>}
+          <div className="mr-auto flex gap-2">
+            {/* Admins only: someone who left the company. Their history is kept; they can no longer sign in. */}
+            {employee && isManager && employee.id !== me.user.id && employee.status === 'active' && <Button variant="ghost" className="text-red-600" icon={<UserMinus className="size-4" />} loading={remove.isPending} onClick={() => confirm(tr('Remove {name}? They left the company: they can no longer sign in, and their history is kept.', { name: employee.name })) && remove.mutate(undefined)}>{tr('Remove')}</Button>}
+            {employee && employee.role !== 'staff' && (isManager || can('staff.create')) && <Button icon={<KeyRound className="size-4" />} loading={reset.isPending} onClick={() => confirm(`Reset ${employee.name}'s password? They will be signed out everywhere.`) && reset.mutate(undefined)}>{tr('Reset password')}</Button>}
+          </div>
           <Button onClick={onClose}>{tr('Cancel')}</Button>
           <Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{employee ? tr('Save changes') : tr('Create account')}</Button>
         </>

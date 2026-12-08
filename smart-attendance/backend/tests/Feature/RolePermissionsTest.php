@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Permission;
 use App\Models\Department;
 use App\Models\User;
 use Tests\TestCase;
@@ -52,6 +53,8 @@ class RolePermissionsTest extends TestCase
         $api->postJson('/api/v1/shifts', ['name' => 'Late'])->assertForbidden();
         $api->postJson('/api/v1/leave/types', ['name' => 'Study leave'])->assertForbidden();
         $api->deleteJson("/api/v1/employees/{$staff->id}")->assertForbidden();
+        // Supervisors approve their department's requests (confirmed by the owner).
+        $this->assertTrue($supervisor->hasPermission(Permission::RequestsApprove));
 
         // Staff: their own report, clock in and out, their own requests; no one else's data.
         $api = $this->actingAsTenantUser($staff);
@@ -61,5 +64,9 @@ class RolePermissionsTest extends TestCase
         $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0401', 'name' => 'Not Allowed'])->assertForbidden();
         $api->getJson('/api/v1/punches')->assertForbidden();
         $api->getJson('/api/v1/settings')->assertForbidden();
+
+        // Admin of their own company: removes someone who left (history kept, no more sign-in).
+        $this->actingAsTenantUser($admin)->deleteJson("/api/v1/employees/{$staff->id}")->assertOk();
+        $this->assertSame('inactive', $staff->fresh()->status);
     }
 }

@@ -546,4 +546,10 @@ export const km: Record<string, string> = {
   "Required: the person’s own phone number.": "ចាំបាច់៖ លេខទូរស័ព្ទផ្ទាល់ខ្លួនរបស់បុគ្គលនោះ។",
   "Enter the staff member's phone number.": "សូមបញ្ចូលលេខទូរស័ព្ទរបស់បុគ្គលិក។",
   "Optional.": "មិនចាំបាច់។",
+  "Structure": "រចនាសម្ព័ន្ធ",
+  "Departments and heads": "នាយកដ្ឋាន និងប្រធាន",
+  "Departments and units, with who heads each one. Add or change units on the website under Company → Structure.": "នាយកដ្ឋាន និងផ្នែក ព្រមទាំងអ្នកដឹកនាំនីមួយៗ។ បន្ថែម ឬកែប្រែផ្នែកនៅលើគេហទំព័រ ក្រោម ក្រុមហ៊ុន → រចនាសម្ព័ន្ធ។",
+  "No departments yet": "មិនទាន់មាននាយកដ្ឋាននៅឡើយទេ",
+  "Head: {name}": "ប្រធាន៖ {name}",
+  "No head yet": "មិនទាន់មានប្រធាន",
 };
