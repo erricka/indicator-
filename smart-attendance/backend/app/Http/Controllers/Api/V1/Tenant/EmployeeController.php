@@ -136,6 +136,7 @@ class EmployeeController extends Controller
             }
         }
         $oldPhone = $employee->phone;
+        $wasQrOnly = $employee->signsInWithQrOnly();
         $history->using($from, $data['change_reason'] ?? null, fn () => $employee->update(collect($data)->except(['location_ids', 'password', 'effective_from', 'change_reason'])->all()));
         if (array_key_exists('location_ids', $data)) {
             $this->syncSites($employee, $data['location_ids']);
@@ -150,11 +151,18 @@ class EmployeeController extends Controller
             $tokens->revokeAllFor('tenant', $employee->id);
             app(AuditTrail::class)->record('employee.password_reset', $employee);
         }
+        // Promoted from staff: they now sign in with a password nobody knows, so make one and show it once.
+        $generated = null;
+        if ($wasQrOnly && ! $employee->signsInWithQrOnly() && empty($data['password'])) {
+            $generated = Str::password(10, symbols: false);
+            $employee->forceFill(['password' => $generated, 'must_change_password' => true])->save();
+            app(AuditTrail::class)->record('employee.password_reset', $employee);
+        }
         if (($data['status'] ?? null) === 'inactive') {
             $tokens->revokeAllFor('tenant', $employee->id);
         }
 
-        return new UserResource($employee->load('department', 'locations:id,name'));
+        return (new UserResource($employee->load('department', 'locations:id,name')))->additional(['password' => $generated]);
     }
 
     /**

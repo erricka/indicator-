@@ -24,7 +24,7 @@ export function EmployeesPage() {
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
   const [editing, setEditing] = useState<Employee | 'new' | null>(params.get('new') ? 'new' : null);
   const [invite, setInvite] = useState<Employee | null>(null);
-  const [created, setCreated] = useState<{ employee: Employee; password: string | null } | null>(null);
+  const [created, setCreated] = useState<{ employee: Employee; password: string | null; promoted?: boolean } | null>(null);
   const term = useDebounced(search);
   const departments = useDepartments();
   const list = useQuery({
@@ -110,10 +110,10 @@ export function EmployeesPage() {
         <EmployeeDrawer
           employee={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
-          onCreated={(employee, password) => (setEditing(null), setCreated({ employee, password }))}
+          onCreated={(employee, password, promoted) => (setEditing(null), setCreated({ employee, password, promoted }))}
         />
       )}
-      <InviteModal employee={invite ?? created?.employee ?? null} password={created?.password ?? null} onClose={() => (setInvite(null), setCreated(null))} />
+      <InviteModal employee={invite ?? created?.employee ?? null} password={created?.password ?? null} promoted={created?.promoted} onClose={() => (setInvite(null), setCreated(null))} />
     </div>
   );
 }
@@ -183,7 +183,7 @@ const MODES = [
   { value: 'field', label: tr('Field work (anywhere, GPS recorded)') },
 ];
 
-function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee | null; onClose: () => void; onCreated: (e: Employee, password: string | null) => void }) {
+function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee | null; onClose: () => void; onCreated: (e: Employee, password: string | null, promoted?: boolean) => void }) {
   const me = useTenantUser();
   const { can } = useAuth();
   const toast = useToast();
@@ -224,8 +224,9 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
     ...(employee && jobChanged ? { effective_from: effective.from || null, change_reason: effective.reason || null } : {}),
   });
   const save = useAction(
-    () => (employee ? api<{ data: Employee }>(`/employees/${employee.id}`, { method: 'PATCH', body: payload() }).then((r) => ({ data: r.data, password: null })) : api<{ data: Employee; password: string | null }>('/employees', { method: 'POST', body: payload() })),
-    { invalidate: [['employees'], ['employee'], ['departments'], ['job-history'], ['audit-log']], success: employee ? tr('Changes saved.') : undefined, onSuccess: (r) => (employee ? onClose() : onCreated(r.data, r.password)) },
+    () => (employee ? api<{ data: Employee; password?: string | null }>(`/employees/${employee.id}`, { method: 'PATCH', body: payload() }).then((r) => ({ data: r.data, password: r.password ?? null })) : api<{ data: Employee; password: string | null }>('/employees', { method: 'POST', body: payload() })),
+    { invalidate: [['employees'], ['employee'], ['departments'], ['job-history'], ['audit-log']], success: employee ? tr('Changes saved.') : undefined, // Promoted from staff: the server made their first password, shown once.
+      onSuccess: (r) => (employee ? (r.password ? onCreated(r.data, r.password, true) : onClose()) : onCreated(r.data, r.password)) },
   );
   const reset = useAction(() => api<{ password: string | null }>(`/employees/${employee!.id}/reset-password`, { method: 'POST' }), {
     onSuccess: (r) => {
@@ -381,7 +382,7 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
   );
 }
 
-function InviteModal({ employee, password, onClose }: { employee: Employee | null; password: string | null; onClose: () => void }) {
+function InviteModal({ employee, password, promoted, onClose }: { employee: Employee | null; password: string | null; promoted?: boolean; onClose: () => void }) {
   const toast = useToast();
   const me = useTenantUser();
   // A shown code lasts 15 minutes; asking again each minute swaps in a new one when it runs out.
@@ -392,7 +393,7 @@ function InviteModal({ employee, password, onClose }: { employee: Employee | nul
   const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast('success', tr('Copied.')));
   const message = `Hi ${employee.name.split(' ')[0]}, install KHCOLO Atten and sign in with\nCompany: ${me.tenant.code}\nEmployee ID: ${employee.employee_code}${password ? `\nTemporary password: ${password}` : ''}`;
   return (
-    <Modal open onClose={onClose} title={password !== null ? tr('Account created 🎉') : tr('Connect the mobile app')} description={`${employee.name} · ${employee.employee_code}`} width={460}
+    <Modal open onClose={onClose} title={password !== null ? (promoted ? tr('Password created') : tr('Account created 🎉')) : tr('Connect the mobile app')} description={`${employee.name} · ${employee.employee_code}`} width={460}
       footer={<>{!qrOnly && <Button icon={<Copy className="size-4" />} onClick={() => copy(message)}>{tr('Copy sign-in message')}</Button>}<Button variant="primary" onClick={onClose}>{tr('Done')}</Button></>}>
       <div className="flex flex-col items-center">
         <div className="rounded-2xl border border-line bg-white p-4 shadow-card">

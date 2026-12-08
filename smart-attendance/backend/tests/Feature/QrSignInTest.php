@@ -167,6 +167,26 @@ class QrSignInTest extends TestCase
         $this->signIn($qr)->assertOk()->assertJsonPath('user.employee_code', 'KH-0241');
     }
 
+    public function test_promoting_staff_gives_them_a_password_shown_once(): void
+    {
+        ['admin' => $admin, 'staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        $api = $this->actingAsTenantUser($admin);
+
+        // Other changes to staff make no password.
+        $api->patchJson("/api/v1/employees/{$staff->id}", ['position' => 'Cashier'])->assertOk()->assertJsonPath('password', null);
+
+        $password = $api->patchJson("/api/v1/employees/{$staff->id}", ['role' => 'supervisor'])->assertOk()
+            ->assertJsonPath('data.role', 'supervisor')->json('password');
+        $this->assertIsString($password);
+        $this->assertTrue($staff->fresh()->must_change_password);
+        $this->postJson('/api/v1/auth/token', ['grant_type' => 'password', 'company' => 'acme', 'username' => $staff->employee_code, 'password' => $password])
+            ->assertOk()->assertJsonStructure(['access_token']);
+
+        // Someone who already has a password keeps it.
+        $api->patchJson("/api/v1/employees/{$supervisor->id}", ['role' => 'admin'])->assertOk()->assertJsonPath('password', null);
+        $this->postJson('/api/v1/auth/token', ['grant_type' => 'password', 'company' => 'acme', 'username' => $supervisor->employee_code, 'password' => 'password-123'])->assertOk();
+    }
+
     public function test_supervisors_sign_in_with_their_password_and_no_texted_code(): void
     {
         ['supervisor' => $supervisor] = $this->company();

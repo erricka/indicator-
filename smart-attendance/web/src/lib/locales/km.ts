@@ -47,6 +47,7 @@ export const km: Record<string, string> = {
   "Access blocked": "បានបិទការចូលប្រើ",
   "Account active": "គណនីកំពុងដំណើរការ",
   "Account created 🎉": "បានបង្កើតគណនី 🎉",
+  "Password created": "បានបង្កើតពាក្យសម្ងាត់",
   "Active": "សកម្ម",
   "Active accounts": "គណនីសកម្ម",
   "Activities": "សកម្មភាព",
