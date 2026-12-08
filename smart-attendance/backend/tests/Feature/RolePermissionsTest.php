@@ -69,4 +69,16 @@ class RolePermissionsTest extends TestCase
         $this->actingAsTenantUser($admin)->deleteJson("/api/v1/employees/{$staff->id}")->assertOk();
         $this->assertSame('inactive', $staff->fresh()->status);
     }
+
+    public function test_only_a_supervisor_or_an_admin_can_head_a_unit(): void
+    {
+        ['admin' => $admin, 'supervisor' => $supervisor, 'staff' => $staff, 'department' => $department] = $this->company();
+        $api = $this->actingAsTenantUser($admin);
+
+        // The head approves the unit's requests: a staff member could not.
+        $api->patchJson("/api/v1/departments/{$department->id}", ['head_user_id' => $staff->id])->assertUnprocessable()->assertJsonValidationErrors('head_user_id');
+        $api->patchJson("/api/v1/departments/{$department->id}", ['head_user_id' => $admin->id])->assertOk();
+        $api->patchJson("/api/v1/departments/{$department->id}", ['head_user_id' => $supervisor->id])->assertOk();
+        $this->assertSame($supervisor->id, $department->fresh()->head_user_id);
+    }
 }

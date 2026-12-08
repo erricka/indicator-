@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Card, Chip, Empty, IconTile, Screen } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
 import { tr } from '@/lib/i18n';
+import { colors } from '@/theme';
 
 type Unit = {
   id: number;
@@ -15,6 +17,7 @@ type Unit = {
   head: { id: number; name: string; employee_code: string } | null;
   members_count: number;
 };
+type Person = { id: number; name: string; employee_code: string; role: 'admin' | 'supervisor' | 'staff'; position: string | null; department_id: number | null };
 
 /** Units in tree order, each with its depth (the company at the top). */
 function inTreeOrder(units: Unit[]): { unit: Unit; depth: number }[] {
@@ -30,36 +33,86 @@ function inTreeOrder(units: Unit[]): { unit: Unit; depth: number }[] {
   return out;
 }
 
+const openPerson = (id: number) => router.push({ pathname: '/hr/employees/[id]', params: { id: String(id) } });
+
+function PersonRow({ p }: { p: Person }) {
+  return (
+    <Pressable onPress={() => openPerson(p.id)} style={styles.person}>
+      <View style={{ flex: 1 }}>
+        <AppText weight="semibold" numberOfLines={1}>{p.name}</AppText>
+        <AppText variant="caption" muted numberOfLines={1}>{p.position ?? p.employee_code}</AppText>
+      </View>
+      {p.role !== 'staff' && <Chip label={tr(p.role === 'admin' ? 'Admin' : 'Supervisor')} tone={p.role === 'admin' ? 'blue' : 'green'} />}
+    </Pressable>
+  );
+}
+
 /**
  * Admins: the company structure (departments and units), who heads each one and
- * how many people are in it. Changes are made on the website.
+ * who is in it, from the same staff records as the Employees list. Changes are
+ * made on the website.
  */
 export default function StructureScreen() {
   const units = useQuery({ queryKey: ['departments'], queryFn: () => api<{ data: Unit[] }>('/departments').then((r) => r.data) });
-  const rows = inTreeOrder(units.data ?? []);
+  const people = useQuery({ queryKey: ['employees', 'all'], queryFn: () => api<{ data: Person[] }>('/employees?per_page=200').then((r) => r.data) });
+  const [open, setOpen] = useState<number | null>(null);
+  const all = units.data ?? [];
+  const rows = inTreeOrder(all);
+  const members = (id: number) => (people.data ?? []).filter((p) => p.department_id === id);
+  const total = (id: number): number => members(id).length + all.filter((u) => u.parent_id === id).reduce((a, u) => a + total(u.id), 0);
+  const unplaced = (people.data ?? []).filter((p) => p.department_id === null);
+  const refresh = () => void Promise.all([units.refetch(), people.refetch()]);
 
   return (
-    <Screen title={tr('Structure')} back refreshControl={<RefreshControl refreshing={units.isRefetching} onRefresh={() => void units.refetch()} />}>
-      <AppText muted style={{ marginBottom: 14 }}>{tr('Departments and units, with who heads each one. Add or change units on the website under Company → Structure.')}</AppText>
+    <Screen title={tr('Structure')} back refreshControl={<RefreshControl refreshing={units.isRefetching || people.isRefetching} onRefresh={refresh} />}>
+      <AppText muted style={{ marginBottom: 14 }}>
+        {tr('Departments and units, with who heads each one. Add or change units on the website under Company → Structure.')} {tr('Tap a unit to see who is in it.')}
+      </AppText>
       {units.isSuccess && rows.length === 0 && <Empty icon="git-network-outline" title={tr('No departments yet')} />}
       <View style={{ gap: 10 }}>
-        {rows.map(({ unit, depth }) => (
-          <Card key={unit.id} style={[styles.row, { marginLeft: Math.min(depth, 4) * 18 }]} onPress={unit.head ? () => router.push({ pathname: '/hr/employees/[id]', params: { id: String(unit.head!.id) } }) : undefined}>
-            <IconTile icon={depth === 0 ? 'business-outline' : 'git-branch-outline'} tone={depth === 0 ? 'blue' : 'purple'} size={38} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <AppText weight="semibold">{unit.name}</AppText>
-              <AppText variant="caption" muted numberOfLines={1}>
-                {unit.head ? tr('Head: {name}', { name: unit.head.name }) : tr('No head yet')}
-              </AppText>
-            </View>
-            <Chip label={tr('{n} people', { n: unit.members_count })} />
-          </Card>
-        ))}
+        {rows.map(({ unit, depth }) => {
+          const here = members(unit.id);
+          const all = total(unit.id);
+          const shown = open === unit.id;
+          return (
+            <Card key={unit.id} style={{ marginLeft: Math.min(depth, 4) * 18, paddingVertical: 12 }} onPress={() => setOpen(shown ? null : unit.id)}>
+              <View style={styles.row}>
+                <IconTile icon={depth === 0 ? 'business-outline' : 'git-branch-outline'} tone={depth === 0 ? 'blue' : 'purple'} size={38} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <AppText weight="semibold">{unit.name}</AppText>
+                  <AppText variant="caption" muted numberOfLines={1}>
+                    {unit.head ? tr('Head: {name}', { name: unit.head.name }) : tr('No head yet')}
+                  </AppText>
+                </View>
+                <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                  <Chip label={tr('{n} people', { n: here.length })} />
+                  {all !== here.length && <AppText variant="caption" muted>{tr('{n} with sub-units', { n: all })}</AppText>}
+                </View>
+              </View>
+              {shown && (
+                <View style={styles.people}>
+                  {here.length === 0 && <AppText variant="caption" muted>{tr('Nobody in this unit itself.')}</AppText>}
+                  {here.map((p) => <PersonRow key={p.id} p={p} />)}
+                </View>
+              )}
+            </Card>
+          );
+        })}
       </View>
+      {unplaced.length > 0 && (
+        <Card style={[styles.warn, { marginTop: 18 }]}>
+          <AppText weight="semibold">{tr('Not in any unit ({n})', { n: unplaced.length })}</AppText>
+          <AppText variant="caption" muted style={{ marginTop: 2 }}>{tr('No supervisor sees these people. Give each one a department on the website.')}</AppText>
+          <View style={styles.people}>{unplaced.map((p) => <PersonRow key={p.id} p={p} />)}</View>
+        </Card>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  people: { marginTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 4 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  warn: { borderWidth: 1, borderColor: '#F2C46D' },
 });

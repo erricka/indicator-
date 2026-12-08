@@ -1016,4 +1016,12 @@ export const km: Record<string, string> = {
   "Optional.": "មិនចាំបាច់។",
   "Remove {name}? They left the company: they can no longer sign in, and their history is kept.": "ដក {name} ចេញ? គាត់បានចាកចេញពីក្រុមហ៊ុន៖ គាត់មិនអាចចូលបានទៀតទេ ហើយប្រវត្តិរបស់គាត់នៅតែរក្សាទុក។",
   "Removed from the staff list.": "បានដកចេញពីបញ្ជីបុគ្គលិក។",
+  "Not in any unit ({n})": "មិនស្ថិតក្នុងផ្នែកណាមួយ ({n})",
+  "No supervisor sees these people and their requests go to the admins. Open each one and choose a department.": "គ្មានអ្នកគ្រប់គ្រងណាម្នាក់ឃើញបុគ្គលទាំងនេះទេ ហើយសំណើរបស់ពួកគេទៅកាន់អ្នកគ្រប់គ្រងប្រព័ន្ធ។ សូមបើកម្នាក់ៗ ហើយជ្រើសរើសនាយកដ្ឋាន។",
+  "{n} with sub-units": "{n} រួមទាំងផ្នែករង",
+  "Hide people": "លាក់បុគ្គលិក",
+  "Show people": "បង្ហាញបុគ្គលិក",
+  "Staff: cannot approve": "បុគ្គលិក៖ មិនអាចអនុម័តបានទេ",
+  "Nobody in this unit itself.": "គ្មាននរណាម្នាក់នៅក្នុងផ្នែកនេះផ្ទាល់ទេ។",
+  "Only supervisors and admins can head a unit: they approve its requests. To pick someone else, make them a supervisor on the Employees page first.": "មានតែអ្នកគ្រប់គ្រង និងអ្នកគ្រប់គ្រងប្រព័ន្ធប៉ុណ្ណោះដែលអាចដឹកនាំផ្នែកមួយបាន៖ ពួកគេអនុម័តសំណើរបស់ផ្នែកនោះ។ ដើម្បីជ្រើសរើសអ្នកផ្សេង សូមដាក់ពួកគេជាអ្នកគ្រប់គ្រងនៅទំព័របុគ្គលិកជាមុនសិន។",
 };

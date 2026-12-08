@@ -552,4 +552,9 @@ export const km: Record<string, string> = {
   "No departments yet": "មិនទាន់មាននាយកដ្ឋាននៅឡើយទេ",
   "Head: {name}": "ប្រធាន៖ {name}",
   "No head yet": "មិនទាន់មានប្រធាន",
+  "{n} with sub-units": "{n} រួមទាំងផ្នែករង",
+  "Not in any unit ({n})": "មិនស្ថិតក្នុងផ្នែកណាមួយ ({n})",
+  "No supervisor sees these people. Give each one a department on the website.": "គ្មានអ្នកគ្រប់គ្រងណាម្នាក់ឃើញបុគ្គលទាំងនេះទេ។ សូមកំណត់នាយកដ្ឋានឱ្យម្នាក់ៗនៅលើគេហទំព័រ។",
+  "Nobody in this unit itself.": "គ្មាននរណាម្នាក់នៅក្នុងផ្នែកនេះផ្ទាល់ទេ។",
+  "Tap a unit to see who is in it.": "ចុចលើផ្នែកមួយ ដើម្បីមើលអ្នកដែលនៅក្នុងនោះ។",
 };

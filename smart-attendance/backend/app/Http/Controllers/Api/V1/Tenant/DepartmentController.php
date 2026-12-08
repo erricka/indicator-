@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Tenant;
 
+use App\Enums\Role;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
@@ -103,11 +104,14 @@ class DepartmentController extends Controller
             'code' => ['nullable', 'string', 'max:40', Rule::unique('tenant.departments', 'code')->ignore($department?->id)],
             'kind' => ['nullable', 'string', 'max:30'],
             'parent_id' => ['nullable', 'integer', Rule::exists('tenant.departments', 'id')],
-            'head_user_id' => ['nullable', 'integer', Rule::exists('tenant.users', 'id')],
+            // The head approves requests, so they must be someone who can: a supervisor or an admin.
+            'head_user_id' => ['nullable', 'integer', Rule::exists('tenant.users', 'id')->whereIn('role', [Role::Supervisor->value, Role::Admin->value])->where('status', 'active')->whereNull('deleted_at')],
             'default_shift_id' => ['nullable', 'integer', Rule::exists('tenant.shifts', 'id')],
             'effective_from' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'location_ids' => ['sometimes', 'array'],
             'location_ids.*' => ['integer', Rule::exists('tenant.locations', 'id')],
+        ], [
+            'head_user_id.exists' => __('The head of a unit must be an active supervisor or admin. Make them a supervisor first.'),
         ]);
     }
 }
