@@ -59,12 +59,33 @@ class FcmPushChannel
         $message = $notification->toExpo($notifiable);
         $payload = [
             'notification' => ['title' => $message['title'], 'body' => $message['body']],
-            'data' => array_map(fn ($value) => is_string($value) ? $value : json_encode($value, JSON_THROW_ON_ERROR), $message['data']),
+            'data' => $this->dataFields($message['data']),
             'android' => ['priority' => 'HIGH', 'notification' => ['channel_id' => 'default', 'sound' => 'default']],
             'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
         ];
 
         defer(fn () => $this->deliver($tenant, $project, $path, $tokens, $payload));
+    }
+
+    /**
+     * Firebase only takes text values, and refuses the whole message when a
+     * key is one it keeps for itself ("from", "message_type", "google.*", …),
+     * so such keys travel as "x_<key>".
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, string>
+     */
+    private function dataFields(array $data): array
+    {
+        $fields = [];
+        foreach ($data as $key => $value) {
+            $key = (string) $key;
+            $reserved = in_array(strtolower($key), ['from', 'notification', 'message_type', 'collapse_key'], true)
+                || preg_match('/^(google|gcm)/i', $key) === 1;
+            $fields[$reserved ? 'x_'.$key : $key] = is_string($value) ? $value : json_encode($value, JSON_THROW_ON_ERROR);
+        }
+
+        return $fields;
     }
 
     /**

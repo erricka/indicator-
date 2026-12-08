@@ -265,7 +265,10 @@ class RequestWorkflowTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer test-access-token')
             && $request['message']['token'] === $token
             && $request['message']['notification']['title'] === 'Office closed'
-            && $request['message']['data']['screen'] === 'notifications');
+            && $request['message']['data']['screen'] === 'notifications'
+            // Firebase refuses a message whose data uses one of its own key names.
+            && ! array_key_exists('from', $request['message']['data'])
+            && $request['message']['data']['x_from'] === $admin->name);
         Http::assertSentCount(2);
         $this->assertFalse(DeviceToken::query()->where('token', $token)->exists());
     }
