@@ -26,8 +26,16 @@ async function waitForWebOtp(signal: AbortSignal): Promise<string | null> {
 /**
  * After the password: the phone number on the person's profile (a wrong one is
  * refused), then the code texted to it. Phones offer the code from Messages
- * (one-time-code autofill) and Chrome on Android reads it by itself; it can also be typed.
+ * (one-time-code autofill) and Chrome on Android reads it by itself. Typing it is
+ * turned off: the code must be pasted from the text or filled in by the phone.
  */
+/** The code in pasted text: the text itself, or a run of exactly `length` digits in a copied message. */
+function wholeCode(text: string, length: number): string | null {
+  const digits = text.replace(/\D/g, '');
+  if (digits.length === length) return digits;
+  return text.match(new RegExp(`(?<!\\d)\\d{${length}}(?!\\d)`))?.[0] ?? null;
+}
+
 export function PhoneCheck({ challenge, onCode, onRestart }: { challenge: string; onCode: (code: string) => Promise<void>; onRestart: () => void }) {
   const [phone, setPhone] = useState('');
   const [sent, setSent] = useState<PhoneCodeSent | null>(null);
@@ -36,6 +44,7 @@ export function PhoneCheck({ challenge, onCode, onRestart }: { challenge: string
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [wait, setWait] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const codeInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -98,10 +107,18 @@ export function PhoneCheck({ challenge, onCode, onRestart }: { challenge: string
   };
 
   const length = sent?.code_length ?? 6;
+  const noTyping = tr('Typing the code is turned off. Paste it from the text message, or tap the code your phone suggests.');
+  const accept = (whole: string | null) => {
+    if (!whole) return setNotice(noTyping);
+    setNotice(null);
+    setCode(whole);
+    void finish(whole);
+  };
+  // Paste and autofill put the whole code in at once; typing adds one digit at a time and is refused.
   const onCodeChange = (value: string) => {
-    const digits = value.replace(/\D/g, '').slice(0, length);
-    setCode(digits);
-    if (digits.length === length) void finish(digits);
+    const digits = value.replace(/\D/g, '');
+    if (digits.length < code.length) return setCode('');
+    accept(code === '' && digits.length === length ? digits : null);
   };
 
   return (
@@ -131,10 +148,13 @@ export function PhoneCheck({ challenge, onCode, onRestart }: { challenge: string
             <h2 className="text-lg font-semibold text-ink">{tr('Enter the code')}</h2>
             <p className="mt-1 text-sm text-muted">{tr('We sent a text with a code to {phone}. It expires in 10 minutes.', { phone: sent.phone_hint })}</p>
           </div>
-          <Field label={tr('Code from the text')} hint={tr('On a phone, tap the code shown above the keyboard to fill it in.')}>
+          <Field label={tr('Code from the text')} hint={tr('Paste the code from the text message. On a phone, you can also tap the code shown above the keyboard.')}>
             <Input ref={codeInput} icon={<MessageSquareText className="size-4" />} value={code} onChange={(e) => onCodeChange(e.target.value)}
-              inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={length} placeholder={'•'.repeat(length)} className="tracking-[0.4em]" disabled={busy || expired} />
+              onPaste={(e) => (e.preventDefault(), accept(wholeCode(e.clipboardData.getData('text'), length)))}
+              onDrop={(e) => e.preventDefault()}
+              inputMode="numeric" autoComplete="one-time-code" placeholder={'•'.repeat(length)} className="tracking-[0.4em]" disabled={busy || expired} />
           </Field>
+          {notice && !error && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{notice}</p>}
           {error && <ErrorBox text={error} />}
           {expired ? (
             <Button variant="primary" size="lg" type="button" onClick={onRestart} className="w-full">{tr('Sign in again')}</Button>

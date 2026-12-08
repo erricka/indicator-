@@ -9,7 +9,6 @@ use App\Services\PhoneCheck;
 use App\Services\ReportService;
 use App\Services\TenantSettings;
 use App\Services\WorkCalendar;
-use App\Support\UserAgent;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -51,13 +50,11 @@ class AttendanceController extends Controller
             'selfie' => ['nullable', 'image', 'max:4096'],
             'selfie_key' => ['nullable', 'string', 'max:255'],
         ]);
-        if (! self::fromPhoneApp($request)) {
-            // Clocking in and out is done in the installed phone app, never on a website.
-            throw new ApiException('USE_YOUR_PHONE', 'Clock in and out with the phone app. It cannot be done on a website or a computer.', 403);
-        }
-        if (! $request->attributes->get('phone_verified') && app(PhoneCheck::class)->enabled()) {
-            // Check-ins only count from a phone that confirmed the person's own number.
-            throw new ApiException('PHONE_CHECK_REQUIRED', 'Sign in again on your phone so we can confirm your phone number.', 403);
+        // Clocking in works from the phone app and from any browser (phone or computer);
+        // the location and office-network rules decide whether the punch counts.
+        if (! $request->attributes->get('phone_verified') && app(PhoneCheck::class)->required($request->user())) {
+            // Check-ins only count from a session that confirmed the person's own number.
+            throw new ApiException('PHONE_CHECK_REQUIRED', 'Sign in again so we can confirm your phone number.', 403);
         }
         $punch = $this->attendance->punch($request->user(), $data, $request->ip(), $request->file('selfie') ?? $data['selfie_key'] ?? null);
 
@@ -76,18 +73,6 @@ class AttendanceController extends Controller
         ], 201);
     }
 
-    /**
-     * Whether the request comes from the installed phone app: a session that began in
-     * the app (not on the website, and not the phone app opened in a browser), sent
-     * without the headers every browser adds to its requests, and not from a computer.
-     */
-    public static function fromPhoneApp(Request $request): bool
-    {
-        return $request->attributes->get('client') === 'app'
-            && ! $request->headers->has('Origin')
-            && ! $request->headers->has('Sec-Fetch-Mode')
-            && ! UserAgent::isComputer($request->userAgent());
-    }
 
     /**
      * Day-by-day history for a month ("Check info").

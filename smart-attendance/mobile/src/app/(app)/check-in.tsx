@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AttendanceMap } from '@/components/attendance/AttendanceMap';
 import { appendPhotoFile, pickPhoto, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
-import { Banner, Button, Empty, Input, Screen, Segmented, Sheet } from '@/components/ui/kit';
+import { Banner, Button, Input, Segmented, Sheet } from '@/components/ui/kit';
 import { useNow } from '@/hooks/useNow';
 import { api, ApiError } from '@/lib/api/client';
 import { directUploads, uploadFile } from '@/lib/api/upload';
@@ -42,22 +42,9 @@ function toAreas(today: Today): AllowedArea[] {
   });
 }
 
-/** In a browser (website or the phone app opened in one), explain that checking in is done in the app. */
-function UseYourPhone() {
-  return (
-    <Screen title={tr('Check in')} back>
-      <Empty
-        icon="phone-portrait-outline"
-        title={tr('Use the phone app to check in')}
-        body={tr('Clock in and out with the phone app. It cannot be done on a website or a computer.')}
-      />
-    </Screen>
-  );
-}
-
-/** Only the installed app on Android or iPhone can clock in (the server refuses browsers too). */
+/** Clocking in works in the installed app and in any browser (phone or computer). */
 export default function CheckInScreen() {
-  return Platform.OS === 'web' ? <UseYourPhone /> : <CheckInFlow />;
+  return <CheckInFlow />;
 }
 
 function CheckInFlow() {

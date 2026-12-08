@@ -182,6 +182,11 @@ class PhoneCheck
         Cache::forget($this->key($challenge));
 
         if ($state['device_hash'] !== null) {
+            if ($state['platform'] === 'web') {
+                // Each website sign-in is its own "device": drop the ones nobody used for a month.
+                TrustedDevice::query()->where('user_id', $user->id)->where('platform', 'web')
+                    ->where('last_used_at', '<', now()->subDays(max(30, (int) config('jwt.refresh_ttl_days'))))->delete();
+            }
             TrustedDevice::query()->updateOrCreate(
                 ['user_id' => $user->id, 'device_hash' => $state['device_hash']],
                 ['platform' => $state['platform'], 'phone' => $state['phone'], 'verified_at' => now(), 'last_used_at' => now()],

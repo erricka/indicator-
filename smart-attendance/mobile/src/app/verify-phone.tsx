@@ -120,11 +120,17 @@ export default function VerifyPhoneScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per code
   }, [sent, check?.challenge]);
 
-  /** Autofill puts the whole code in at once; typing adds a digit at a time. Either way it is sent when complete. */
+  /**
+   * Paste and autofill put the whole code in at once; typing adds one digit at a time
+   * and is refused, so the code must come from the text message on this phone.
+   */
   const onCode = (text: string) => {
-    const digits = text.replace(/\D/g, '').slice(0, length);
-    setCode(digits);
-    if (digits.length === length) void submit(digits);
+    const digits = text.replace(/\D/g, '');
+    if (digits.length < code.length) return setCode('');
+    const whole = code === '' ? (digits.length === length ? digits : codeIn(text, length)) : null;
+    if (!whole) return setHint(tr('Typing the code is turned off. Paste it from the text message, or tap the code your phone suggests.'));
+    setHint(null);
+    void submit(whole);
   };
 
   const resend = async () => {
@@ -150,10 +156,10 @@ export default function VerifyPhoneScreen() {
 
   const boxes = Array.from({ length }, (_, i) => code[i] ?? '');
   const howTo = autoRead
-    ? tr('The code fills in by itself when the text arrives. You can also type it.')
+    ? tr('The code fills in by itself when the text arrives. You can also paste it.')
     : Platform.OS === 'ios' || Platform.OS === 'web'
-      ? tr('Tap the box, then tap the code from Messages shown above the keyboard, or type it.')
-      : tr('Tap the box, then tap the code suggestion on your keyboard, or type it.');
+      ? tr('Tap the box, then tap the code from Messages shown above the keyboard, or paste it.')
+      : tr('Tap the box, then tap the code suggestion on your keyboard, or paste it.');
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
@@ -212,7 +218,6 @@ export default function VerifyPhoneScreen() {
               style={styles.capture}
               value={code}
               onChangeText={onCode}
-              maxLength={length}
               keyboardType="number-pad"
               textContentType="oneTimeCode"
               autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}

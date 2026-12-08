@@ -8,6 +8,7 @@ use App\Services\AuditTrail;
 use App\Services\EmploymentHistory;
 use App\Services\Sms\LogGateway;
 use App\Services\Sms\SmsGateway;
+use App\Services\Sms\PlasGateGateway;
 use App\Services\Sms\TwilioGateway;
 use App\Services\TenantSettings;
 use App\Tenancy\TenantManager;
@@ -27,6 +28,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(AuditTrail::class);
         $this->app->singleton(EmploymentHistory::class);
         $this->app->bind(SmsGateway::class, fn () => match (config('services.sms.driver')) {
+            // Until all of its settings are in, texts stay off (sign-in skips the phone check).
+            'plasgate' => filled(config('services.sms.plasgate.private_key')) && filled(config('services.sms.plasgate.secret')) && filled(config('services.sms.plasgate.sender'))
+                ? new PlasGateGateway(
+                    (string) config('services.sms.plasgate.url'), (string) config('services.sms.plasgate.private_key'),
+                    (string) config('services.sms.plasgate.secret'), (string) config('services.sms.plasgate.sender'),
+                )
+                : null,
             'twilio' => new TwilioGateway(
                 (string) config('services.sms.twilio.sid'), (string) config('services.sms.twilio.token'),
                 config('services.sms.twilio.from'), config('services.sms.twilio.messaging_service'),

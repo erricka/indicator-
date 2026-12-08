@@ -52,10 +52,16 @@ return [
         'access_token' => env('EXPO_ACCESS_TOKEN'),
     ],
 
-    // Text messages (sign-in codes). SMS_DRIVER: twilio, or log for local testing.
+    // Text messages (sign-in codes). SMS_DRIVER: plasgate, twilio, or log for local testing.
     'sms' => [
         'driver' => env('SMS_DRIVER'),
         'default_country_code' => env('SMS_DEFAULT_COUNTRY_CODE', '855'),
+        'plasgate' => [
+            'url' => env('PLASGATE_URL', 'https://cloudapi.plasgate.com/rest/send'),
+            'private_key' => env('PLASGATE_PRIVATE_KEY'),
+            'secret' => env('PLASGATE_SECRET'),
+            'sender' => env('PLASGATE_SENDER'),
+        ],
         'twilio' => [
             'sid' => env('TWILIO_ACCOUNT_SID'),
             'token' => env('TWILIO_AUTH_TOKEN'),

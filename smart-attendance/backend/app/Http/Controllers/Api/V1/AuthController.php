@@ -21,6 +21,7 @@ use App\Support\PhoneNumber;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -263,8 +264,12 @@ class AuthController extends Controller
                     return response()->json(['error' => 'app_update_required', 'message' => __('Please update the app to sign in.')], 403);
                 }
                 $deviceHash = PhoneCheck::hashDevice($deviceId);
+            } else {
+                // A browser has no lasting device id: this sign-in counts as its own
+                // "device", so the session stays confirmed until it ends or the number changes.
+                $deviceHash = PhoneCheck::hashDevice('web:'.Str::random(40));
             }
-            $check = $this->phoneCheck->begin($user, $client, $deviceHash, $request->input('platform'), $request->input('app_hash'), $viaInvite);
+            $check = $this->phoneCheck->begin($user, $client, $deviceHash, $client === 'app' ? $request->input('platform') : 'web', $request->input('app_hash'), $viaInvite);
 
             return response()->json(['error' => 'phone_number_required', 'message' => __('Enter the phone number registered to your account. We will text a code to it.')] + $check, 403);
         }
@@ -310,7 +315,7 @@ class AuthController extends Controller
 
     /**
      * "app" for the installed phone app on Android or iPhone; "web" for the website and for
-     * the phone app opened in a browser. Only the app can clock in and out.
+     * the phone app opened in a browser. Both can clock in and out.
      */
     private function clientOf(Request $request): string
     {
