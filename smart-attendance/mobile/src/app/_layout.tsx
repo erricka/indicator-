@@ -71,7 +71,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
 
   // Tapping a push notification opens the related screen.
   useEffect(() => {
-    if (Platform.OS === 'web' || status !== 'signedIn') return;
+    if (status !== 'signedIn') return;
     return listenForPush((data) => {
       // The notification in full when the server sent its id; otherwise the screen it is about.
       if (typeof data.notification_id === 'string' && data.notification_id) {

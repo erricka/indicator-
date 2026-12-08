@@ -71,6 +71,9 @@ services:
       # Push notifications (Firebase Cloud Messaging): add the Firebase service account
       # key as a Secret File named firebase-service-account.json (or its text as the
       # FIREBASE_SERVICE_ACCOUNT_JSON variable); the Firebase project is read from the key.
+      # Browser notifications also need the Firebase web app's public settings:
+      # FIREBASE_WEB_API_KEY, FIREBASE_WEB_APP_ID, FIREBASE_MESSAGING_SENDER_ID and
+      # FIREBASE_VAPID_KEY (Cloud Messaging > Web Push certificates).
       # Until a mail server is set (MAIL_MAILER=smtp, MAIL_HOST, MAIL_PORT, MAIL_USERNAME,
       # MAIL_PASSWORD), "Forgot password" asks HR instead of emailing a code.
       - key: MAIL_MAILER

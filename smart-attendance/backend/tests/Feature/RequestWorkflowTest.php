@@ -268,7 +268,8 @@ class RequestWorkflowTest extends TestCase
             && $request['message']['data']['screen'] === 'notifications'
             // Firebase refuses a message whose data uses one of its own key names.
             && ! array_key_exists('from', $request['message']['data'])
-            && $request['message']['data']['x_from'] === $admin->name);
+            && $request['message']['data']['x_from'] === $admin->name
+            && $request['message']['webpush']['headers']['Urgency'] === 'high');
         Http::assertSentCount(2);
         $this->assertFalse(DeviceToken::query()->where('token', $token)->exists());
     }
@@ -300,6 +301,23 @@ class RequestWorkflowTest extends TestCase
 
         $send();
         $this->assertFalse(DeviceToken::query()->where('token', $bad)->exists());
+    }
+
+    public function test_browsers_get_the_firebase_web_settings_once_they_are_set(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $api = $this->actingAsTenantUser($staff);
+        $api->getJson('/api/v1/devices/web-push')->assertOk()->assertExactJson(['enabled' => false]);
+
+        config([
+            'services.fcm.project_id' => 'attendance-test', 'services.fcm.credentials' => '/keys/firebase.json',
+            'services.fcm.web' => ['api_key' => 'web-api-key', 'app_id' => '1:42:web:abc', 'sender_id' => 42, 'vapid_key' => 'BPublicKey'],
+        ]);
+        $api->getJson('/api/v1/devices/web-push')->assertOk()->assertExactJson([
+            'enabled' => true,
+            'firebase' => ['apiKey' => 'web-api-key', 'appId' => '1:42:web:abc', 'messagingSenderId' => '42', 'projectId' => 'attendance-test'],
+            'vapid_key' => 'BPublicKey',
+        ]);
     }
 
     public function test_the_phone_learns_whether_push_works_and_the_key_may_be_pasted_as_text(): void

@@ -62,6 +62,8 @@ class FcmPushChannel
             'data' => $this->dataFields($message['data']),
             'android' => ['priority' => 'HIGH', 'notification' => ['channel_id' => 'default', 'sound' => 'default']],
             'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
+            // Browsers: delivered at once, and kept for a day if the device is offline.
+            'webpush' => ['headers' => ['Urgency' => 'high', 'TTL' => '86400']],
         ];
 
         defer(fn () => $this->deliver($tenant, $project, $path, $tokens, $payload));

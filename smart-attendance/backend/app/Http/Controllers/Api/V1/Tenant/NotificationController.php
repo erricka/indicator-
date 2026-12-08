@@ -80,6 +80,27 @@ class NotificationController extends Controller
         return response()->json(['registered' => true, 'push' => $fcm->ready()]);
     }
 
+    /**
+     * What a browser needs to receive notifications with the page closed: the
+     * Firebase web app's public settings. Nothing here is secret.
+     */
+    public function webPush(): JsonResponse
+    {
+        $web = (array) config('services.fcm.web');
+        $project = config('services.fcm.project_id');
+        $ready = $project && config('services.fcm.credentials')
+            && collect(['api_key', 'app_id', 'sender_id', 'vapid_key'])->every(fn (string $key) => filled($web[$key] ?? null));
+        if (! $ready) {
+            return response()->json(['enabled' => false]);
+        }
+
+        return response()->json([
+            'enabled' => true,
+            'firebase' => ['apiKey' => $web['api_key'], 'appId' => $web['app_id'], 'messagingSenderId' => (string) $web['sender_id'], 'projectId' => $project],
+            'vapid_key' => $web['vapid_key'],
+        ]);
+    }
+
     public function unregisterDevice(Request $request): JsonResponse
     {
         DeviceToken::query()->where('user_id', $request->user()->id)->where('token', (string) $request->input('token'))->delete();

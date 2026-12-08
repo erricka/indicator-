@@ -581,6 +581,8 @@ export const km: Record<string, string> = {
   "No one you look after has attendance this month.": "គ្មានអ្នកដែលអ្នកមើលការខុសត្រូវមានវត្តមានក្នុងខែនេះទេ។",
   "Nobody is in this unit and it has no sub-units. It is removed from the structure.": "គ្មាននរណាម្នាក់នៅក្នុងផ្នែកនេះ ហើយវាគ្មានផ្នែករងទេ។ វានឹងត្រូវដកចេញពីរចនាសម្ព័ន្ធ។",
   "Nothing to show": "គ្មានអ្វីត្រូវបង្ហាញ",
+  "On iPhone, tap Share, then Add to Home Screen, and open KHCOLO Atten from your Home Screen to get notifications.": "នៅលើ iPhone ចុច ចែករំលែក បន្ទាប់មក បន្ថែមទៅអេក្រង់ដើម ហើយបើក KHCOLO Atten ពីអេក្រង់ដើម ដើម្បីទទួលការជូនដំណឹង។",
+  "Notifications are blocked for this site. Tap the lock icon next to the address, open Notifications and choose Allow.": "ការជូនដំណឹងត្រូវបានរារាំងសម្រាប់គេហទំព័រនេះ។ ចុចរូបសោនៅជាប់អាសយដ្ឋាន បើក ការជូនដំណឹង ហើយជ្រើស អនុញ្ញាត។",
   "Notifications are off for this app. Tap below, open Notifications and turn them on.": "ការជូនដំណឹងត្រូវបានបិទសម្រាប់កម្មវិធីនេះ។ ចុចខាងក្រោម បើក ការជូនដំណឹង ហើយបើកវា។",
   "One row per person per day, with check-in and check-out times.": "មួយជួរសម្រាប់មនុស្សម្នាក់ក្នុងមួយថ្ងៃ ជាមួយម៉ោងចូល និងម៉ោងចេញ។",
   "One row per person: days present, late, absent, leave and hours worked.": "មួយជួរសម្រាប់មនុស្សម្នាក់៖ ថ្ងៃមានវត្តមាន យឺត អវត្តមាន ច្បាប់ និងម៉ោងធ្វើការ។",

@@ -83,7 +83,8 @@ export async function unregisterPush() {
 /** Whether the server can reach this phone by push (Firebase works and the phone is registered). */
 export const pushRegistered = () => registeredToken !== null && serverPushes;
 
-export type AlertPermission = 'granted' | 'ask' | 'blocked' | 'unsupported';
+/** 'install' is for browsers only (an iPhone needs the web app on its Home Screen). */
+export type AlertPermission = 'granted' | 'ask' | 'blocked' | 'install' | 'unsupported';
 
 /** Whether this phone lets the app show notifications, and whether it may still ask. */
 export async function alertPermission(): Promise<AlertPermission> {

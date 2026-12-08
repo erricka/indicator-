@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, Bell, Building2, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, Clock3, FileBarChart2, KeyRound, LayoutDashboard,
   LogOut, Megaphone, Menu, MessageSquareText, Moon, Search, Settings, Sun, UserRound, X,
@@ -16,6 +16,7 @@ import { Logo } from './Logo';
 import { QuickSearch } from './QuickSearch';
 import { Avatar, Badge, Button, Modal, cx } from './ui';
 import { locale, tr } from '@/lib/i18n';
+import { alertPermission, allowAlerts, listenForPush, registerForPush, type AlertPermission } from '@/lib/push';
 
 type Item = { to: string; label: string; perms?: Permission[]; badge?: number };
 type Group = { key: string; label: string; icon: ReactNode; to?: string; perms?: Permission[]; children?: Item[] };
@@ -176,6 +177,20 @@ function NotificationsMenu() {
     const map: Record<string, string> = { leave: '/activities/leave', corrections: '/activities/missed', correction: '/activities/missed', overtime: '/activities/overtime', holidays: '/company/holidays', password: '/company/employees' };
     return Object.entries(map).find(([k]) => n.kind.startsWith(k))?.[1];
   };
+  // Notifications on the screen while the site is closed: allowed once, then connected each visit.
+  const [perm, setPerm] = useState<AlertPermission | null>(null);
+  useEffect(() => {
+    void alertPermission().catch((): AlertPermission => 'unsupported').then((now) => {
+      setPerm(now);
+      if (now === 'granted') registerForPush().catch(() => undefined);
+    });
+  }, []);
+  // A notification clicked on the screen opens here in full.
+  const qc = useQueryClient();
+  useEffect(() => listenForPush((id) => {
+    api<{ data: Notice }>(`/notifications/${id}`).then((r) => (setDetail(r.data), qc.invalidateQueries({ queryKey: ['notifications'] }))).catch(() => undefined);
+  }), [qc]);
+  const turnOn = async () => setPerm(await allowAlerts());
   const unread = q.data?.unread ?? 0;
   return (
     <div className="relative">
@@ -191,6 +206,20 @@ function NotificationsMenu() {
               <div className="font-semibold text-ink">{tr('Notifications')}</div>
               {unread > 0 && <button onClick={readAll} className="text-[13px] font-semibold text-brand-500">{tr('Mark all read')}</button>}
             </div>
+            {(perm === 'ask' || perm === 'blocked' || perm === 'install') && (
+              <div className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                <Bell className="mt-0.5 size-4 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{tr('Turn on notifications')}</div>
+                  <div className="mt-0.5">{perm === 'install'
+                    ? tr('On iPhone, tap Share, then Add to Home Screen, and open KHCOLO Atten from your Home Screen to get notifications.')
+                    : perm === 'blocked'
+                      ? tr('Notifications are blocked for this site. Click the lock icon next to the address, open Notifications and choose Allow.')
+                      : tr('See approvals, requests and announcements on your screen, even when this site is closed.')}</div>
+                  {perm === 'ask' && <Button size="sm" variant="primary" className="mt-2" onClick={() => void turnOn()}>{tr('Allow notifications')}</Button>}
+                </div>
+              </div>
+            )}
             <div className="max-h-[420px] overflow-y-auto scrollbar-thin">
               {(q.data?.data ?? []).length === 0 && <div className="px-4 py-10 text-center text-sm text-muted">{tr("You're all caught up.")}</div>}
               {q.data?.data.slice(0, 30).map((n) => (

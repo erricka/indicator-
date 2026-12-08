@@ -5,6 +5,7 @@ import type { Me, Permission, PlatformPermission } from './types';
 import { tr } from '@/lib/i18n';
 import { useToast } from '@/components/ui';
 import { LIVE_REFRESH_MS } from './live';
+import { unregisterPush } from './push';
 
 type AuthState = {
   me: Me | undefined;
@@ -77,6 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await qc.fetchQuery({ queryKey: ['me'], queryFn: () => api<Me>('/me') });
       },
       logout: async () => {
+        // This browser stops getting the signed-out person's notifications.
+        await unregisterPush();
         await signOut();
         lastAccess.current = null;
         qc.clear();

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Button, TONE } from '@/components/ui/kit';
@@ -36,6 +36,7 @@ export function AllowAlertsCard() {
   }, [apply]);
 
   if (hidden || permission === null || permission === 'granted' || permission === 'unsupported') return null;
+  const web = Platform.OS === 'web';
   const turnOn = async () => {
     setBusy(true);
     try {
@@ -51,14 +52,21 @@ export function AllowAlertsCard() {
         <View style={{ flex: 1 }}>
           <AppText weight="semibold" color={TONE.amber.fg}>{tr('Turn on notifications')}</AppText>
           <AppText variant="caption" color={TONE.amber.fg}>
-            {permission === 'blocked'
-              ? tr('Notifications are off for this app. Tap below, open Notifications and turn them on.')
-              : tr('Get leave decisions, approvals, reminders and announcements on your phone screen.')}
+            {permission === 'install'
+              ? tr('On iPhone, tap Share, then Add to Home Screen, and open KHCOLO Atten from your Home Screen to get notifications.')
+              : permission === 'blocked' && web
+                ? tr('Notifications are blocked for this site. Tap the lock icon next to the address, open Notifications and choose Allow.')
+                : permission === 'blocked'
+                  ? tr('Notifications are off for this app. Tap below, open Notifications and turn them on.')
+                  : tr('Get leave decisions, approvals, reminders and announcements on your phone screen.')}
           </AppText>
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
-        <Button title={permission === 'blocked' ? tr('Open settings') : tr('Allow notifications')} icon="notifications" size="sm" loading={busy} onPress={() => void turnOn()} style={{ flex: 1 }} />
+        {/* A browser cannot open its own settings, and an iPhone needs the Home Screen first. */}
+        {permission === 'install' || (permission === 'blocked' && web)
+          ? <View style={{ flex: 1 }} />
+          : <Button title={permission === 'blocked' ? tr('Open settings') : tr('Allow notifications')} icon="notifications" size="sm" loading={busy} onPress={() => void turnOn()} style={{ flex: 1 }} />}
         <Pressable onPress={() => { hiddenUntilRestart = true; setHidden(true); }} hitSlop={8}>
           <AppText variant="label" weight="medium" color={TONE.amber.fg}>{tr('Later')}</AppText>
         </Pressable>

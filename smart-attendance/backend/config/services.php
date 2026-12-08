@@ -38,6 +38,14 @@ return [
     'fcm' => [
         'project_id' => env('FCM_PROJECT_ID'),
         'credentials' => env('GOOGLE_APPLICATION_CREDENTIALS'),
+        // Browsers (the website and the phone app's web version): the Firebase web
+        // app's public settings and its Web Push public key, from the Firebase console.
+        'web' => [
+            'api_key' => env('FIREBASE_WEB_API_KEY'),
+            'app_id' => env('FIREBASE_WEB_APP_ID'),
+            'sender_id' => env('FIREBASE_MESSAGING_SENDER_ID'),
+            'vapid_key' => env('FIREBASE_VAPID_KEY'),
+        ],
     ],
 
     // The phone app's automatic updates: built into public/updates on each deploy.

@@ -59,6 +59,7 @@ Route::get('notifications/{id}', [NotificationController::class, 'show'])->name(
 Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
 Route::post('devices', [NotificationController::class, 'registerDevice'])->name('devices.register');
 Route::delete('devices', [NotificationController::class, 'unregisterDevice'])->name('devices.unregister');
+Route::get('devices/web-push', [NotificationController::class, 'webPush'])->name('devices.web-push');
 
 Route::get('reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
 Route::get('reports/grid', [ReportController::class, 'grid'])->name('reports.grid');
