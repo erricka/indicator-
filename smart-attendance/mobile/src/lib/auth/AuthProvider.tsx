@@ -6,7 +6,9 @@ import { config } from '@/config';
 import { api, sessionStore, signIn as apiSignIn, signInWithInvite as apiSignInWithInvite, signOut as apiSignOut, verifyPhone as apiVerifyPhone } from '@/lib/api/client';
 import type { Me, Tenant } from '@/lib/api/types';
 import { setDisplayTimezone } from '@/lib/format';
-import { hasChosenLang, setLang } from '@/lib/i18n';
+import { showMessage } from '@/lib/dialog';
+import { hasChosenLang, setLang, tr } from '@/lib/i18n';
+import { LIVE_REFRESH_MS } from '@/lib/live';
 import { registerForPush, unregisterPush } from '@/lib/push';
 import { secureStorage } from '@/lib/storage/secureStorage';
 
@@ -38,6 +40,11 @@ type AuthValue = {
 
 const Ctx = createContext<AuthValue | null>(null);
 
+const ROLE_NAMES: Record<string, string> = { admin: 'Admin', supervisor: 'Supervisor', staff: 'Staff' };
+
+/** Who is signed in and what they may do: when this changes, every screen reloads. */
+const accessKey = (u: Me) => `${u.id}:${u.role}:${[...u.permissions].sort().join(',')}`;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>('loading');
@@ -47,17 +54,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [biometricEnabled, setBio] = useState(false);
   const background = useRef<number | null>(null);
 
+  const current = useRef<{ user: string; tenant: string; access: string | null }>({ user: '', tenant: '', access: null });
+
   const loadMe = useCallback(async () => {
     const me = await api<{ type: string; user: Me; tenant: Tenant }>('/me');
     setDisplayTimezone(me.tenant.timezone);
     // A new device starts in the language the account uses.
     if (!hasChosenLang() && me.user.language === 'km') setLang('km');
-    setUser(me.user);
-    setTenant(me.tenant);
+    // Polled every few seconds: only a real change re-renders the app.
+    const userJson = JSON.stringify(me.user);
+    const tenantJson = JSON.stringify(me.tenant);
+    if (userJson !== current.current.user) setUser(me.user);
+    if (tenantJson !== current.current.tenant) setTenant(me.tenant);
+    const before = current.current.access;
+    const access = accessKey(me.user);
+    current.current = { user: userJson, tenant: tenantJson, access };
+    if (before !== null && before !== access) {
+      // A new role (admin to supervisor, say): every screen loads again with the new rights.
+      qc.invalidateQueries();
+      showMessage(tr('Your role has changed'), tr('You are now {role}. The app has been updated.', { role: tr(ROLE_NAMES[me.user.role] ?? me.user.role) }));
+    }
     return me;
-  }, []);
+  }, [qc]);
 
   const reset = useCallback(() => {
+    current.current = { user: '', tenant: '', access: null };
     setUser(null);
     setTenant(null);
     setStatus('signedOut');
@@ -97,9 +118,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [biometricEnabled, qc]);
 
+  // While signed in and open, look at /me like other live data: a role changed by HR or
+  // the owner portal reaches this phone within seconds, without signing in again.
+  useEffect(() => {
+    if (status !== 'signedIn') return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') loadMe().catch(() => undefined);
+    }, LIVE_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [status, loadMe]);
+
   const signIn = useCallback(
     async (company: string, username: string, password: string) => {
       qc.clear();
+      current.current = { user: '', tenant: '', access: null };
       await apiSignIn(company.trim().toLowerCase(), username.trim(), password);
       await loadMe();
       setStatus('signedIn');
@@ -111,6 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithInvite = useCallback(
     async (company: string, username: string, inviteToken: string) => {
       qc.clear();
+      current.current = { user: '', tenant: '', access: null };
       await apiSignInWithInvite(company, username, inviteToken);
       await loadMe();
       setStatus('signedIn');
@@ -122,6 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const finishPhoneCheck = useCallback(
     async (company: string, challenge: string, code: string) => {
       qc.clear();
+      current.current = { user: '', tenant: '', access: null };
       await apiVerifyPhone(company, challenge, code);
       await loadMe();
       setStatus('signedIn');

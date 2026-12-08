@@ -56,7 +56,7 @@ class TenantAdminController extends Controller
      * Returns a password once when one was generated: always for a new account, and for
      * staff, who sign in by QR code and so had no password of their own.
      */
-    public function store(Request $request, Tenant $tenant, EmploymentHistory $history, TokenIssuer $tokens): JsonResponse
+    public function store(Request $request, Tenant $tenant, EmploymentHistory $history): JsonResponse
     {
         $this->enter($request, $tenant);
         $data = $request->validate([
@@ -79,8 +79,7 @@ class TenantAdminController extends Controller
                 $generated = empty($data['password']) ? Str::password(12, symbols: false) : null;
                 $user->forceFill(['password' => $data['password'] ?? $generated, 'must_change_password' => true])->save();
             }
-            // Signed in again, they get the admin screens.
-            $tokens->revokeAllFor('tenant', $user->id);
+            // They stay signed in: their apps reload their permissions and show the admin screens.
             $action = 'company.admin_promoted';
         } else {
             $generated = empty($data['password']) ? Str::password(12, symbols: false) : null;
@@ -118,15 +117,17 @@ class TenantAdminController extends Controller
                 }
                 $history->using(null, 'Removed by the platform', fn () => $admin->update(['status' => 'inactive']));
             });
+            $tokens->revokeAllFor('tenant', $admin->id);
             $admin->deviceTokens()->delete();
             app(PhoneCheck::class)->forget($admin);
             app(SignInInvites::class)->forget($admin);
             $action = 'company.admin_removed';
         } else {
             $history->using(null, 'Admin role removed by the platform', fn () => $admin->update(['role' => Role::from($data['role'])]));
+            // They stay signed in: the server checks the new role on every request, and
+            // their apps reload their permissions within seconds.
             $action = 'company.admin_demoted';
         }
-        $tokens->revokeAllFor('tenant', $admin->id);
         app(AuditTrail::class)->record($action, $tenant, null, ['employee_code' => $admin->employee_code, 'name' => $admin->name, 'role' => $data['role']]);
 
         return response()->json(['admin' => $this->row($admin->fresh())]);

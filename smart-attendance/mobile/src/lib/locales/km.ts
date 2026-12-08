@@ -557,4 +557,6 @@ export const km: Record<string, string> = {
   "No supervisor sees these people. Give each one a department on the website.": "គ្មានអ្នកគ្រប់គ្រងណាម្នាក់ឃើញបុគ្គលទាំងនេះទេ។ សូមកំណត់នាយកដ្ឋានឱ្យម្នាក់ៗនៅលើគេហទំព័រ។",
   "Nobody in this unit itself.": "គ្មាននរណាម្នាក់នៅក្នុងផ្នែកនេះផ្ទាល់ទេ។",
   "Tap a unit to see who is in it.": "ចុចលើផ្នែកមួយ ដើម្បីមើលអ្នកដែលនៅក្នុងនោះ។",
+  "Your role has changed": "តួនាទីរបស់អ្នកបានផ្លាស់ប្តូរ",
+  "You are now {role}. The app has been updated.": "ឥឡូវអ្នកជា {role}។ កម្មវិធីត្រូវបានធ្វើបច្ចុប្បន្នភាព។",
 };

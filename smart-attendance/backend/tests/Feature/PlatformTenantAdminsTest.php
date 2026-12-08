@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Auth\TokenIssuer;
 use App\Enums\Role;
 use App\Models\User;
 use App\Tenancy\TenantManager;
@@ -74,5 +75,30 @@ class PlatformTenantAdminsTest extends TestCase
 
         $owner->patchJson("{$base}/admins/{$supervisor->id}", ['role' => 'supervisor'])->assertOk();
         $owner->patchJson($base, ['max_admins' => 1])->assertOk()->assertJsonPath('data.max_admins', 1);
+    }
+
+    public function test_a_demoted_admin_gets_supervisor_rights_without_signing_in_again(): void
+    {
+        ['tenant' => $tenant, 'supervisor' => $supervisor] = $this->company();
+        $tenant->update(['max_admins' => 3]);
+        $owner = $this->actingAsSuperAdmin()->getJson('/api/v1/central/tenants')->baseRequest->headers->get('Authorization');
+        $base = "/api/v1/central/tenants/{$tenant->id}";
+        $this->withHeader('Authorization', $owner)->postJson("{$base}/admins", ['user_id' => $supervisor->id])->assertCreated();
+
+        // Signed in as an admin on their phone.
+        app(TenantManager::class)->initialize($tenant);
+        $session = app(TokenIssuer::class)->forTenantUser($tenant, $supervisor->fresh(), 'app', null, null);
+        $this->withToken($session['access_token'])->getJson('/api/v1/settings')->assertOk();
+
+        $this->withHeader('Authorization', $owner)->patchJson("{$base}/admins/{$supervisor->id}", ['role' => 'supervisor'])->assertOk();
+
+        // The same session: the app's next look at /me shows a supervisor, and admin pages are refused.
+        $me = $this->withToken($session['access_token'])->getJson('/api/v1/me')->assertOk();
+        $this->assertSame('supervisor', $me->json('user.role'));
+        $this->assertNotContains('settings.manage', $me->json('user.permissions'));
+        $this->assertContains('requests.approve', $me->json('user.permissions'));
+        $this->withToken($session['access_token'])->getJson('/api/v1/settings')->assertForbidden();
+        // Still signed in: the session renews as before.
+        $this->postJson('/api/v1/auth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $session['refresh_token']])->assertOk();
     }
 }

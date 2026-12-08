@@ -1070,4 +1070,7 @@ export const km: Record<string, string> = {
   "Non-admin": "មិនមែនអ្នកគ្រប់គ្រងប្រព័ន្ធ",
   "Tick {n} more.": "សូមគូសធីក {n} នាក់ទៀត។",
   "{count} admins now. When you save, you pick who changes back to non-admin.": "ឥឡូវមានអ្នកគ្រប់គ្រងប្រព័ន្ធ {count} នាក់។ ពេលរក្សាទុក អ្នកនឹងជ្រើសរើសអ្នកដែលត្រលប់ទៅមិនមែនជាអ្នកគ្រប់គ្រងប្រព័ន្ធវិញ។",
+  "Your role is now {role}. The screens have been updated.": "តួនាទីរបស់អ្នកឥឡូវជា {role}។ អេក្រង់ត្រូវបានធ្វើបច្ចុប្បន្នភាព។",
+  "Your access has changed. The screens have been updated.": "សិទ្ធិរបស់អ្នកបានផ្លាស់ប្តូរ។ អេក្រង់ត្រូវបានធ្វើបច្ចុប្បន្នភាព។",
+  "They stay signed in: their screens switch to the new role within a few seconds.": "ពួកគេនៅតែចូលប្រើ៖ អេក្រង់របស់ពួកគេប្តូរទៅតួនាទីថ្មីក្នុងរយៈពេលប៉ុន្មានវិនាទី។",
 };

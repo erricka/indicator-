@@ -17,7 +17,7 @@ export const SLOW_REFRESH_MS = 60_000;
  * search-as-you-type.
  */
 const NOT_POLLED = new Set([
-  'me', 'shifts', 'timetables', 'locations', 'leave-types', 'correction-types', 'holidays',
+  'shifts', 'timetables', 'locations', 'leave-types', 'correction-types', 'holidays',
   'settings', 'tenant', 'invite', 'site-qr', 'quick-people', 'leave-approver',
 ]);
 // Departments carry head counts that change when someone is added or removed.

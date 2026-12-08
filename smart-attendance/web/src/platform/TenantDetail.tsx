@@ -225,7 +225,7 @@ function ChangeAdminModal({ admin, tenantId, onlyAdmin, onClose }: { admin: Admi
           </button>
         ))}
       </div>
-      <p className="mt-3 text-[13px] text-muted">{tr('They are signed out everywhere.')}</p>
+      <p className="mt-3 text-[13px] text-muted">{role === 'remove' ? tr('They are signed out everywhere.') : tr('They stay signed in: their screens switch to the new role within a few seconds.')}</p>
     </Modal>
   );
 }
@@ -277,7 +277,7 @@ function TrimAdminsModal({ open, tenantId, admins, seats, onClose, onDone }: { o
           </button>
         ))}
       </div>
-      <p className="mt-3 text-[13px] text-muted">{CHANGES.find((c) => c.value === role)?.body} {tr('They are signed out everywhere.')}</p>
+      <p className="mt-3 text-[13px] text-muted">{CHANGES.find((c) => c.value === role)?.body} {tr('They stay signed in: their screens switch to the new role within a few seconds.')}</p>
       {short && <p className="mt-2 text-[13px] font-medium text-amber-700 dark:text-amber-300">{tr('Tick {n} more.', { n: need - picked.length })}</p>}
     </Modal>
   );
