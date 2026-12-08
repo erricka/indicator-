@@ -260,7 +260,7 @@ class AuthController extends Controller
 
         // Computers sign in without the texted code: they can never clock in (the session
         // stays a computer's for good), so the code is only asked on phones.
-        if (UserAgent::device($client, $request->userAgent()) !== 'computer' && $this->phoneCheck->required($user)) {
+        if (UserAgent::device($client, $request->userAgent(), UserAgent::touch($request)) !== 'computer' && $this->phoneCheck->required($user)) {
             $deviceHash = null;
             if ($client === 'app') {
                 $deviceId = (string) $request->input('device_id', '');
@@ -337,7 +337,7 @@ class AuthController extends Controller
     {
         $user->forceFill(['last_login_at' => now()])->save();
         // Remember where the sign-in came from and whether it was a phone or a computer.
-        $device = UserAgent::device($client, $request->userAgent());
+        $device = UserAgent::device($client, $request->userAgent(), UserAgent::touch($request));
         SignIn::query()->create([
             'user_id' => $user->id, 'client' => $client, 'device' => $device, 'ip' => $request->ip(),
             'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
@@ -385,7 +385,7 @@ class AuthController extends Controller
         };
 
         // The session keeps the device kind it began with (older sessions: judged now).
-        $device = $record->device ?? UserAgent::device($client, $request->userAgent());
+        $device = $record->device ?? UserAgent::device($client, $request->userAgent(), UserAgent::touch($request));
 
         return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), $record->family_id, $deviceHash, $device));
     }

@@ -53,7 +53,7 @@ class AttendanceController extends Controller
         ]);
         // Clocking in works from the phone app and from a phone's browser, never from a
         // computer: neither a session signed in on one, nor a request sent from one.
-        if ($request->attributes->get('device') === 'computer' || UserAgent::isComputer($request->userAgent())) {
+        if ($request->attributes->get('device') === 'computer' || UserAgent::isComputer($request->userAgent(), UserAgent::touch($request))) {
             throw new ApiException('USE_YOUR_PHONE', 'Check in and out from your phone. It cannot be done on a computer.', 403);
         }
         if (! $request->attributes->get('phone_verified') && app(PhoneCheck::class)->required($request->user())) {

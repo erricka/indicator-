@@ -75,10 +75,14 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, body.error ?? String(res.status), first ?? body.message ?? res.statusText, body.errors ?? {}, body);
 }
 
+/** iPads (and iPhones asking for the desktop site) call themselves a Mac; a real Mac has no touch screen. */
+const touchMac = typeof navigator !== 'undefined' && /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+const deviceHeaders: Record<string, string> = touchMac ? { 'X-Touch-Device': '1' } : {};
+
 function post(path: string, body: unknown) {
   return fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Language': lang },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Language': lang, ...deviceHeaders },
     body: JSON.stringify(body),
   });
 }

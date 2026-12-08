@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 
 import { config } from '@/config';
 import { deviceId } from '@/lib/auth/deviceId';
+import { deviceHeaders } from '@/lib/device/isComputer';
 import { smsRetriever } from '@/lib/auth/smsRetriever';
 import { getLang } from '@/lib/i18n';
 import { secureStorage } from '@/lib/storage/secureStorage';
@@ -77,7 +78,7 @@ async function post(path: string, body: unknown): Promise<Response> {
   try {
     return await fetch(`${config.apiUrl}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Language': getLang() },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Language': getLang(), ...deviceHeaders() },
       body: JSON.stringify(body),
     });
   } catch {
@@ -197,6 +198,7 @@ async function send(path: string, opts: Options, retry = true): Promise<Response
       headers: {
         Accept: 'application/json',
         'Accept-Language': getLang(),
+        ...deviceHeaders(),
         ...(isForm || opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(current ? { Authorization: `Bearer ${current.access_token}` } : {}),
       },

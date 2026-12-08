@@ -218,6 +218,12 @@ class PhoneCheckTest extends TestCase
         $this->assertSame(['computer', 'phone', 'phone'], array_column($rows, 'device'));
         $this->assertSame([false, true, false], array_column($rows, 'app'));
         $this->assertSame('127.0.0.1', $rows[0]['ip']);
+
+        // An iPad signing in with its desktop-style description is a phone: it gets the code.
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Safari/605.1.15')
+            ->withHeader('X-Touch-Device', '1');
+        $this->signIn(client: 'web')->assertForbidden()->assertJsonPath('error', 'phone_number_required');
+        $this->flushHeaders();
     }
 
     public function test_a_session_without_the_check_cannot_clock_in(): void
@@ -308,6 +314,16 @@ class PhoneCheckTest extends TestCase
             $api->withHeader('User-Agent', $ua)->postJson('/api/v1/attendance/punch', $this->gps())
                 ->assertForbidden()->assertJsonPath('error', 'USE_YOUR_PHONE');
         }
+        // An iPad (or an iPhone asking for the desktop site) calls itself a Mac; the app says it has a touch screen.
+        $mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Safari/605.1.15';
+        $api->withHeader('User-Agent', $mac)->withHeader('X-Touch-Device', '1')->postJson('/api/v1/attendance/punch', $this->gps())
+            ->assertJsonMissing(['error' => 'USE_YOUR_PHONE']);
+        $this->flushHeaders();
+        // A touch screen does not make Windows a phone.
+        $this->actingAsTenantUser($staff)->withHeader('User-Agent', self::COMPUTER)->withHeader('X-Touch-Device', '1')->postJson('/api/v1/attendance/punch', $this->gps())
+            ->assertForbidden()->assertJsonPath('error', 'USE_YOUR_PHONE');
+        $this->flushHeaders();
+        $api = $this->actingAsTenantUser($staff);
         foreach (['okhttp/4.12.0', self::PHONE_BROWSER] as $ua) {
             $api->withHeader('User-Agent', $ua)->postJson('/api/v1/attendance/punch', $this->gps())->assertJsonMissing(['error' => 'USE_YOUR_PHONE']);
         }
