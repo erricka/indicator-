@@ -28,8 +28,26 @@ chmod 0755 storage/app/public
 # Push notifications: the Firebase service account key, given either as the
 # FIREBASE_SERVICE_ACCOUNT_JSON variable or as a file mounted for root only (e.g. a
 # Render secret file), is put where the app user can read it, and nobody else.
+# A path that names no file (a typo, or a secret file saved under another name) falls
+# back to the Render secret file of the same name, then to any key in /etc/secrets.
+if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ ! -f "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+  echo "Firebase key not found at $GOOGLE_APPLICATION_CREDENTIALS; looking in /etc/secrets."
+  if [ -f "/etc/secrets/$(basename "$GOOGLE_APPLICATION_CREDENTIALS")" ]; then
+    GOOGLE_APPLICATION_CREDENTIALS="/etc/secrets/$(basename "$GOOGLE_APPLICATION_CREDENTIALS")"
+  else
+    unset GOOGLE_APPLICATION_CREDENTIALS
+  fi
+fi
 if [ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -f /etc/secrets/firebase-service-account.json ]; then
   export GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-service-account.json
+fi
+if [ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -d /etc/secrets ]; then
+  for f in /etc/secrets/*.json; do
+    if [ -f "$f" ] && grep -q '"client_email"' "$f" && grep -q '"private_key"' "$f"; then
+      export GOOGLE_APPLICATION_CREDENTIALS="$f"
+      break
+    fi
+  done
 fi
 if [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
   (umask 077 && printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > storage/app/private/firebase-service-account.json)
@@ -45,6 +63,11 @@ fi
 if [ -z "${FCM_PROJECT_ID:-}" ] && [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -r "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
   FCM_PROJECT_ID=$(php -r '$k = json_decode((string) file_get_contents($argv[1]), true); echo is_array($k) ? ($k["project_id"] ?? "") : "";' "$GOOGLE_APPLICATION_CREDENTIALS")
   [ -n "$FCM_PROJECT_ID" ] && export FCM_PROJECT_ID
+fi
+if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] || [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+  echo "Push notifications: Firebase key at ${GOOGLE_APPLICATION_CREDENTIALS:-(variable)}."
+else
+  echo "Push notifications: no Firebase key found (set FIREBASE_SERVICE_ACCOUNT_JSON or add the secret file firebase-service-account.json)."
 fi
 
 echo "Waiting for PostgreSQL at ${DB_HOST:-postgres}:${DB_PORT:-5432}..."

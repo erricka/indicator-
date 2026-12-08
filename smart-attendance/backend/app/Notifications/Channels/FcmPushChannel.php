@@ -78,7 +78,7 @@ class FcmPushChannel
         $credentials = trim($credentials);
         $json = str_starts_with($credentials, '{') ? $credentials : (is_readable($credentials) ? file_get_contents($credentials) : false);
         if ($json === false) {
-            throw new RuntimeException('The service account file is missing or unreadable.');
+            throw new RuntimeException(sprintf('The service account file %s is missing or unreadable.', $credentials));
         }
         try {
             $account = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
