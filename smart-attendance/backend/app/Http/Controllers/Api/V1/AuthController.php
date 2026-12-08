@@ -119,6 +119,9 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'confirmed', Password::min(8)],
         ]);
         $user = $request->user();
+        if ($user instanceof User && $user->signsInWithQrOnly()) {
+            throw new ApiException('QR_SIGN_IN_ONLY', 'Staff sign in with the QR code from their supervisor, so there is no password to change.', 403);
+        }
         abort_unless(Hash::check($validated['current_password'], $user->password), 422, 'Your current password is incorrect.');
 
         // Owner portal users have no "must change password" flag.
@@ -140,7 +143,8 @@ class AuthController extends Controller
     {
         $data = $request->validate(['company' => ['required', 'string', 'max:63'], 'username' => ['required', 'string', 'max:190']]);
         $user = $this->companyUser($data['company'], $data['username']);
-        if ($user !== null) {
+        // Staff have no password: they sign in with the QR code from their supervisor.
+        if ($user !== null && ! $user->signsInWithQrOnly()) {
             $resets->request($user);
         }
 
@@ -156,7 +160,7 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'confirmed', Password::min(8)],
         ]);
         $user = $this->companyUser($data['company'], $data['username']);
-        if ($user === null || ! $resets->reset($user, $data['code'], $data['password'])) {
+        if ($user === null || $user->signsInWithQrOnly() || ! $resets->reset($user, $data['code'], $data['password'])) {
             throw new ApiException('INVALID_CODE', 'That code is wrong or has expired. Ask for a new one.');
         }
 
@@ -200,6 +204,9 @@ class AuthController extends Controller
             ->where(fn ($q) => $q->whereRaw('lower(employee_code) = ?', [mb_strtolower($username)])
                 ->orWhereRaw('lower(email) = ?', [mb_strtolower($username)]))
             ->first();
+        if ($user?->signsInWithQrOnly()) {
+            return response()->json(['error' => 'qr_sign_in_only', 'message' => __('Staff sign in by scanning the QR code from their supervisor. Ask your supervisor to show it.')], 403);
+        }
         if ($user === null || ! Hash::check($password, $user->password)) {
             return $this->invalidGrant(__('Company, employee ID or password is incorrect.'));
         }
@@ -213,7 +220,7 @@ class AuthController extends Controller
      */
     private function invite(TokenRequest $request): JsonResponse
     {
-        $wrong = __('This sign-in QR code is not valid any more. Ask HR to show it again.');
+        $wrong = __('This sign-in QR code is not valid any more. Ask your supervisor to show it again.');
         $tenant = $this->openCompany((string) $request->input('company'), $wrong);
         if ($tenant instanceof JsonResponse) {
             return $tenant;

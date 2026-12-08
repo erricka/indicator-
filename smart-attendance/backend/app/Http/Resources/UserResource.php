@@ -35,7 +35,7 @@ class UserResource extends JsonResource
             'attendance_rules' => (object) ($this->attendance_rules ?? []),
             'location_ids' => $this->whenLoaded('locations', fn () => $this->locations->pluck('id')),
             'avatar_url' => app(FileStore::class)->publicUrl($this->avatar_path),
-            'must_change_password' => $this->must_change_password,
+            'must_change_password' => $this->must_change_password && ! $this->resource->signsInWithQrOnly(),
             'last_login_at' => $this->last_login_at?->toIso8601String(),
         ];
     }

@@ -13,7 +13,7 @@ import { ApiError, type PhoneNumberStep } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/queries';
 import { phoneCheckStore } from '@/lib/auth/phoneCheckStore';
 import { useAuth } from '@/lib/auth/AuthProvider';
-import { openInviteScan, parseInvite, scanBus } from '@/lib/scan';
+import { openInviteScan, parseInvite, scanBus, takeLinkInvite } from '@/lib/scan';
 import { secureStorage } from '@/lib/storage/secureStorage';
 import { colors, radius } from '@/theme';
 import { tr } from '@/lib/i18n';
@@ -57,16 +57,20 @@ export default function SignInScreen() {
     secureStorage.get(LAST_COMPANY).then((c) => c && setCompany(c)).catch(() => undefined);
   }, []);
   useEffect(() => {
-    return scanBus.listen((value) => {
+    const applyInvite = (value: string) => {
       const invite = parseInvite(value);
-      if (!invite) return setError(tr("That QR code isn't a KHCOLO Atten invite."));
+      if (!invite) return setError(tr("That QR code isn't a KHCOLO Atten sign-in code."));
       setCompany(invite.company);
       setUsername(invite.employeeCode);
       setError(null);
-      // HR's sign-in QR code: signs the person in, nothing to type.
+      // The sign-in QR code from a supervisor or HR: signs the person in, nothing to type.
       const token = invite.token;
       if (token) void attempt(invite.company, () => signInWithInvite(invite.company, invite.employeeCode, token));
-    });
+    };
+    // Opened from the QR code's link with the phone's own camera.
+    const fromLink = takeLinkInvite();
+    if (fromLink) applyInvite(fromLink);
+    return scanBus.listen(applyInvite);
   }, [signInWithInvite]);
 
   const submit = () => attempt(company, () => signIn(company, username, password));
@@ -86,13 +90,14 @@ export default function SignInScreen() {
       <Pressable onPress={() => openInviteScan(() => router.push({ pathname: '/scan', params: { purpose: 'invite' } }))} style={styles.scan}>
         <View style={styles.scanIcon}><Ionicons name="qr-code-outline" size={22} color={colors.primary} /></View>
         <View style={{ flex: 1 }}>
-          <AppText weight="semibold">{tr('Scan invite QR')}</AppText>
-          <AppText variant="caption" muted>{tr('Signs you in with the QR code from HR')}</AppText>
+          <AppText weight="semibold">{tr('Scan sign-in QR')}</AppText>
+          <AppText variant="caption" muted>{tr('Staff: ask your supervisor to show your QR code')}</AppText>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
       </Pressable>
 
       <View style={{ gap: 16, marginTop: 24 }}>
+        <AppText variant="label" muted weight="semibold">{tr('Supervisors and HR: sign in with your password')}</AppText>
         <Field label={tr('Company code')}>
           <Input icon="business-outline" value={company} onChangeText={setCompany} placeholder={tr('e.g. angkor')} autoCapitalize="none" autoCorrect={false} />
         </Field>
@@ -113,7 +118,7 @@ export default function SignInScreen() {
         {params.reset === '1' && !error && <Banner tone="green" icon="checkmark-circle" text={tr('Password changed. Sign in with your new password.')} />}
         {error && <Banner text={error} />}
         <Button title={tr('Sign In')} onPress={submit} loading={busy} disabled={!company || !username || !password} style={{ marginTop: 4 }} />
-        <Pressable onPress={() => (setCompany(config.demoCompany), setUsername('KH-0241'), setPassword('demo1234'))} style={{ alignSelf: 'center', padding: 8 }}>
+        <Pressable onPress={() => (setCompany(config.demoCompany), setUsername('KH-0242'), setPassword('demo1234'))} style={{ alignSelf: 'center', padding: 8 }}>
           <AppText variant="label" color={colors.primary} weight="semibold">{tr('Try the demo company')}</AppText>
         </Pressable>
       </View>

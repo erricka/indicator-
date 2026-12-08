@@ -4,14 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\TrustedDevice;
 use App\Models\User;
+use App\Services\SignInInvites;
 use App\Services\Sms\SmsGateway;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * Signing in to a company: the password (or HR's sign-in QR code), then the phone
- * number on the profile, then the code texted to it. Clocking in only works in the
- * installed phone app, after that check.
+ * Signing in to a company: the password (staff: the sign-in QR code from their
+ * supervisor), then the phone number on the profile, then the code texted to it.
+ * Phones clock in after that check; computers sign in and clock in without it.
  */
 class PhoneCheckTest extends TestCase
 {
@@ -48,8 +49,14 @@ class PhoneCheckTest extends TestCase
      */
     private function signIn(string $device = self::PHONE_A, string $client = 'mobile', array $extra = [], string $username = 'KH-0241', string $platform = 'android'): TestResponse
     {
-        return $this->postJson('/api/v1/auth/token', [
-            'grant_type' => 'password', 'company' => 'acme', 'username' => $username, 'password' => 'password-123',
+        // Staff sign in with the QR code from their supervisor; others with their password.
+        $user = User::query()->where('employee_code', $username)->first();
+        $grant = $user?->signsInWithQrOnly()
+            ? ['grant_type' => 'invite', 'invite_token' => app(SignInInvites::class)->for($user)['token']]
+            : ['grant_type' => 'password', 'password' => 'password-123'];
+
+        return $this->postJson('/api/v1/auth/token', $grant + [
+            'company' => 'acme', 'username' => $username,
             'client' => $client, 'device_id' => $device, 'platform' => $platform, 'app_hash' => 'FA+9qCX9VSu',
         ] + $extra);
     }
@@ -268,8 +275,8 @@ class PhoneCheckTest extends TestCase
         $this->signIn(client: 'web')->assertForbidden()->assertJsonPath('error', 'phone_missing');
 
         $staff->update(['phone' => '012 345 678']);
-        $this->postJson('/api/v1/auth/token', ['grant_type' => 'password', 'company' => 'acme', 'username' => 'KH-0241', 'password' => 'password-123', 'client' => 'mobile', 'platform' => 'android'])
-            ->assertForbidden()->assertJsonPath('error', 'app_update_required');
+        // An old app sends no device id.
+        $this->signIn(device: '')->assertForbidden()->assertJsonPath('error', 'app_update_required');
 
         config(['services.phone_check.skip_companies' => 'demo, acme']);
         $this->signIn()->assertOk();

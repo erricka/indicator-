@@ -32,7 +32,7 @@ export default function EmployeeScreen() {
   const person = useEmployee(id);
   const days = usePersonDays(id, daysBefore(today, 6), today);
   const jobs = useJobHistory(id);
-  const [invite, setInvite] = useState<{ payload: string; company: string; employee_code: string } | null>(null);
+  const [invite, setInvite] = useState<{ payload: string; link?: string; company: string; employee_code: string } | null>(null);
   const [password, setPassword] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const p = person.data;
@@ -77,7 +77,7 @@ export default function EmployeeScreen() {
 
   const actions: { icon: IconName; tone: Tone; label: string; onPress: () => void; show: boolean }[] = [
     { icon: 'qr-code-outline', tone: 'blue', label: tr('Connect their phone'), onPress: () => void openInvite(), show: p?.status === 'active' },
-    { icon: 'key-outline', tone: 'amber', label: tr('Reset password'), onPress: resetPassword, show: p?.id !== me.id && can('staff.manage', 'staff.create') },
+    { icon: 'key-outline', tone: 'amber', label: tr('Reset password'), onPress: resetPassword, show: p?.id !== me.id && p?.role !== 'staff' && can('staff.manage', 'staff.create') },
     { icon: 'person-remove-outline', tone: 'red', label: tr('Remove (left the company)'), onPress: remove, show: p?.id !== me.id && p?.status === 'active' && can('staff.manage') },
   ];
   const week = days.data ?? [];
@@ -187,8 +187,8 @@ export default function EmployeeScreen() {
       <Sheet open={!!invite} onClose={() => setInvite(null)} title={tr('Connect their phone')}>
         {invite && p && (
           <View style={{ alignItems: 'center', gap: 14 }}>
-            <View style={styles.qr}><QRCode value={invite.payload} size={200} color={colors.ink} backgroundColor="#fff" /></View>
-            <AppText muted style={{ textAlign: 'center' }}>{tr('Ask {name} to tap “Scan invite QR” on the sign-in screen and point the camera here. They are signed in at once, with nothing to type. The code works once, within 7 days.', { name: p.name })}</AppText>
+            <View style={styles.qr}><QRCode value={invite.link ?? invite.payload} size={200} color={colors.ink} backgroundColor="#fff" /></View>
+            <AppText muted style={{ textAlign: 'center' }}>{tr('Ask {name} to point their phone camera here, or tap “Scan sign-in QR” in the app. They are signed in at once, with nothing to type. The code works once, within 15 minutes.', { name: p.name })}</AppText>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Chip label={`${tr('Company')}: ${invite.company}`} tone="blue" />
               <Chip label={`${tr('ID')}: ${invite.employee_code}`} />

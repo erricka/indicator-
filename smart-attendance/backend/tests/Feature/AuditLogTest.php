@@ -36,6 +36,7 @@ class AuditLogTest extends TestCase
     public function test_passwords_and_secrets_never_reach_the_log(): void
     {
         ['admin' => $admin, 'staff' => $staff, 'office' => $office] = $this->company();
+        $staff->forceFill(['role' => 'supervisor'])->saveQuietly();   // staff have no password
         $api = $this->actingAsTenantUser($admin);
 
         $api->postJson("/api/v1/employees/{$staff->id}/reset-password")->assertOk();

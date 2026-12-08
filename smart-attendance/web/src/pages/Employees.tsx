@@ -250,7 +250,7 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
       description={employee ? `${employee.employee_code} · ${employee.position ?? employee.role}` : tr('They can sign in to the mobile app straight away.')}
       footer={
         <>
-          {employee && (isManager || can('staff.create')) && <Button className="mr-auto" icon={<KeyRound className="size-4" />} loading={reset.isPending} onClick={() => confirm(`Reset ${employee.name}'s password? They will be signed out everywhere.`) && reset.mutate(undefined)}>{tr('Reset password')}</Button>}
+          {employee && employee.role !== 'staff' && (isManager || can('staff.create')) && <Button className="mr-auto" icon={<KeyRound className="size-4" />} loading={reset.isPending} onClick={() => confirm(`Reset ${employee.name}'s password? They will be signed out everywhere.`) && reset.mutate(undefined)}>{tr('Reset password')}</Button>}
           <Button onClick={onClose}>{tr('Cancel')}</Button>
           <Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{employee ? tr('Save changes') : tr('Create account')}</Button>
         </>
@@ -378,19 +378,23 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
 function InviteModal({ employee, password, onClose }: { employee: Employee | null; password: string | null; onClose: () => void }) {
   const toast = useToast();
   const me = useTenantUser();
-  const invite = useQuery({ queryKey: ['invite', employee?.id], enabled: !!employee, staleTime: 0, gcTime: 0, queryFn: () => api<{ payload: string; company: string; employee_code: string }>(`/employees/${employee!.id}/invite`) });
+  // A shown code lasts 15 minutes; asking again each minute swaps in a new one when it runs out.
+  const invite = useQuery({ queryKey: ['invite', employee?.id], enabled: !!employee, staleTime: 0, gcTime: 0, refetchInterval: 60_000, queryFn: () => api<{ payload: string; link?: string; company: string; employee_code: string }>(`/employees/${employee!.id}/invite`) });
   if (!employee) return null;
+  // Staff have no password: they sign in only with this QR code.
+  const qrOnly = employee.role === 'staff';
   const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast('success', tr('Copied.')));
   const message = `Hi ${employee.name.split(' ')[0]}, install KHCOLO Atten and sign in with\nCompany: ${me.tenant.code}\nEmployee ID: ${employee.employee_code}${password ? `\nTemporary password: ${password}` : ''}`;
   return (
     <Modal open onClose={onClose} title={password !== null ? tr('Account created 🎉') : tr('Connect the mobile app')} description={`${employee.name} · ${employee.employee_code}`} width={460}
-      footer={<><Button icon={<Copy className="size-4" />} onClick={() => copy(message)}>{tr('Copy sign-in message')}</Button><Button variant="primary" onClick={onClose}>{tr('Done')}</Button></>}>
+      footer={<>{!qrOnly && <Button icon={<Copy className="size-4" />} onClick={() => copy(message)}>{tr('Copy sign-in message')}</Button>}<Button variant="primary" onClick={onClose}>{tr('Done')}</Button></>}>
       <div className="flex flex-col items-center">
         <div className="rounded-2xl border border-line bg-white p-4 shadow-card">
-          {invite.data ? <QRCodeSVG value={invite.data.payload} size={196} level="M" /> : <div className="size-[196px] animate-pulse rounded-lg bg-subtle" />}
+          {invite.data ? <QRCodeSVG value={invite.data.link ?? invite.data.payload} size={196} level="M" /> : <div className="size-[196px] animate-pulse rounded-lg bg-subtle" />}
         </div>
-        <p className="mt-4 max-w-xs text-center text-sm text-muted">{tr('In the app, tap')} <b className="text-ink">{tr('Scan invite')}</b> {tr('on the sign-in screen. They are signed in at once, with nothing to type.')}</p>
-        <p className="mt-1 max-w-xs text-center text-xs text-muted">{tr('The code works once, within 7 days.')}</p>
+        <p className="mt-4 max-w-xs text-center text-sm text-muted">{tr('Ask them to point their phone camera here, or tap')} <b className="text-ink">{tr('Scan sign-in QR')}</b> {tr('in the app. They are signed in at once, with nothing to type.')}</p>
+        <p className="mt-1 max-w-xs text-center text-xs text-muted">{tr('The code works once, within 15 minutes.')}</p>
+        {qrOnly && <p className="mt-2 max-w-xs text-center text-xs font-semibold text-amber-700">{tr('Staff have no password: show them this code whenever they need to sign in again.')}</p>}
         <div className="mt-5 w-full space-y-2 rounded-2xl border border-line bg-subtle p-4 text-sm">
           <Row label={tr('Company code')} value={me.tenant.code} />
           <Row label={tr('Employee ID')} value={employee.employee_code} />

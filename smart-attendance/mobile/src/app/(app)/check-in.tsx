@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AttendanceMap } from '@/components/attendance/AttendanceMap';
 import { appendPhotoFile, pickPhoto, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
-import { Banner, Button, Empty, Input, Screen, Segmented, Sheet } from '@/components/ui/kit';
+import { Banner, Button, Input, Segmented, Sheet } from '@/components/ui/kit';
 import { useNow } from '@/hooks/useNow';
 import { api, ApiError } from '@/lib/api/client';
 import { directUploads, uploadFile } from '@/lib/api/upload';

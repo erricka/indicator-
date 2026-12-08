@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Notifications\AppNotification;
 use App\Services\Sms\SmsGateway;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -110,6 +111,49 @@ class QrSignInTest extends TestCase
         $this->postJson('/api/v1/auth/phone/verify', ['challenge' => $check->json('challenge'), 'code' => $m[1]])->assertOk()->assertJsonStructure(['access_token']);
 
         $this->signIn($qr, 'phone-b-0000000000000002')->assertUnauthorized();
+    }
+
+    public function test_staff_sign_in_only_with_the_qr_code_from_their_supervisor(): void
+    {
+        $this->app->bind(SmsGateway::class, fn () => null);
+        Mail::fake();
+        ['admin' => $admin, 'staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        $staff->update(['email' => 'sokha@acme.test', 'must_change_password' => true]);
+        $password = fn (string $username) => $this->postJson('/api/v1/auth/token', ['grant_type' => 'password', 'company' => 'acme', 'username' => $username, 'password' => 'password-123']);
+
+        // Even the right password is refused, with a message saying what to do instead.
+        $password('KH-0241')->assertForbidden()->assertJsonPath('error', 'qr_sign_in_only')->assertJsonMissingPath('access_token');
+        $password($supervisor->employee_code)->assertOk()->assertJsonStructure(['access_token']);
+
+        // No password to reset or change, by themselves or by HR.
+        $this->postJson('/api/v1/auth/password/forgot', ['company' => 'acme', 'username' => 'KH-0241'])->assertOk();
+        Mail::assertNothingSent();
+        $this->assertSame(0, $admin->notifications()->count());
+        $this->actingAsTenantUser($admin)->postJson("/api/v1/employees/{$staff->id}/reset-password")->assertUnprocessable()->assertJsonPath('error', 'QR_SIGN_IN_ONLY');
+        $this->app['auth']->forgetGuards();
+        $me = $this->actingAsTenantUser($staff);
+        $me->getJson('/api/v1/me')->assertJsonPath('user.must_change_password', false);
+        $me->postJson('/api/v1/me/password', ['current_password' => 'password-123', 'password' => 'new-pass-123', 'password_confirmation' => 'new-pass-123'])
+            ->assertForbidden()->assertJsonPath('error', 'QR_SIGN_IN_ONLY');
+        $this->app['auth']->forgetGuards();
+
+        // Their supervisor shows the code, as a link a phone's own camera opens in the browser app.
+        $invite = $this->actingAsTenantUser($supervisor)->getJson("/api/v1/employees/{$staff->id}/invite")->assertOk();
+        $this->assertSame(url('/app/').'/?invite='.rawurlencode($invite->json('payload')), $invite->json('link'));
+        $this->app['auth']->forgetGuards();
+        $qr = explode(':', substr($invite->json('payload'), strlen('khatt-invite:')));
+        $this->signIn($qr)->assertOk()->assertJsonPath('user.employee_code', 'KH-0241');
+    }
+
+    public function test_a_shown_code_lasts_fifteen_minutes(): void
+    {
+        $this->app->bind(SmsGateway::class, fn () => null);
+        ['admin' => $admin, 'staff' => $staff] = $this->company();
+        $qr = $this->scan($admin, $staff);
+
+        $this->travel(16)->minutes();
+        $this->signIn($qr)->assertUnauthorized();
+        $this->signIn($this->scan($admin, $staff))->assertOk();
     }
 
     public function test_a_notification_opens_in_full_and_is_marked_read(): void

@@ -79,7 +79,8 @@ export default function ProfileScreen() {
     { icon: 'calendar-outline', tone: 'amber', label: tr('Public Holidays'), to: '/holidays' },
     { icon: 'timer-outline', tone: 'orange', label: tr('Overtime requests'), to: '/overtime' },
     { icon: 'people-outline', tone: 'green', label: tr('My team & approvals'), to: '/team', show: can('requests.approve') },
-    { icon: 'key-outline', tone: 'blue', label: tr('Change password'), to: '/password' },
+    // Staff sign in with their supervisor's QR code: they have no password.
+    { icon: 'key-outline', tone: 'blue', label: tr('Change password'), to: '/password', show: user.role !== 'staff' },
   ];
 
   return (
@@ -154,7 +155,7 @@ export default function ProfileScreen() {
       </Card>
 
       <Pressable
-        onPress={() => confirmAction(tr('Sign out?'), tr('You will need your password to sign in again.'), tr('Sign out'), () => void signOut(), true)}
+        onPress={() => confirmAction(tr('Sign out?'), user.role === 'staff' ? tr('To sign in again, you will need your supervisor to show you a sign-in QR code.') : tr('You will need your password to sign in again.'), tr('Sign out'), () => void signOut(), true)}
         style={styles.signOut}>
         <Ionicons name="log-out-outline" size={20} color={colors.red} />
         <AppText weight="medium" color={colors.red}>{tr('Sign out')}</AppText>

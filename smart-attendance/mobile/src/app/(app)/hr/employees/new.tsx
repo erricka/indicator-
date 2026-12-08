@@ -14,7 +14,7 @@ import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 type Department = { id: number; name: string; head: { id: number } | null };
-type Created = { person: Employee; password: string | null; invite: { payload: string; company: string; employee_code: string } | null };
+type Created = { person: Employee; password: string | null; invite: { payload: string; link?: string; company: string; employee_code: string } | null };
 
 /** "KH-0241", "KH-0250" → "KH-0251": the next number in the company's usual ID style. */
 function nextCode(codes: string[]): string {
@@ -100,18 +100,18 @@ export default function NewEmployeeScreen() {
         message: [
           tr('Your {brand} account', { brand: 'KHCOLO Atten' }),
           ...details.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`),
-          tr('Change the password the first time you sign in.'),
-        ].join('\n'),
+          created.password ? tr('Change the password the first time you sign in.') : null,
+        ].filter(Boolean).join('\n'),
       });
     return (
       <Screen title={tr('Staff added')} back>
         <Card style={styles.qrCard}>
           {created.invite ? (
-            <View style={styles.qr}><QRCode value={created.invite.payload} size={210} color={colors.ink} backgroundColor="#fff" /></View>
+            <View style={styles.qr}><QRCode value={created.invite.link ?? created.invite.payload} size={210} color={colors.ink} backgroundColor="#fff" /></View>
           ) : null}
           <AppText variant="title" style={{ textAlign: 'center', marginTop: 12 }}>{p.name}</AppText>
           <AppText muted style={{ textAlign: 'center', marginTop: 4 }}>
-            {tr('Ask {name} to open the app, tap “Scan invite QR” on the sign-in screen and point the camera here. They are signed in at once, with nothing to type. The code works once, within 7 days.', { name: p.name })}
+            {tr('Ask {name} to point their phone camera here, or tap “Scan sign-in QR” in the app. They are signed in at once, with nothing to type. The code works once, within 15 minutes.', { name: p.name })}
           </AppText>
         </Card>
 

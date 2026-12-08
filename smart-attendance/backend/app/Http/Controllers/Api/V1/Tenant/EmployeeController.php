@@ -100,8 +100,10 @@ class EmployeeController extends Controller
         ]);
         $this->syncSites($employee, $data['location_ids'] ?? []);
         $leave->rollover();
+        // Staff sign in with their QR code; the password they get is never used, so it is not shown.
+        $shown = $employee->signsInWithQrOnly() ? null : $generated;
 
-        return response()->json(['data' => new UserResource($employee->load('department')), 'password' => $generated], 201);
+        return response()->json(['data' => new UserResource($employee->load('department')), 'password' => $shown], 201);
     }
 
     public function update(SaveEmployeeRequest $request, User $employee, TokenIssuer $tokens, EmploymentHistory $history, TenantSettings $settings): UserResource
@@ -210,6 +212,9 @@ class EmployeeController extends Controller
     {
         $actor = $request->user();
         abort_unless($actor->hasPermission(Permission::StaffManage) || ($actor->hasPermission(Permission::StaffCreate) && $actor->manages($employee)), 403);
+        if ($employee->signsInWithQrOnly()) {
+            throw new ApiException('QR_SIGN_IN_ONLY', 'Staff have no password: show them their sign-in QR code instead.', 422);
+        }
         $data = $request->validate(['password' => ['nullable', 'string', Password::min(8)]]);
         $generated = empty($data['password']) ? Str::password(10, symbols: false) : null;
         $employee->forceFill(['password' => $data['password'] ?? $generated, 'must_change_password' => true])->save();

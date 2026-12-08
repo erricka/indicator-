@@ -535,4 +535,12 @@ export const km: Record<string, string> = {
   "Something went wrong. Please try again.": "មានបញ្ហាកើតឡើង។ សូមព្យាយាមម្តងទៀត។",
   "Active": "សកម្ម",
   "Contact details": "ព័ត៌មានទំនាក់ទំនង",
+  "Scan sign-in QR": "ស្កេន QR ដើម្បីចូល",
+  "Staff: ask your supervisor to show your QR code": "បុគ្គលិក៖ សូមឱ្យប្រធានរបស់អ្នកបង្ហាញកូដ QR របស់អ្នក",
+  "Supervisors and HR: sign in with your password": "ប្រធាន និង HR៖ ចូលដោយពាក្យសម្ងាត់របស់អ្នក",
+  "That QR code isn't a KHCOLO Atten sign-in code.": "កូដ QR នោះមិនមែនជាកូដចូល KHCOLO Atten ទេ។",
+  "To sign in again, you will need your supervisor to show you a sign-in QR code.": "ដើម្បីចូលម្តងទៀត អ្នកត្រូវឱ្យប្រធានរបស់អ្នកបង្ហាញកូដ QR សម្រាប់ចូល។",
+  "Ask {name} to point their phone camera here, or tap “Scan sign-in QR” in the app. They are signed in at once, with nothing to type. The code works once, within 15 minutes.": "សូមឱ្យ {name} បែរកាមេរ៉ាទូរស័ព្ទមកទីនេះ ឬចុច “ស្កេន QR ដើម្បីចូល” ក្នុងកម្មវិធី។ ពួកគេនឹងចូលភ្លាមៗ ដោយមិនចាំបាច់វាយអ្វីទេ។ កូដនេះប្រើបានតែម្តង ក្នុងរយៈពេល ១៥ នាទី។",
+  "Scan the QR poster at the entrance": "ស្កេនផ្ទាំង QR នៅច្រកចូល",
+  "Scan the sign-in QR code from your supervisor": "ស្កេនកូដ QR សម្រាប់ចូលពីប្រធានរបស់អ្នក",
 };

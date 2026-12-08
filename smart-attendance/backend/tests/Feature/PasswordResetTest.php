@@ -36,7 +36,7 @@ class PasswordResetTest extends TestCase
     public function test_a_person_with_an_email_resets_their_password_with_a_code(): void
     {
         ['staff' => $staff] = $this->company();
-        $staff->update(['email' => 'sokha@acme.test', 'must_change_password' => true]);
+        $staff->update(['email' => 'sokha@acme.test', 'must_change_password' => true, 'role' => 'supervisor']);
         $old = $this->postJson('/api/v1/auth/token', ['grant_type' => 'password', 'company' => 'acme', 'username' => 'KH-0241', 'password' => 'password-123'])->assertOk()->json('refresh_token');
 
         $code = $this->ask('kh-0241');
@@ -57,7 +57,7 @@ class PasswordResetTest extends TestCase
     public function test_a_code_stops_working_after_five_wrong_tries_or_fifteen_minutes(): void
     {
         ['staff' => $staff] = $this->company();
-        $staff->update(['email' => 'sokha@acme.test']);
+        $staff->update(['email' => 'sokha@acme.test', 'role' => 'supervisor']);
 
         $code = $this->ask('sokha@acme.test');
         $wrong = $code === '123456' ? '654321' : '123456';
@@ -75,7 +75,7 @@ class PasswordResetTest extends TestCase
     public function test_without_an_email_hr_is_asked_and_the_answer_reveals_nothing(): void
     {
         ['staff' => $staff, 'admin' => $admin, 'supervisor' => $supervisor] = $this->company();
-        $staff->update(['email' => null]);
+        $staff->update(['email' => null, 'role' => 'supervisor']);
         Mail::fake();
 
         $known = $this->postJson('/api/v1/auth/password/forgot', ['company' => 'acme', 'username' => 'KH-0241'])->assertOk()->json('message');
@@ -98,7 +98,7 @@ class PasswordResetTest extends TestCase
     public function test_a_production_server_that_cannot_send_email_asks_hr_instead(): void
     {
         ['staff' => $staff, 'admin' => $admin] = $this->company();
-        $staff->update(['email' => 'sokha@acme.test']);
+        $staff->update(['email' => 'sokha@acme.test', 'role' => 'supervisor']);
         Mail::fake();
         config(['mail.default' => 'log']);
         $this->app->detectEnvironment(fn () => 'production');
@@ -112,7 +112,7 @@ class PasswordResetTest extends TestCase
     public function test_disabled_accounts_get_nothing(): void
     {
         ['staff' => $staff, 'admin' => $admin] = $this->company();
-        $staff->update(['email' => 'sokha@acme.test', 'status' => 'inactive']);
+        $staff->update(['email' => 'sokha@acme.test', 'status' => 'inactive', 'role' => 'supervisor']);
         Mail::fake();
 
         $this->postJson('/api/v1/auth/password/forgot', ['company' => 'acme', 'username' => 'KH-0241'])->assertOk();

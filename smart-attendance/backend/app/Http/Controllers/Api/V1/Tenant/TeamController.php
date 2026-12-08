@@ -56,9 +56,14 @@ class TeamController extends Controller
         $company = $tenancy->tenant()->code;
         ['token' => $token, 'expires_at' => $expires] = $invites->for($employee);
 
+        $payload = "khatt-invite:{$company}:{$employee->employee_code}:{$token}";
+
         return response()->json([
             // Scanned in the phone app, this signs the person in: nothing to type.
-            'payload' => "khatt-invite:{$company}:{$employee->employee_code}:{$token}",
+            'payload' => $payload,
+            // The same as a web address, for the QR code: a phone's own camera opens it in the
+            // phone app's browser version (/app), which signs the person in.
+            'link' => url('/app/').'/?invite='.rawurlencode($payload),
             'company' => $company,
             'employee_code' => $employee->employee_code,
             'expires_at' => $expires->toIso8601String(),

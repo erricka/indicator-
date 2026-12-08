@@ -993,4 +993,9 @@ export const km: Record<string, string> = {
   "No companies yet.": "មិនទាន់មានក្រុមហ៊ុន។",
   "No companies have been given to you yet.": "មិនទាន់មានក្រុមហ៊ុនណាត្រូវបានផ្តល់ឲ្យអ្នកនៅឡើយទេ។",
   "Not a company user": "មិនមែនជាអ្នកប្រើប្រាស់ក្រុមហ៊ុន",
+  "Ask them to point their phone camera here, or tap": "សូមឱ្យពួកគេបែរកាមេរ៉ាទូរស័ព្ទមកទីនេះ ឬចុច",
+  "Scan sign-in QR": "ស្កេន QR ដើម្បីចូល",
+  "in the app. They are signed in at once, with nothing to type.": "ក្នុងកម្មវិធី។ ពួកគេនឹងចូលភ្លាមៗ ដោយមិនចាំបាច់វាយអ្វីទេ។",
+  "The code works once, within 15 minutes.": "កូដនេះប្រើបានតែម្តង ក្នុងរយៈពេល ១៥ នាទី។",
+  "Staff have no password: show them this code whenever they need to sign in again.": "បុគ្គលិកគ្មានពាក្យសម្ងាត់ទេ៖ សូមបង្ហាញកូដនេះរាល់ពេលដែលពួកគេត្រូវចូលម្តងទៀត។",
 };

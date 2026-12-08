@@ -18,7 +18,7 @@ export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const done = useRef(false);
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  const title = purpose === 'site' ? 'Scan the QR poster at the entrance' : 'Scan the invite code from HR';
+  const title = purpose === 'site' ? tr('Scan the QR poster at the entrance') : tr('Scan the sign-in QR code from your supervisor');
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>

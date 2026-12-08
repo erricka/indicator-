@@ -267,8 +267,9 @@ class ReportAndStructureTest extends TestCase
         $api = $this->actingAsTenantUser($supervisor);
 
         $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0300', 'phone' => '012 000 104', 'name' => 'Dara Chan', 'department_id' => $department->id])
-            ->assertCreated()->assertJsonPath('data.role', 'staff')->assertJsonPath('data.must_change_password', true)
-            ->assertJson(fn ($json) => $json->whereType('password', 'string')->etc());
+            // Staff sign in with their QR code, so no password is shown or asked to be changed.
+            ->assertCreated()->assertJsonPath('data.role', 'staff')->assertJsonPath('data.must_change_password', false)
+            ->assertJsonPath('password', null);
         $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0301', 'phone' => '012 000 105', 'name' => 'Elsewhere', 'department_id' => $finance->id])->assertForbidden();
         $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0302', 'phone' => '012 000 106', 'name' => 'Boss', 'role' => 'admin', 'department_id' => $department->id])->assertForbidden();
 
@@ -296,7 +297,7 @@ class ReportAndStructureTest extends TestCase
         // The web form sends every field, with empty strings for the ones left blank.
         $response = $this->actingAsTenantUser($admin)->postJson('/api/v1/employees', [
             'employee_code' => 'KH-0600', 'name' => 'Blank Password', 'email' => 'blank@example.test', 'phone' => '012 000 108', 'position' => '',
-            'role' => 'staff', 'password' => '', 'hire_date' => '', 'language' => 'en',
+            'role' => 'supervisor', 'password' => '', 'hire_date' => '', 'language' => 'en',
         ])->assertCreated();
 
         $generated = $response->json('password');

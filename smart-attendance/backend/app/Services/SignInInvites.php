@@ -9,13 +9,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
- * The QR code HR shows a new employee: the phone app scans it and signs them
- * in, nothing to type. The same code is shown until it is used (once) or
- * expires; the phone check by text still applies on top.
+ * The sign-in QR code a supervisor or HR shows someone: scanning it signs them
+ * in, nothing to type. It is how staff sign in (they have no password), so it is
+ * shown in person and lasts only a few minutes. The same code is shown until it
+ * is used (once) or expires; the phone check by text still applies on top.
  */
 class SignInInvites
 {
-    public const LIFETIME_DAYS = 7;
+    public const LIFETIME_MINUTES = 15;
 
     public function __construct(private TenantManager $tenancy) {}
 
@@ -29,7 +30,7 @@ class SignInInvites
         $invite = SignInInvite::query()->where('user_id', $user->id)->first();
         if ($invite === null || $invite->expires_at->isPast()) {
             $invite = SignInInvite::query()->updateOrCreate(['user_id' => $user->id], [
-                'nonce' => Str::random(40), 'expires_at' => now()->addDays(self::LIFETIME_DAYS),
+                'nonce' => Str::random(40), 'expires_at' => now()->addMinutes(self::LIFETIME_MINUTES),
             ]);
         }
 

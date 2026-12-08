@@ -118,7 +118,6 @@
     "This phone number is already on another staff member's profile.": "លេខទូរសព្ទនេះមាននៅក្នុងប្រវត្តិរូបបុគ្គលិកផ្សេងរួចហើយ។",
     "Check in and out from your phone. It cannot be done on a computer.": "សូមចុះវត្តមានចូល និងចេញពីទូរសព្ទរបស់អ្នក។ មិនអាចធ្វើលើកុំព្យូទ័របានទេ។",
     "The :year public holidays are not published yet. They are added automatically once they are.": "ថ្ងៃឈប់សម្រាកសាធារណៈឆ្នាំ :year មិនទាន់ប្រកាសនៅឡើយទេ។ វានឹងត្រូវបានបញ្ចូលដោយស្វ័យប្រវត្តិ នៅពេលប្រកាស។",
-    "This sign-in QR code is not valid any more. Ask HR to show it again.": "កូដ QR សម្រាប់ចូលនេះមិនអាចប្រើបានទៀតទេ។ សូមស្នើ HR បង្ហាញវាម្តងទៀត។",
     "Enter the phone number registered to your account. We will text a code to it.": "បញ្ចូលលេខទូរស័ព្ទដែលបានចុះឈ្មោះក្នុងគណនីរបស់អ្នក។ យើងនឹងផ្ញើកូដតាមសារទៅលេខនោះ។",
     "You cannot change your own role or switch yourself off.": "អ្នកមិនអាចប្តូរតួនាទីផ្ទាល់ខ្លួន ឬបិទខ្លួនឯងបានទេ។",
     "The code was already sent. Ask for a new one if it did not arrive.": "កូដត្រូវបានផ្ញើរួចហើយ។ សូមស្នើកូដថ្មី ប្រសិនបើវាមិនបានមកដល់។",
@@ -128,5 +127,9 @@
     "This email is already used by another portal user.": "អ៊ីមែលនេះត្រូវបានប្រើដោយអ្នកប្រើប្រាស់វិបផតថលផ្សេងរួចហើយ។",
     "You do not have permission to do this.": "អ្នកមិនមានសិទ្ធិធ្វើការនេះទេ។",
     "Your account is disabled. Contact the platform owner.": "គណនីរបស់អ្នកត្រូវបានបិទ។ សូមទាក់ទងម្ចាស់វេទិកា។",
-    "We sent a code to your phone number :phone.": "យើងបានផ្ញើកូដទៅលេខទូរស័ព្ទរបស់អ្នក :phone។"
+    "We sent a code to your phone number :phone.": "យើងបានផ្ញើកូដទៅលេខទូរស័ព្ទរបស់អ្នក :phone។",
+    "This sign-in QR code is not valid any more. Ask your supervisor to show it again.": "កូដ QR សម្រាប់ចូលនេះលែងប្រើបានហើយ។ សូមឱ្យប្រធានរបស់អ្នកបង្ហាញវាម្តងទៀត។",
+    "Staff sign in by scanning the QR code from their supervisor. Ask your supervisor to show it.": "បុគ្គលិកចូលដោយស្កេនកូដ QR ពីប្រធានរបស់ពួកគេ។ សូមឱ្យប្រធានរបស់អ្នកបង្ហាញវា។",
+    "Staff sign in with the QR code from their supervisor, so there is no password to change.": "បុគ្គលិកចូលដោយកូដ QR ពីប្រធានរបស់ពួកគេ ដូច្នេះគ្មានពាក្យសម្ងាត់ត្រូវប្តូរទេ។",
+    "Staff have no password: show them their sign-in QR code instead.": "បុគ្គលិកគ្មានពាក្យសម្ងាត់ទេ៖ សូមបង្ហាញកូដ QR សម្រាប់ចូលរបស់ពួកគេជំនួសវិញ។"
 }

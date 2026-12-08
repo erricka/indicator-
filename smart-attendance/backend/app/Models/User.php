@@ -133,6 +133,15 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->role->can($permission);
     }
 
+    /**
+     * Staff have no password to sign in with: they scan the sign-in QR code their
+     * supervisor (or HR) shows them. Supervisors and admins sign in with a password.
+     */
+    public function signsInWithQrOnly(): bool
+    {
+        return $this->role === Role::Staff;
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === Role::Admin;

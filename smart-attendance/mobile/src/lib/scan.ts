@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 /** Result handed from the QR scanner back to the screen that opened it. */
 type Listener = (value: string) => void;
@@ -17,12 +18,22 @@ export const scanBus = {
 };
 
 /**
- * `khatt-invite:{company}:{employee_code}:{token}` from HR's sign-in QR code.
+ * `khatt-invite:{company}:{employee_code}:{token}` from the sign-in QR code a
+ * supervisor or HR shows, or the same inside its web link (`…/app/?invite=…`).
  * With the one-time token the app signs the person in straight away; older
  * codes without it only fill in the company and employee ID.
  */
 export function parseInvite(value: string) {
-  const m = /^khatt-invite:([a-z0-9-]+):(.+?)(?::([0-9a-f]{32}))?$/.exec(value.trim());
+  let code = value.trim();
+  const link = /[?&]invite=([^&#]+)/.exec(code);
+  if (link) {
+    try {
+      code = decodeURIComponent(link[1]);
+    } catch {
+      return null;
+    }
+  }
+  const m = /^khatt-invite:([a-z0-9-]+):(.+?)(?::([0-9a-f]{32}))?$/.exec(code);
   return m ? { company: m[1], employeeCode: m[2], token: m[3] ?? null } : null;
 }
 
@@ -42,3 +53,21 @@ export function openInviteScan(open: () => void) {
 }
 export const useInviteScanAllowed = () =>
   useSyncExternalStore((l) => (gateListeners.add(l), () => gateListeners.delete(l)), () => inviteScan, () => inviteScan);
+
+/**
+ * A sign-in QR code scanned with the phone's own camera opens its link here, in
+ * the browser version of the app. Read once at start-up and taken off the address.
+ */
+let linkInvite: string | null = null;
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  const value = new URLSearchParams(window.location.search).get('invite');
+  if (value) {
+    linkInvite = value;
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+}
+export function takeLinkInvite() {
+  const value = linkInvite;
+  linkInvite = null;
+  return value;
+}
