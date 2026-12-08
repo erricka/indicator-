@@ -73,7 +73,9 @@ return [
     // The phone app's first sign-in on a phone must receive a text on the
     // profile's number. Works only once SMS_DRIVER is set.
     'phone_check' => [
-        'enabled' => (bool) env('PHONE_CHECK', true),
+        // Off: nobody gets a texted code at sign-in (staff sign in with their supervisor's QR
+        // code, others with their password). PHONE_CHECK=true turns the code back on for phones.
+        'enabled' => (bool) env('PHONE_CHECK', false),
         'skip_companies' => env('PHONE_CHECK_SKIP_COMPANIES', ''),
     ],
 

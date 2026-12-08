@@ -173,7 +173,6 @@ function SignIns({ employeeId }: { employeeId: number }) {
           ))}
         </ul>
       )}
-      <p className="mt-2 text-[12px] text-muted">{tr('Computers sign in without the text code.')}</p>
     </div>
   );
 }
@@ -272,7 +271,7 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
           <Field label={tr('Full name')} error={err('name')}><Input value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!!employee && !isManager} /></Field>
           <Field label={tr('Employee ID')} error={err('employee_code')} hint={tr('Used to sign in.')}><Input value={form.employee_code} onChange={(e) => set('employee_code', e.target.value)} disabled={!!employee && !isManager} placeholder="KH-0300" /></Field>
           <Field label={tr('Email')} error={err('email')}><Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} disabled={!!employee && !isManager} /></Field>
-          <Field label={tr('Phone number')} error={err('phone')} hint={tr('Required. Each sign-in on a phone sends a code to this number.')}><Input type="tel" required value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="012 345 678" /></Field>
+          <Field label={tr('Phone number')} error={err('phone')} hint={tr('Required: the person’s own phone number.')}><Input type="tel" required value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="012 345 678" /></Field>
           <Field label={tr('Department')} error={err('department_id')}>
             <Select value={form.department_id} onChange={(e) => set('department_id', e.target.value)} disabled={!!employee && !isManager}>
               <option value="">—</option>

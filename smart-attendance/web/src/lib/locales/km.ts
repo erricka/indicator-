@@ -1006,4 +1006,5 @@ export const km: Record<string, string> = {
   "weekend": "ថ្ងៃសម្រាក",
   "Company work week": "សប្តាហ៍ធ្វើការរបស់ក្រុមហ៊ុន",
   "Now follows the company work week": "ឥឡូវនេះអនុវត្តតាមសប្តាហ៍ធ្វើការរបស់ក្រុមហ៊ុន",
+  "Required: the person’s own phone number.": "ចាំបាច់៖ លេខទូរស័ព្ទផ្ទាល់ខ្លួនរបស់បុគ្គលនោះ។",
 };

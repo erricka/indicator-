@@ -153,6 +153,18 @@ class QrSignInTest extends TestCase
         $this->signIn($qr)->assertOk()->assertJsonPath('user.employee_code', 'KH-0241');
     }
 
+    public function test_supervisors_sign_in_with_their_password_and_no_texted_code(): void
+    {
+        ['supervisor' => $supervisor] = $this->company();
+        $supervisor->update(['phone' => '012 999 888']);
+
+        $this->postJson('/api/v1/auth/token', [
+            'grant_type' => 'password', 'company' => 'acme', 'username' => $supervisor->employee_code, 'password' => 'password-123',
+            'client' => 'mobile', 'platform' => 'android', 'device_id' => 'phone-a-0000000000000001',
+        ])->assertOk()->assertJsonStructure(['access_token']);
+        $this->assertCount(0, $this->texts);
+    }
+
     public function test_a_shown_code_lasts_fifteen_minutes(): void
     {
         $this->app->bind(SmsGateway::class, fn () => null);

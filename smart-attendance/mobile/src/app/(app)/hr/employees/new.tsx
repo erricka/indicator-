@@ -59,7 +59,7 @@ export default function NewEmployeeScreen() {
       return;
     }
     if (form.phone.replace(/\D/g, '').length < 8) {
-      setError(tr("Enter the staff member's phone number. Their first sign-in on a phone needs it."));
+      setError(tr("Enter the staff member's phone number."));
       return;
     }
     setBusy(true);
@@ -147,7 +147,7 @@ export default function NewEmployeeScreen() {
         <Field label={tr('Position')}>
           <Input value={form.position} onChangeText={(v) => set('position', v)} placeholder={tr('e.g. Sales officer')} />
         </Field>
-        <Field label={tr('Phone number')} hint={tr('Required. Their first sign-in on a phone sends a code to this number.')}>
+        <Field label={tr('Phone number')} hint={tr('Required: the person’s own phone number.')}>
           <Input value={form.phone} onChangeText={(v) => set('phone', v)} placeholder="012 345 678" keyboardType="phone-pad" />
         </Field>
         <Field label={tr('Email (optional)')}>

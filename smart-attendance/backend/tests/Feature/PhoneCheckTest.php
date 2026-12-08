@@ -41,7 +41,7 @@ class PhoneCheckTest extends TestCase
                 $this->texts[] = ['to' => $to, 'body' => $body];
             }
         });
-        config(['app.url' => 'https://atten.example.com']);
+        config(['app.url' => 'https://atten.example.com', 'services.phone_check.enabled' => true]);
     }
 
     /**

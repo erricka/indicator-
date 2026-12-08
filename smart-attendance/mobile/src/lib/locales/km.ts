@@ -543,4 +543,6 @@ export const km: Record<string, string> = {
   "Ask {name} to point their phone camera here, or tap “Scan sign-in QR” in the app. They are signed in at once, with nothing to type. The code works once, within 15 minutes.": "សូមឱ្យ {name} បែរកាមេរ៉ាទូរស័ព្ទមកទីនេះ ឬចុច “ស្កេន QR ដើម្បីចូល” ក្នុងកម្មវិធី។ ពួកគេនឹងចូលភ្លាមៗ ដោយមិនចាំបាច់វាយអ្វីទេ។ កូដនេះប្រើបានតែម្តង ក្នុងរយៈពេល ១៥ នាទី។",
   "Scan the QR poster at the entrance": "ស្កេនផ្ទាំង QR នៅច្រកចូល",
   "Scan the sign-in QR code from your supervisor": "ស្កេនកូដ QR សម្រាប់ចូលពីប្រធានរបស់អ្នក",
+  "Required: the person’s own phone number.": "ចាំបាច់៖ លេខទូរស័ព្ទផ្ទាល់ខ្លួនរបស់បុគ្គលនោះ។",
+  "Enter the staff member's phone number.": "សូមបញ្ចូលលេខទូរស័ព្ទរបស់បុគ្គលិក។",
 };
