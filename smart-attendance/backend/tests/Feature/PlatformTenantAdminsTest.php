@@ -59,4 +59,20 @@ class PlatformTenantAdminsTest extends TestCase
         $owner->patchJson("/api/v1/central/tenants/{$tenant->id}/admins/{$admin->id}", ['role' => 'remove'])
             ->assertUnprocessable()->assertJsonPath('error', 'LAST_ADMIN');
     }
+
+    public function test_seats_cannot_drop_below_the_active_admins(): void
+    {
+        ['tenant' => $tenant, 'supervisor' => $supervisor] = $this->company();
+        $tenant->update(['max_admins' => 3]);
+        $owner = $this->actingAsSuperAdmin();
+        $base = "/api/v1/central/tenants/{$tenant->id}";
+        $owner->postJson("{$base}/admins", ['user_id' => $supervisor->id])->assertCreated();
+
+        // Two admins hold seats: one seat is refused until one of them stops being an admin.
+        $owner->patchJson($base, ['max_admins' => 1])->assertUnprocessable()->assertJsonPath('error', 'ADMIN_SEATS_IN_USE');
+        $owner->patchJson($base, ['max_admins' => 2])->assertOk()->assertJsonPath('data.max_admins', 2);
+
+        $owner->patchJson("{$base}/admins/{$supervisor->id}", ['role' => 'supervisor'])->assertOk();
+        $owner->patchJson($base, ['max_admins' => 1])->assertOk()->assertJsonPath('data.max_admins', 1);
+    }
 }

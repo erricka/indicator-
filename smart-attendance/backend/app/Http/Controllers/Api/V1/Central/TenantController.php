@@ -102,6 +102,16 @@ class TenantController extends Controller
     public function update(UpdateTenantRequest $request, Tenant $tenant): TenantResource
     {
         $this->authorizeTenant($request, $tenant);
+        $seats = $request->validated('max_admins');
+        if ($seats !== null && $seats < $tenant->max_admins) {
+            // Fewer seats than admins would leave someone holding a seat that no longer exists:
+            // the owner chooses who stops being an admin first.
+            $this->tenancy->initialize($tenant);
+            $admins = User::query()->active()->where('role', Role::Admin)->count();
+            if ($admins > $seats) {
+                throw new ApiException('ADMIN_SEATS_IN_USE', ':count admins are active. Choose who stops being an admin before lowering the seats to :seats.', 422, ['count' => $admins, 'seats' => $seats]);
+            }
+        }
         $tenant->update($request->validated());
         Cache::forget("tenant:{$tenant->id}");
 

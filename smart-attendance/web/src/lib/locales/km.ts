@@ -1062,4 +1062,12 @@ export const km: Record<string, string> = {
   "{actor} removed admin {name} from {thing}": "{actor} បានដកអ្នកគ្រប់គ្រងប្រព័ន្ធ {name} ចេញពី {thing}",
   "staff": "បុគ្គលិក",
   "supervisor": "អ្នកគ្រប់គ្រង",
+  "{count} admins now. When you save, you choose who stops being an admin.": "ឥឡូវមានអ្នកគ្រប់គ្រងប្រព័ន្ធ {count} នាក់។ ពេលរក្សាទុក អ្នកនឹងជ្រើសរើសអ្នកដែលឈប់ជាអ្នកគ្រប់គ្រងប្រព័ន្ធ។",
+  "Choose who leaves the admin seats": "ជ្រើសរើសអ្នកដែលចាកចេញពីកៅអីអ្នកគ្រប់គ្រងប្រព័ន្ធ",
+  "{count} admins, {seats} seats: choose at least {need}.": "អ្នកគ្រប់គ្រងប្រព័ន្ធ {count} នាក់ កៅអី {seats}៖ សូមជ្រើសរើសយ៉ាងហោចណាស់ {need} នាក់។",
+  "Apply and save": "អនុវត្ត និងរក្សាទុក",
+  "Leaves": "ចាកចេញ",
+  "They become": "ពួកគេក្លាយជា",
+  "Choose {n} more.": "សូមជ្រើសរើស {n} នាក់ទៀត។",
+  "Removed": "បានដកចេញ",
 };

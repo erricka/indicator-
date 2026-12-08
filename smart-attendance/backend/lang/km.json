@@ -131,5 +131,8 @@
     "This sign-in QR code is not valid any more. Ask your supervisor to show it again.": "កូដ QR សម្រាប់ចូលនេះលែងប្រើបានហើយ។ សូមឱ្យប្រធានរបស់អ្នកបង្ហាញវាម្តងទៀត។",
     "Staff sign in by scanning the QR code from their supervisor. Ask your supervisor to show it.": "បុគ្គលិកចូលដោយស្កេនកូដ QR ពីប្រធានរបស់ពួកគេ។ សូមឱ្យប្រធានរបស់អ្នកបង្ហាញវា។",
     "Staff sign in with the QR code from their supervisor, so there is no password to change.": "បុគ្គលិកចូលដោយកូដ QR ពីប្រធានរបស់ពួកគេ ដូច្នេះគ្មានពាក្យសម្ងាត់ត្រូវប្តូរទេ។",
-    "Staff have no password: show them their sign-in QR code instead.": "បុគ្គលិកគ្មានពាក្យសម្ងាត់ទេ៖ សូមបង្ហាញកូដ QR សម្រាប់ចូលរបស់ពួកគេជំនួសវិញ។"
+    "Staff have no password: show them their sign-in QR code instead.": "បុគ្គលិកគ្មានពាក្យសម្ងាត់ទេ៖ សូមបង្ហាញកូដ QR សម្រាប់ចូលរបស់ពួកគេជំនួសវិញ។",
+    ":count admins are active. Choose who stops being an admin before lowering the seats to :seats.": "មានអ្នកគ្រប់គ្រងប្រព័ន្ធសកម្ម :count នាក់។ សូមជ្រើសរើសអ្នកដែលឈប់ជាអ្នកគ្រប់គ្រងប្រព័ន្ធ មុនពេលបន្ថយកៅអីមក :seats។",
+    "All :count admin seats are in use. Raise \"Admin seats\" first.": "កៅអីអ្នកគ្រប់គ្រងប្រព័ន្ធទាំង :count ត្រូវបានប្រើ។ សូមបង្កើន \"កៅអីអ្នកគ្រប់គ្រងប្រព័ន្ធ\" ជាមុនសិន។",
+    "The company needs at least one admin. Add another admin first.": "ក្រុមហ៊ុនត្រូវការអ្នកគ្រប់គ្រងប្រព័ន្ធយ៉ាងហោចណាស់ម្នាក់។ សូមបន្ថែមម្នាក់ទៀតជាមុនសិន។"
 }

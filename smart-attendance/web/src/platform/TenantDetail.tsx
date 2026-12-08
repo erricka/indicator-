@@ -40,6 +40,7 @@ export function TenantDetailPage() {
   const [wipe, setWipe] = useState(false);
   const [adding, setAdding] = useState(false);
   const [changing, setChanging] = useState<Admin | null>(null);
+  const [trimming, setTrimming] = useState(false);
   const toast = useToast();
   const showPassword = (r: AdminResult) => r.password && setReset({ name: r.admin.name, code: r.admin.employee_code, password: r.password });
 
@@ -54,7 +55,7 @@ export function TenantDetailPage() {
       <PageHeader title={<span className="flex items-center gap-3">{t.name} <Chip tone={s.tone}>{s.label}</Chip></span>} subtitle={<>Company code <b className="font-mono text-ink-2">{t.code}</b> · created {fmt.ago(t.created_at)}</>}
         actions={!canEdit ? null : t.status === 'suspended' ? <Button variant="success" icon={<PlayCircle className="size-4" />} loading={toggle.isPending} onClick={() => toggle.mutate(false)}>{tr('Re-activate')}</Button> : <Button icon={<PauseCircle className="size-4" />} loading={toggle.isPending} onClick={() => confirm(`Suspend ${t.name}? Nobody in the company can sign in until you re-activate it.`) && toggle.mutate(true)}>{tr('Suspend')}</Button>} />
       <div className="grid grid-cols-1 gap-4 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Section title={tr('Company & subscription')} actions={canEdit && <Button size="sm" variant="primary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button>}>
+        <Section title={tr('Company & subscription')} actions={canEdit && <Button size="sm" variant="primary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => (f.max_admins < st.admins.length ? setTrimming(true) : save.mutate(undefined))}>{tr('Save')}</Button>}>
           <div className="grid gap-4 p-5 sm:grid-cols-2">
             <Field label={tr('Name')} error={fieldError(save.error, 'name')} className="sm:col-span-2"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
             <Field label={tr('Contact person')}><Input value={f.contact_name} onChange={(e) => setF({ ...f, contact_name: e.target.value })} /></Field>
@@ -62,7 +63,10 @@ export function TenantDetailPage() {
             <Field label={tr('Plan')}><Select value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })}><option value="">—</option>{PLANS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>
             <Field label={tr('Paid until')} hint={tr('Sign-in is blocked after this date.')}><Input type="date" value={f.expires_at} onChange={(e) => setF({ ...f, expires_at: e.target.value })} /></Field>
             <Field label={tr('Max employees')}><Input type="number" value={f.max_employees} onChange={(e) => setF({ ...f, max_employees: e.target.value })} placeholder={tr('Unlimited')} /></Field>
-            <Field label={tr('Admin seats')}><Input type="number" min={1} max={20} value={f.max_admins} onChange={(e) => setF({ ...f, max_admins: Number(e.target.value) })} /></Field>
+            <Field label={tr('Admin seats')} error={fieldError(save.error, 'max_admins')}
+              hint={f.max_admins < st.admins.length ? tr('{count} admins now. When you save, you choose who stops being an admin.', { count: st.admins.length }) : undefined}>
+              <Input type="number" min={1} max={20} value={f.max_admins} onChange={(e) => setF({ ...f, max_admins: Number(e.target.value) })} />
+            </Field>
           </div>
         </Section>
         <div className="min-w-0 space-y-4">
@@ -124,6 +128,7 @@ export function TenantDetailPage() {
         </Section>
       </div>}
       <AddAdminModal open={adding} tenantId={String(id)} onClose={() => setAdding(false)} onDone={showPassword} />
+      <TrimAdminsModal open={trimming} tenantId={String(id)} admins={st.admins} seats={f.max_admins} onClose={() => setTrimming(false)} onDone={() => { setTrimming(false); save.mutate(undefined); }} />
       <ChangeAdminModal admin={changing} tenantId={String(id)} onlyAdmin={st.admins.length <= 1} onClose={() => setChanging(null)} />
       <ResetDataModal open={wipe} tenantId={String(id)} code={t.code} name={t.name} onClose={() => setWipe(false)} />
       <Modal open={!!reset} onClose={() => setReset(null)} title={tr('Temporary password')} description={reset ? `${reset.name} · ${reset.code}` : ''} footer={<Button variant="primary" onClick={() => setReset(null)}>{tr('Done')}</Button>}>
@@ -194,9 +199,9 @@ function AddAdminModal({ open, tenantId, onClose, onDone }: { open: boolean; ten
 }
 
 const CHANGES = [
-  { value: 'supervisor' as const, title: tr('Make supervisor'), body: tr('They keep their account and password, and manage only the units they head.') },
-  { value: 'staff' as const, title: tr('Make staff'), body: tr('They keep their account and sign in to check in and out and see their own records.') },
-  { value: 'remove' as const, title: tr('Remove from the company'), body: tr('They can no longer sign in. Their attendance history is kept.') },
+  { value: 'supervisor' as const, short: tr('Supervisor'), title: tr('Make supervisor'), body: tr('They keep their account and password, and manage only the units they head.') },
+  { value: 'staff' as const, short: tr('Staff'), title: tr('Make staff'), body: tr('They keep their account and sign in to check in and out and see their own records.') },
+  { value: 'remove' as const, short: tr('Removed'), title: tr('Remove from the company'), body: tr('They can no longer sign in. Their attendance history is kept.') },
 ];
 
 /** An admin goes back to supervisor or staff, or is removed. The last admin stays. */
@@ -221,6 +226,59 @@ function ChangeAdminModal({ admin, tenantId, onlyAdmin, onClose }: { admin: Admi
         ))}
       </div>
       <p className="mt-3 text-[13px] text-muted">{tr('They are signed out everywhere.')}</p>
+    </Modal>
+  );
+}
+
+/**
+ * Fewer admin seats than admins: every admin account is listed, and the owner picks
+ * who stops being an admin (and what they become) before the new seat count is saved.
+ */
+function TrimAdminsModal({ open, tenantId, admins, seats, onClose, onDone }: { open: boolean; tenantId: string; admins: Admin[]; seats: number; onClose: () => void; onDone: () => void }) {
+  const [picked, setPicked] = useState<number[]>([]);
+  const [role, setRole] = useState<(typeof CHANGES)[number]['value']>('supervisor');
+  const need = Math.max(0, admins.length - Math.max(1, seats));
+  const close = () => { setPicked([]); setRole('supervisor'); onClose(); };
+  const toggle = (adminId: number) => setPicked((p) => (p.includes(adminId) ? p.filter((x) => x !== adminId) : [...p, adminId]));
+  const run = useAction(async () => {
+    for (const adminId of picked) await api(`/central/tenants/${tenantId}/admins/${adminId}`, { method: 'PATCH', body: { role } });
+  }, {
+    invalidate: [['tenant', tenantId], ['tenant-people', tenantId], ['tenant-activity', tenantId]],
+    onSuccess: () => { setPicked([]); setRole('supervisor'); onDone(); },
+  });
+  const short = picked.length < need;
+  return (
+    <Modal open={open} onClose={close} title={tr('Choose who leaves the admin seats')}
+      description={tr('{count} admins, {seats} seats: choose at least {need}.', { count: admins.length, seats, need })}
+      footer={<><Button onClick={close}>{tr('Cancel')}</Button><Button variant={role === 'remove' ? 'danger' : 'primary'} disabled={short || picked.length >= admins.length} loading={run.isPending} onClick={() => run.mutate(undefined)}>{tr('Apply and save')}</Button></>}>
+      <div className="divide-y divide-line overflow-hidden rounded-xl border border-line" role="group" aria-label={tr('Admin accounts')}>
+        {admins.map((a) => {
+          const on = picked.includes(a.id);
+          return (
+            <button key={a.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(a.id)}
+              className={cx('flex w-full items-center gap-3 px-4 py-2.5 text-left transition', on ? 'bg-red-50 dark:bg-red-500/10' : 'hover:bg-subtle')}>
+              <span className={cx('grid size-5 shrink-0 place-items-center rounded-md border-2 text-[11px] font-bold', on ? 'border-red-500 bg-red-500 text-white' : 'border-line-strong')}>{on ? '✓' : ''}</span>
+              <Avatar name={a.name} size={30} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold text-ink">{a.name}</div>
+                <div className="truncate text-xs text-muted">{a.employee_code}{a.email ? ` · ${a.email}` : ''}</div>
+              </div>
+              {on && <Chip tone="red">{tr('Leaves')}</Chip>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-4 text-xs font-semibold text-muted">{tr('They become')}</div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={tr('They become')}>
+        {CHANGES.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={role === o.value} onClick={() => setRole(o.value)}
+            className={cx('rounded-xl border px-3 py-2.5 text-left text-sm font-semibold text-ink transition', role === o.value ? (o.value === 'remove' ? 'border-red-500 ring-4 ring-red-500/10' : 'border-brand-500 ring-4 ring-brand-500/10') : 'border-line hover:border-line-strong')}>
+            {o.short}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-[13px] text-muted">{CHANGES.find((c) => c.value === role)?.body} {tr('They are signed out everywhere.')}</p>
+      {short && <p className="mt-2 text-[13px] font-medium text-amber-700 dark:text-amber-300">{tr('Choose {n} more.', { n: need - picked.length })}</p>}
     </Modal>
   );
 }
