@@ -3,11 +3,13 @@ import {
 } from '@react-native-firebase/messaging';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 import { api } from '@/lib/api/client';
 
 let registeredToken: string | null = null;
+// Whether the server said it can push to this phone (Firebase set up and working).
+let serverPushes = false;
 let stopRefreshing: (() => void) | undefined;
 let registration: Promise<string | null> | undefined;
 let signingOut = false;
@@ -22,7 +24,8 @@ Notifications.setNotificationHandler({
 
 async function saveToken(token: string) {
   if (signingOut) return null;
-  await api('/devices', { method: 'POST', body: { token, platform: Platform.OS } });
+  const saved = await api<{ push?: boolean }>('/devices', { method: 'POST', body: { token, platform: Platform.OS } });
+  serverPushes = saved?.push === true;
   const previous = registeredToken;
   registeredToken = token;
   if (previous && previous !== token) {
@@ -73,11 +76,38 @@ export async function unregisterPush() {
   if (!registeredToken) return;
   const token = registeredToken;
   registeredToken = null;
+  serverPushes = false;
   await api('/devices', { method: 'DELETE', body: { token } });
 }
 
-/** Whether the server can reach this phone by push (Firebase is set up and the phone is registered). */
-export const pushRegistered = () => registeredToken !== null;
+/** Whether the server can reach this phone by push (Firebase works and the phone is registered). */
+export const pushRegistered = () => registeredToken !== null && serverPushes;
+
+export type AlertPermission = 'granted' | 'ask' | 'blocked' | 'unsupported';
+
+/** Whether this phone lets the app show notifications, and whether it may still ask. */
+export async function alertPermission(): Promise<AlertPermission> {
+  if (!Device.isDevice) return 'unsupported';
+  const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+  if (status === 'granted') return 'granted';
+  return canAskAgain ? 'ask' : 'blocked';
+}
+
+/**
+ * Turns notifications on: asks the phone (or, once the phone stops asking, opens the
+ * app's settings page) and connects the phone to the server for pushes.
+ */
+export async function allowAlerts(): Promise<AlertPermission> {
+  const now = await alertPermission();
+  if (now === 'blocked') {
+    await Linking.openSettings();
+    return now;
+  }
+  if (now === 'ask') await Notifications.requestPermissionsAsync();
+  const after = await alertPermission();
+  if (after === 'granted') await registerForPush().catch(() => null);
+  return after;
+}
 
 /** Shows a notification on the phone from the app itself (when push is not set up). */
 export async function showOnPhone(title: string, body: string, data: Record<string, unknown>) {

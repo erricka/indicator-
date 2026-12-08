@@ -260,6 +260,31 @@ class ReportAndStructureTest extends TestCase
         $this->actingAsTenantUser($supervisor)->postJson('/api/v1/departments', ['name' => 'Rogue'])->assertForbidden();
     }
 
+    public function test_admins_rename_and_remove_units_without_losing_people(): void
+    {
+        ['admin' => $admin, 'staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        $hq = Department::query()->where('code', 'HQ')->value('id');
+        $api = $this->actingAsTenantUser($admin);
+        $branch = $api->postJson('/api/v1/departments', ['name' => 'Branch', 'kind' => 'branch', 'parent_id' => $hq])->assertCreated()->json('data.id');
+        $team = $api->postJson('/api/v1/departments', ['name' => 'Team A', 'kind' => 'team', 'parent_id' => $branch])->assertCreated()->json('data.id');
+        $staff->update(['department_id' => $branch]);
+
+        $api->patchJson("/api/v1/departments/{$branch}", ['name' => 'Siem Reap Branch', 'kind' => 'department'])->assertOk();
+        $this->assertSame('Siem Reap Branch', Department::query()->find($branch)->name);
+
+        // Its sub-unit can't take in the people of the unit being removed.
+        $api->deleteJson("/api/v1/departments/{$branch}", ['move_to' => $team])->assertStatus(422)->assertJsonPath('error', 'INVALID_PARENT');
+        // Removed with people and a sub-unit in it: both move up to the unit above.
+        $api->deleteJson("/api/v1/departments/{$branch}")->assertNoContent();
+        $this->assertNull(Department::query()->find($branch));
+        $this->assertSame($hq, Department::query()->find($team)->parent_id);
+        $this->assertSame($hq, $staff->fresh()->department_id);
+
+        // Or to a unit the admin picks.
+        $api->deleteJson("/api/v1/departments/{$team}", ['move_to' => $hq])->assertNoContent();
+        $this->actingAsTenantUser($supervisor)->deleteJson("/api/v1/departments/{$hq}")->assertForbidden();
+    }
+
     public function test_supervisors_add_staff_to_their_own_department_only(): void
     {
         ['supervisor' => $supervisor, 'department' => $department, 'admin' => $admin] = $this->company();

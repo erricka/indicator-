@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\DeviceToken;
 use App\Models\User;
 use App\Notifications\AppNotification;
+use App\Notifications\Channels\FcmPushChannel;
 use App\Services\AuditTrail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -62,7 +63,11 @@ class NotificationController extends Controller
     /**
      * The mobile app registers its push token after sign-in.
      */
-    public function registerDevice(Request $request): JsonResponse
+    /**
+     * Saves the phone's push token. `push` says whether the server can push to it
+     * right now; when it cannot, the app shows new notifications itself.
+     */
+    public function registerDevice(Request $request, FcmPushChannel $fcm): JsonResponse
     {
         $data = $request->validate([
             'token' => ['required', 'string', 'max:255', 'regex:/^(?:(?:ExponentPushToken|ExpoPushToken)\[.+\]|[A-Za-z0-9_:-]{32,255})$/D'],
@@ -72,7 +77,7 @@ class NotificationController extends Controller
             'user_id' => $request->user()->id, 'platform' => $data['platform'] ?? null, 'last_seen_at' => now(),
         ]);
 
-        return response()->json(['registered' => true]);
+        return response()->json(['registered' => true, 'push' => $fcm->ready()]);
     }
 
     public function unregisterDevice(Request $request): JsonResponse

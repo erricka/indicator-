@@ -41,6 +41,7 @@ export default function ManageScreen() {
   const tiles: { icon: IconName; tone: Tone; title: string; caption: string; to: string; badge?: number; show?: boolean }[] = [
     { icon: 'checkmark-done-outline', tone: 'green', title: tr('Approvals'), caption: pending ? tr('{n} waiting', { n: pending }) : tr('All caught up'), to: '/team', badge: pending, show: can('requests.approve') },
     { icon: 'calendar-outline', tone: 'blue', title: tr('Attendance'), caption: tr('Day by day'), to: '/hr/attendance' },
+    { icon: 'document-text-outline', tone: 'orange', title: tr('Reports'), caption: tr('Download Excel'), to: '/hr/reports', show: can('reports.department', 'reports.all') },
     { icon: 'people-outline', tone: 'purple', title: tr('Employees'), caption: people.data ? tr('{n} people', { n: people.data.meta.total }) : '…', to: '/hr/employees' },
     { icon: 'git-network-outline', tone: 'blue', title: tr('Structure'), caption: tr('Departments and heads'), to: '/hr/structure', show: can('settings.manage') },
     { icon: 'megaphone-outline', tone: 'orange', title: tr('Announce'), caption: tr('Message everyone'), to: '/hr/announce', show: can('settings.manage') },

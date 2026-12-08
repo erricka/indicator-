@@ -20,6 +20,28 @@ class FcmPushChannel
 
     public function __construct(private TenantManager $tenancy) {}
 
+    /**
+     * Whether pushes can go out now: Firebase is set up and Google accepts its key.
+     * Phones use this to decide whether to show new notifications themselves.
+     */
+    public function ready(): bool
+    {
+        $project = config('services.fcm.project_id');
+        $path = config('services.fcm.credentials');
+        if (! $project || ! $path) {
+            return false;
+        }
+        try {
+            $this->accessToken($path);
+
+            return true;
+        } catch (Throwable $e) {
+            Log::warning('FCM authentication failed', ['reason' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
     public function send(object $notifiable, AppNotification $notification): void
     {
         $project = config('services.fcm.project_id');
@@ -45,14 +67,37 @@ class FcmPushChannel
         defer(fn () => $this->deliver($tenant, $project, $path, $tokens, $payload));
     }
 
-    private function accessToken(string $path): string
+    /**
+     * The service account key: a file path, or the key's JSON text itself (as
+     * pasted into a hosting dashboard's environment variable).
+     *
+     * @return array<string, mixed>
+     */
+    private function account(string $credentials): array
     {
-        $json = is_readable($path) ? file_get_contents($path) : false;
+        $credentials = trim($credentials);
+        $json = str_starts_with($credentials, '{') ? $credentials : (is_readable($credentials) ? file_get_contents($credentials) : false);
         if ($json === false) {
-            throw new RuntimeException('FCM service account file is unreadable.');
+            throw new RuntimeException('The service account file is missing or unreadable.');
         }
-        $account = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
-        $key = 'fcm:oauth:'.hash('sha256', $json);
+        try {
+            $account = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            throw new RuntimeException('The service account key is not valid JSON.');
+        }
+        if (! is_array($account) || ! is_string($account['client_email'] ?? null) || ! is_string($account['private_key'] ?? null)) {
+            throw new RuntimeException('The service account key has no client_email or private_key.');
+        }
+        // A key pasted with its line breaks written as "\n" still works.
+        $account['private_key'] = str_replace('\\n', "\n", $account['private_key']);
+
+        return $account;
+    }
+
+    private function accessToken(string $credentials): string
+    {
+        $account = $this->account($credentials);
+        $key = 'fcm:oauth:'.hash('sha256', $account['client_email'].$account['private_key']);
 
         return Cache::remember($key, now()->addMinutes(50), function () use ($account) {
             $now = time();
@@ -70,7 +115,8 @@ class FcmPushChannel
             ]);
             $token = $response->json('access_token');
             if (! $response->successful() || ! is_string($token) || $token === '') {
-                throw new RuntimeException('FCM OAuth token request failed.');
+                // Google's error code (e.g. invalid_grant: the key was deleted or the clock is off) is not secret.
+                throw new RuntimeException(sprintf('Google refused the key (%d %s).', $response->status(), (string) $response->json('error', 'no error code')));
             }
 
             return $token;
@@ -83,7 +129,7 @@ class FcmPushChannel
         try {
             $accessToken = $this->accessToken($path);
         } catch (Throwable $e) {
-            Log::warning('FCM authentication failed', ['exception' => $e::class]);
+            Log::warning('FCM authentication failed', ['reason' => $e->getMessage()]);
             $this->count($tenant, 0, count($tokens), 0);
 
             return;

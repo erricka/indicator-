@@ -1,0 +1,72 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/components/ui/AppText';
+import { Button, TONE } from '@/components/ui/kit';
+import { tr } from '@/lib/i18n';
+import { alertPermission, allowAlerts, registerForPush, type AlertPermission } from '@/lib/push';
+
+// "Later" hides the card until the app is opened again.
+let hiddenUntilRestart = false;
+
+/**
+ * "Turn on notifications": shown while the phone does not let the app show
+ * notifications. One tap asks the phone, or opens the app's settings once the
+ * phone has stopped asking; when it is on, the phone is connected to the server.
+ */
+export function AllowAlertsCard() {
+  const [permission, setPermission] = useState<AlertPermission | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [hidden, setHidden] = useState(hiddenUntilRestart);
+
+  const apply = useCallback((now: AlertPermission) => {
+    setPermission((before) => {
+      // Turned on in the phone's settings: connect to the server now.
+      if (now === 'granted' && before !== null && before !== 'granted') registerForPush().catch(() => undefined);
+      return now;
+    });
+  }, []);
+
+  useEffect(() => {
+    const check = () => alertPermission().catch((): AlertPermission => 'unsupported').then(apply);
+    void check();
+    const sub = AppState.addEventListener('change', (next) => next === 'active' && void check());
+    return () => sub.remove();
+  }, [apply]);
+
+  if (hidden || permission === null || permission === 'granted' || permission === 'unsupported') return null;
+  const turnOn = async () => {
+    setBusy(true);
+    try {
+      setPermission(await allowAlerts());
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={styles.box}>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Ionicons name="notifications-outline" size={22} color={TONE.amber.fg} />
+        <View style={{ flex: 1 }}>
+          <AppText weight="semibold" color={TONE.amber.fg}>{tr('Turn on notifications')}</AppText>
+          <AppText variant="caption" color={TONE.amber.fg}>
+            {permission === 'blocked'
+              ? tr('Notifications are off for this app. Tap below, open Notifications and turn them on.')
+              : tr('Get leave decisions, approvals, reminders and announcements on your phone screen.')}
+          </AppText>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+        <Button title={permission === 'blocked' ? tr('Open settings') : tr('Allow notifications')} icon="notifications" size="sm" loading={busy} onPress={() => void turnOn()} style={{ flex: 1 }} />
+        <Pressable onPress={() => { hiddenUntilRestart = true; setHidden(true); }} hitSlop={8}>
+          <AppText variant="label" weight="medium" color={TONE.amber.fg}>{tr('Later')}</AppText>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { padding: 14, borderRadius: 14, backgroundColor: TONE.amber.bg, marginBottom: 12 },
+});

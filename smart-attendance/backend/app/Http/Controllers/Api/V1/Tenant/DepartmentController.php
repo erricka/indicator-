@@ -8,10 +8,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\DepartmentShift;
 use App\Models\ShiftVersion;
+use App\Models\User;
 use App\Services\AuditTrail;
+use App\Services\EmploymentHistory;
 use App\Services\TenantSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -82,12 +85,24 @@ class DepartmentController extends Controller
         }
     }
 
-    public function destroy(Department $department): JsonResponse
+    /**
+     * Removes a unit. Its people and sub-units move to `move_to` (default: the unit
+     * it sits under; people at the top level end up in no unit), so nobody is lost.
+     */
+    public function destroy(Request $request, Department $department, EmploymentHistory $history): JsonResponse
     {
-        if ($department->members()->exists() || $department->children()->exists()) {
-            throw new ApiException('NOT_EMPTY', 'Move its people and sub-units first.', 409);
+        $data = $request->validate(['move_to' => ['nullable', 'integer', Rule::exists('tenant.departments', 'id')]]);
+        $target = $request->has('move_to') ? ($data['move_to'] ?? null) : $department->parent_id;
+        if ($target !== null && in_array($target, Department::descendantIdsOf([$department->id]), true)) {
+            throw new ApiException('INVALID_PARENT', 'Choose a unit outside the one being removed.');
         }
-        $department->delete();
+
+        DB::connection('tenant')->transaction(function () use ($department, $target, $history) {
+            $people = $department->members()->get();
+            $history->using(null, 'Unit removed: '.$department->name, fn () => $people->each(fn (User $u) => $u->update(['department_id' => $target])));
+            $department->children()->update(['parent_id' => $target]);
+            $department->delete();
+        });
 
         return response()->json(null, 204);
     }

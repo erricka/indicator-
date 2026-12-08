@@ -25,6 +25,7 @@ export function StructurePage() {
   const departments = useDepartments();
   const people = usePeople();
   const [editing, setEditing] = useState<Partial<Department> | null>(null);
+  const [removing, setRemoving] = useState<Department | null>(null);
   const tree = useMemo(() => {
     const all = departments.data ?? [];
     const ids = new Set(all.map((d) => d.id));
@@ -47,7 +48,7 @@ export function StructurePage() {
       <div className="grid gap-4 px-4 sm:px-6 xl:grid-cols-[1fr_340px]">
         <Card className="p-3 sm:p-4">
           {roots.length === 0 && !departments.isLoading && <Empty icon={<Network className="size-5" />} title={tr('No structure yet')} body={tr('Start with your head office, then add departments under it.')} />}
-          {roots.map((d) => <Node key={d.id} d={d} depth={0} tree={tree} people={people.data ?? []} onEdit={setEditing} onAdd={(parent) => setEditing({ parent_id: parent.id, kind: parent.kind === 'branch' ? 'department' : 'team' })} />)}
+          {roots.map((d) => <Node key={d.id} d={d} depth={0} tree={tree} people={people.data ?? []} onEdit={setEditing} onAdd={(parent) => setEditing({ parent_id: parent.id, kind: parent.kind === 'branch' ? 'department' : 'team' })} onRemove={setRemoving} />)}
         </Card>
         <div className="space-y-4">
         <Card className="h-fit p-5">
@@ -79,14 +80,15 @@ export function StructurePage() {
         )}
         </div>
       </div>
-      {editing && <UnitModal unit={editing} all={tree.all} onClose={() => setEditing(null)} />}
+      {editing && <UnitModal unit={editing} all={tree.all} onClose={() => setEditing(null)} onRemove={(d) => { setEditing(null); setRemoving(d); }} />}
+      {removing && <RemoveUnitModal unit={removing} all={tree.all} people={tree.members(removing.id).length} onClose={() => setRemoving(null)} />}
     </div>
   );
 }
 
 type Tree = { children: (id: number | null) => Department[]; members: (id: number) => Employee[]; total: (id: number) => number };
 
-function Node({ d, depth, tree, people, onEdit, onAdd }: { d: Department; depth: number; tree: Tree; people: Employee[]; onEdit: (d: Department) => void; onAdd: (d: Department) => void }) {
+function Node({ d, depth, tree, people, onEdit, onAdd, onRemove }: { d: Department; depth: number; tree: Tree; people: Employee[]; onEdit: (d: Department) => void; onAdd: (d: Department) => void; onRemove: (d: Department) => void }) {
   const [open, setOpen] = useState(true);
   const [showPeople, setShowPeople] = useState(false);
   const kids = tree.children(d.id);
@@ -124,9 +126,10 @@ function Node({ d, depth, tree, people, onEdit, onAdd }: { d: Department; depth:
           ) : (
             <span className="text-xs text-muted">{tr('No head — approvals go up')}</span>
           )}
-          <div className="flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
-            <button onClick={() => onAdd(d)} className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink" title={tr('Add sub-unit')}><Plus className="size-4" /></button>
-            <button onClick={() => onEdit(d)} className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink" title={tr('Edit')}><Pencil className="size-4" /></button>
+          <div className="flex gap-1">
+            <button onClick={() => onAdd(d)} className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink" title={tr('Add sub-unit')} aria-label={tr('Add sub-unit')}><Plus className="size-4" /></button>
+            <button onClick={() => onEdit(d)} className="rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink" title={tr('Edit')} aria-label={tr('Edit')}><Pencil className="size-4" /></button>
+            <button onClick={() => onRemove(d)} className="rounded-lg p-2 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/15" title={tr('Delete')} aria-label={tr('Delete')}><Trash2 className="size-4" /></button>
           </div>
         </div>
         {showPeople && (
@@ -147,12 +150,12 @@ function Node({ d, depth, tree, people, onEdit, onAdd }: { d: Department; depth:
           </div>
         )}
       </div>
-      {open && kids.map((k) => <Node key={k.id} d={k} depth={depth + 1} tree={tree} people={people} onEdit={onEdit} onAdd={onAdd} />)}
+      {open && kids.map((k) => <Node key={k.id} d={k} depth={depth + 1} tree={tree} people={people} onEdit={onEdit} onAdd={onAdd} onRemove={onRemove} />)}
     </div>
   );
 }
 
-function UnitModal({ unit, all, onClose }: { unit: Partial<Department>; all: Department[]; onClose: () => void }) {
+function UnitModal({ unit, all, onClose, onRemove }: { unit: Partial<Department>; all: Department[]; onClose: () => void; onRemove: (d: Department) => void }) {
   const shifts = useShifts();
   const sites = useSites();
   const people = usePeople();
@@ -168,7 +171,6 @@ function UnitModal({ unit, all, onClose }: { unit: Partial<Department>; all: Dep
     default_shift_id: form.default_shift_id ? Number(form.default_shift_id) : null, ...(shiftChanged ? { effective_from: shiftFrom } : {}),
   });
   const save = useAction(() => api(unit.id ? `/departments/${unit.id}` : '/departments', { method: unit.id ? 'PATCH' : 'POST', body: body() }), { success: tr('Structure saved.'), invalidate: [['departments'], ['grid'], ['monthly'], ['daily'], ['dashboard']], onSuccess: onClose });
-  const remove = useAction(() => api(`/departments/${unit.id}`, { method: 'DELETE' }), { success: tr('Unit removed.'), invalidate: [['departments']], onSuccess: onClose });
   const descendants = (id: number): number[] => all.filter((d) => d.parent_id === id).flatMap((d) => [d.id, ...descendants(d.id)]);
   const blocked = unit.id ? [unit.id, ...descendants(unit.id)] : [];
 
@@ -179,7 +181,7 @@ function UnitModal({ unit, all, onClose }: { unit: Partial<Department>; all: Dep
       title={unit.id ? tr('Edit {name}', { name: unit.name ?? '' }) : tr('Add unit')}
       footer={
         <>
-          {unit.id && <Button variant="ghost" className="mr-auto text-red-600" icon={<Trash2 className="size-4" />} loading={remove.isPending} onClick={() => confirm(tr('Remove this unit? People in it keep their accounts.')) && remove.mutate(undefined)}>{tr('Remove')}</Button>}
+          {unit.id && <Button variant="ghost" className="mr-auto text-red-600" icon={<Trash2 className="size-4" />} onClick={() => onRemove(unit as Department)}>{tr('Delete')}</Button>}
           <Button onClick={onClose}>{tr('Cancel')}</Button>
           <Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>{tr('Save')}</Button>
         </>
@@ -226,6 +228,45 @@ function UnitModal({ unit, all, onClose }: { unit: Partial<Department>; all: Dep
           </div>
         )}
       </div>
+    </Modal>
+  );
+}
+
+/** Deletes a unit; its people and sub-units move to the unit above it, or one the admin picks. */
+function RemoveUnitModal({ unit, all, people, onClose }: { unit: Department; all: Department[]; people: number; onClose: () => void }) {
+  const descendants = (id: number): number[] => all.filter((d) => d.parent_id === id).flatMap((d) => [d.id, ...descendants(d.id)]);
+  const blocked = [unit.id, ...descendants(unit.id)];
+  const subUnits = all.filter((d) => d.parent_id === unit.id).length;
+  const [moveTo, setMoveTo] = useState(unit.parent_id && !blocked.includes(unit.parent_id) ? String(unit.parent_id) : '');
+  const remove = useAction(() => api(`/departments/${unit.id}`, { method: 'DELETE', body: { move_to: moveTo ? Number(moveTo) : null } }), {
+    success: tr('Unit deleted.'), invalidate: [['departments'], ['employees'], ['grid'], ['monthly'], ['daily'], ['dashboard']], onSuccess: onClose,
+  });
+  const empty = people === 0 && subUnits === 0;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={tr('Delete {name}?', { name: unit.name })}
+      footer={
+        <>
+          <Button onClick={onClose}>{tr('Cancel')}</Button>
+          <Button variant="danger" icon={<Trash2 className="size-4" />} loading={remove.isPending} onClick={() => remove.mutate(undefined)}>{tr('Delete unit')}</Button>
+        </>
+      }
+    >
+      {empty ? (
+        <p className="text-sm text-muted">{tr('Nobody is in this unit and it has no sub-units. It is removed from the structure.')}</p>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-muted">{tr('{people} people and {units} sub-units are in this unit. They move to the unit you choose; nobody loses their account or attendance.', { people, units: subUnits })}</p>
+          <Field label={tr('Move them to')}>
+            <Select value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+              <option value="">{tr('— No unit (top level) —')}</option>
+              {all.filter((d) => !blocked.includes(d.id)).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </Select>
+          </Field>
+        </div>
+      )}
     </Modal>
   );
 }

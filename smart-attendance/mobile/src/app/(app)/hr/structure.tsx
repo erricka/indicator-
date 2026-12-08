@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
-import { Card, Chip, Empty, IconTile, Screen } from '@/components/ui/kit';
+import { Button, Card, Chip, Empty, IconTile, Screen } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { tr } from '@/lib/i18n';
 import { colors } from '@/theme';
 
@@ -49,8 +50,8 @@ function PersonRow({ p }: { p: Person }) {
 
 /**
  * Admins: the company structure (departments and units), who heads each one and
- * who is in it, from the same staff records as the Employees list. Changes are
- * made on the website.
+ * who is in it, from the same staff records as the Employees list. Admins add,
+ * edit and delete units here too.
  */
 export default function StructureScreen() {
   const units = useQuery({ queryKey: ['departments'], queryFn: () => api<{ data: Unit[] }>('/departments').then((r) => r.data) });
@@ -62,12 +63,16 @@ export default function StructureScreen() {
   const total = (id: number): number => members(id).length + all.filter((u) => u.parent_id === id).reduce((a, u) => a + total(u.id), 0);
   const unplaced = (people.data ?? []).filter((p) => p.department_id === null);
   const refresh = () => void Promise.all([units.refetch(), people.refetch()]);
+  const { can } = useAuth();
+  const canEdit = can('settings.manage');
+  const editUnit = (params: { id?: string; parent?: string }) => router.push({ pathname: '/hr/unit' as never, params } as never);
 
   return (
     <Screen title={tr('Structure')} back refreshControl={<RefreshControl refreshing={units.isRefetching || people.isRefetching} onRefresh={refresh} />}>
       <AppText muted style={{ marginBottom: 14 }}>
-        {tr('Departments and units, with who heads each one. Add or change units on the website under Company → Structure.')} {tr('Tap a unit to see who is in it.')}
+        {tr('Departments and units, with who heads each one.')} {tr('Tap a unit to see who is in it.')}
       </AppText>
+      {canEdit && <Button title={tr('Add unit')} icon="add" variant="secondary" onPress={() => editUnit({ parent: rows[0] ? String(rows[0].unit.id) : undefined })} style={{ marginBottom: 14 }} />}
       {units.isSuccess && rows.length === 0 && <Empty icon="git-network-outline" title={tr('No departments yet')} />}
       <View style={{ gap: 10 }}>
         {rows.map(({ unit, depth }) => {
@@ -93,6 +98,12 @@ export default function StructureScreen() {
                 <View style={styles.people}>
                   {here.length === 0 && <AppText variant="caption" muted>{tr('Nobody in this unit itself.')}</AppText>}
                   {here.map((p) => <PersonRow key={p.id} p={p} />)}
+                  {canEdit && (
+                    <View style={styles.actions}>
+                      <Button title={tr('Edit')} icon="create-outline" size="sm" variant="secondary" onPress={() => editUnit({ id: String(unit.id) })} style={{ flex: 1 }} />
+                      <Button title={tr('Add sub-unit')} icon="add" size="sm" variant="secondary" onPress={() => editUnit({ parent: String(unit.id) })} style={{ flex: 1 }} />
+                    </View>
+                  )}
                 </View>
               )}
             </Card>
@@ -115,4 +126,5 @@ const styles = StyleSheet.create({
   people: { marginTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 4 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   warn: { borderWidth: 1, borderColor: '#F2C46D' },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 10 },
 });

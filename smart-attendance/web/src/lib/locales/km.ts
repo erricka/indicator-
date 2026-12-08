@@ -1073,4 +1073,11 @@ export const km: Record<string, string> = {
   "Your role is now {role}. The screens have been updated.": "តួនាទីរបស់អ្នកឥឡូវជា {role}។ អេក្រង់ត្រូវបានធ្វើបច្ចុប្បន្នភាព។",
   "Your access has changed. The screens have been updated.": "សិទ្ធិរបស់អ្នកបានផ្លាស់ប្តូរ។ អេក្រង់ត្រូវបានធ្វើបច្ចុប្បន្នភាព។",
   "They stay signed in: their screens switch to the new role within a few seconds.": "ពួកគេនៅតែចូលប្រើ៖ អេក្រង់របស់ពួកគេប្តូរទៅតួនាទីថ្មីក្នុងរយៈពេលប៉ុន្មានវិនាទី។",
+  "Delete unit": "លុបផ្នែក",
+  "Delete {name}?": "លុប {name}?",
+  "Move them to": "ផ្លាស់ពួកគេទៅ",
+  "Nobody is in this unit and it has no sub-units. It is removed from the structure.": "គ្មាននរណាម្នាក់នៅក្នុងផ្នែកនេះ ហើយវាគ្មានផ្នែករងទេ។ វានឹងត្រូវដកចេញពីរចនាសម្ព័ន្ធ។",
+  "Unit deleted.": "បានលុបផ្នែក។",
+  "{people} people and {units} sub-units are in this unit. They move to the unit you choose; nobody loses their account or attendance.": "មានមនុស្ស {people} នាក់ និងផ្នែករង {units} នៅក្នុងផ្នែកនេះ។ ពួកគេនឹងផ្លាស់ទៅផ្នែកដែលអ្នកជ្រើស គ្មាននរណាម្នាក់បាត់គណនី ឬវត្តមានទេ។",
+  "— No unit (top level) —": "— គ្មានផ្នែក (កម្រិតកំពូល) —",
 };

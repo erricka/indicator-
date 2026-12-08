@@ -16,7 +16,9 @@ use App\Models\Timetable;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class RequestWorkflowTest extends TestCase
@@ -266,6 +268,31 @@ class RequestWorkflowTest extends TestCase
             && $request['message']['data']['screen'] === 'notifications');
         Http::assertSentCount(2);
         $this->assertFalse(DeviceToken::query()->where('token', $token)->exists());
+    }
+
+    public function test_the_phone_learns_whether_push_works_and_the_key_may_be_pasted_as_text(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $token = 'example:'.str_repeat('b', 45);
+        $register = fn () => $this->actingAsTenantUser($staff)->postJson('/api/v1/devices', ['token' => $token, 'platform' => 'android'])->assertOk();
+
+        // No Firebase: the app shows notifications itself.
+        $register()->assertJsonPath('push', false);
+
+        // The key's JSON pasted into the variable, its line breaks written as "\n".
+        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $key);
+        $pasted = json_encode(['client_email' => 'firebase@example.test', 'private_key' => str_replace("\n", '\\n', $key)], JSON_THROW_ON_ERROR);
+        config(['services.fcm.project_id' => 'attendance-test', 'services.fcm.credentials' => $pasted]);
+        Http::fake(['https://oauth2.googleapis.com/token' => Http::sequence()
+            ->push(['access_token' => 'test-access-token'])
+            ->push(['error' => 'invalid_grant'], 400)]);
+        $register()->assertJsonPath('push', true);
+
+        // Google refuses the key: the phone is told, and the reason is logged.
+        Cache::flush();
+        Log::spy();
+        $register()->assertJsonPath('push', false);
+        Log::shouldHaveReceived('warning')->with('FCM authentication failed', ['reason' => 'Google refused the key (400 invalid_grant).']);
     }
 
     public function test_devices_expo_reports_as_gone_are_removed(): void
