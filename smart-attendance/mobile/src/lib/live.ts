@@ -13,8 +13,9 @@ export const LIVE_REFRESH_MS = 10_000;
 export const SLOW_REFRESH_MS = 60_000;
 
 /** Not polled: lists that rarely change and the app-update check. */
-const NOT_POLLED = new Set(['app-latest', 'departments', 'leave-types', 'correction-types', 'timetables', 'holidays', 'approver']);
-const SLOW = new Set(['grid']);
+const NOT_POLLED = new Set(['app-latest', 'leave-types', 'correction-types', 'timetables', 'holidays', 'approver']);
+// Departments carry head counts that change when someone is added or removed.
+const SLOW = new Set(['grid', 'departments']);
 
 /** The default refresh interval for every query; a query can still set its own. */
 export function refreshInterval(query: Query): number | false {

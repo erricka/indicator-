@@ -17,10 +17,11 @@ export const SLOW_REFRESH_MS = 60_000;
  * search-as-you-type.
  */
 const NOT_POLLED = new Set([
-  'me', 'departments', 'shifts', 'timetables', 'locations', 'leave-types', 'correction-types', 'holidays',
+  'me', 'shifts', 'timetables', 'locations', 'leave-types', 'correction-types', 'holidays',
   'settings', 'tenant', 'invite', 'site-qr', 'quick-people', 'leave-approver',
 ]);
-const SLOW = new Set(['monthly', 'daily', 'sheets', 'grid', 'trend', 'my-grid', 'my-monthly', 'audit-log', 'audits', 'tenant-activity', 'monitoring']);
+// Departments carry head counts that change when someone is added or removed.
+const SLOW = new Set(['departments', 'monthly', 'daily', 'sheets', 'grid', 'trend', 'my-grid', 'my-monthly', 'audit-log', 'audits', 'tenant-activity', 'monitoring']);
 
 /** The default refresh interval for every query; a query can still set its own. */
 export function refreshInterval(query: Query): number | false {
