@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\TokenRequest;
 use App\Http\Resources\TenantResource;
 use App\Http\Resources\UserResource;
+use App\Models\SignIn;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\User;
@@ -18,11 +19,12 @@ use App\Services\PhoneCheck;
 use App\Services\ProfilePhoto;
 use App\Services\SignInInvites;
 use App\Support\PhoneNumber;
+use App\Support\UserAgent;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -256,7 +258,9 @@ class AuthController extends Controller
             return response()->json(['error' => 'account_disabled', 'message' => __('Your account is disabled. Contact HR.')], 403);
         }
 
-        if ($this->phoneCheck->required($user)) {
+        // Computers sign in without the texted code: they can never clock in (the session
+        // stays a computer's for good), so the code is only asked on phones.
+        if (UserAgent::device($client, $request->userAgent()) !== 'computer' && $this->phoneCheck->required($user)) {
             $deviceHash = null;
             if ($client === 'app') {
                 $deviceId = (string) $request->input('device_id', '');
@@ -332,8 +336,14 @@ class AuthController extends Controller
     private function signedIn(Request $request, Tenant $tenant, User $user, ?string $client, ?string $deviceHash): JsonResponse
     {
         $user->forceFill(['last_login_at' => now()])->save();
+        // Remember where the sign-in came from and whether it was a phone or a computer.
+        $device = UserAgent::device($client, $request->userAgent());
+        SignIn::query()->create([
+            'user_id' => $user->id, 'client' => $client, 'device' => $device, 'ip' => $request->ip(),
+            'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
+        ]);
 
-        return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), null, $deviceHash) + [
+        return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), null, $deviceHash, $device) + [
             'user' => new UserResource($user->load('department')),
             'tenant' => new TenantResource($tenant),
         ]);
@@ -374,7 +384,10 @@ class AuthController extends Controller
             default => 'web',
         };
 
-        return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), $record->family_id, $deviceHash));
+        // The session keeps the device kind it began with (older sessions: judged now).
+        $device = $record->device ?? UserAgent::device($client, $request->userAgent());
+
+        return response()->json($this->tokens->forTenantUser($tenant, $user, $client, $request->ip(), $request->userAgent(), $record->family_id, $deviceHash, $device));
     }
 
     /**

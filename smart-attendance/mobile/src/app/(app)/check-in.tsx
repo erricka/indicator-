@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AttendanceMap } from '@/components/attendance/AttendanceMap';
 import { appendPhotoFile, pickPhoto, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
-import { Banner, Button, Input, Segmented, Sheet } from '@/components/ui/kit';
+import { Banner, Button, Empty, Input, Screen, Segmented, Sheet } from '@/components/ui/kit';
 import { useNow } from '@/hooks/useNow';
 import { api, ApiError } from '@/lib/api/client';
 import { directUploads, uploadFile } from '@/lib/api/upload';
@@ -23,6 +23,7 @@ import { formatDistance, measureAll } from '@/lib/geo/geofence';
 import { useLiveLocation } from '@/lib/location/useLiveLocation';
 import { scanBus } from '@/lib/scan';
 import { colors, shadow } from '@/theme';
+import { isComputer } from '@/lib/device/isComputer';
 import { tr } from '@/lib/i18n';
 import { goBack } from '@/lib/nav';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -42,9 +43,22 @@ function toAreas(today: Today): AllowedArea[] {
   });
 }
 
-/** Clocking in works in the installed app and in any browser (phone or computer). */
+/** On a computer, explain that checking in is done on a phone. */
+function UseYourPhone() {
+  return (
+    <Screen title={tr('Check in')} back>
+      <Empty
+        icon="phone-portrait-outline"
+        title={tr('Use your phone to check in')}
+        body={tr('Check in and out from your phone. It cannot be done on a computer.')}
+      />
+    </Screen>
+  );
+}
+
+/** The installed app and a phone's browser can clock in; a computer cannot (the server refuses it too). */
 export default function CheckInScreen() {
-  return <CheckInFlow />;
+  return isComputer() ? <UseYourPhone /> : <CheckInFlow />;
 }
 
 function CheckInFlow() {

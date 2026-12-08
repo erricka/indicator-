@@ -14,6 +14,7 @@ use App\Models\AttendanceCorrection;
 use App\Models\EmploymentRecord;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
+use App\Models\SignIn;
 use App\Models\User;
 use App\Services\ApprovalWorkflow;
 use App\Services\AuditTrail;
@@ -60,6 +61,23 @@ class EmployeeController extends Controller
         $this->authorizeView($request->user(), $employee);
 
         return new UserResource($employee->load('department', 'locations:id,name'));
+    }
+
+    /**
+     * The person's latest sign-ins: when, from which IP address, phone or computer.
+     * Visible to the same people who see their contact details.
+     */
+    public function signIns(Request $request, User $employee): JsonResponse
+    {
+        $this->authorizeView($request->user(), $employee);
+        $rows = SignIn::query()->where('user_id', $employee->id)->latest('created_at')->latest('id')->limit(10)->get();
+
+        return response()->json(['data' => $rows->map(fn (SignIn $s) => [
+            'at' => $s->created_at?->toIso8601String(),
+            'device' => $s->device,
+            'app' => $s->client === 'app',
+            'ip' => $s->ip,
+        ])->values()]);
     }
 
     public function store(SaveEmployeeRequest $request, LeaveService $leave): JsonResponse

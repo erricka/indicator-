@@ -8,6 +8,15 @@ namespace App\Support;
  */
 class UserAgent
 {
+    /**
+     * "phone" or "computer". The installed phone app is always a phone; a browser is
+     * judged by its User-Agent (phones and tablets that ask for the mobile site count as phones).
+     */
+    public static function device(?string $client, ?string $userAgent): string
+    {
+        return $client !== 'app' && self::isComputer($userAgent) ? 'computer' : 'phone';
+    }
+
     public static function isComputer(?string $userAgent): bool
     {
         $ua = (string) $userAgent;

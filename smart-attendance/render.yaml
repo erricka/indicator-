@@ -57,9 +57,10 @@ services:
       - key: TRUSTED_PROXIES
         value: "*"
       # Phone check: once texts can be sent (SMS_DRIVER=plasgate with PLASGATE_PRIVATE_KEY,
-      # PLASGATE_SECRET and PLASGATE_SENDER, added in the dashboard), every sign-in (phone
-      # app and website) asks for the registered phone number, then a texted code that can
-      # only be pasted or filled in by the phone. Without all of them the check is off.
+      # PLASGATE_SECRET and PLASGATE_SENDER, added in the dashboard), every sign-in on a phone
+      # asks for the registered phone number, then a texted code that can only be pasted or
+      # filled in by the phone. Computers skip the code and can never clock in.
+      # Without all of the settings the check is off.
       # The demo company has made-up numbers, so it is skipped.
       - key: PHONE_CHECK_SKIP_COMPANIES
         value: demo

@@ -88,6 +88,7 @@ Route::middleware('permission:staff.create,staff.manage,checkin.control,reports.
     Route::get('dashboard', [ReportController::class, 'dashboard'])->name('dashboard');
     Route::get('employees', [EmployeeController::class, 'index'])->name('employees.index');
     Route::get('employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
+    Route::get('employees/{employee}/sign-ins', [EmployeeController::class, 'signIns'])->name('employees.sign-ins');
     Route::get('employees/{employee}/invite', [TeamController::class, 'invite'])->name('employees.invite');
     Route::get('employees/{employee}/history', [EmployeeController::class, 'history'])->name('employees.history');
 });

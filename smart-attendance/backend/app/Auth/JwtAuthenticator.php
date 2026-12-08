@@ -52,6 +52,8 @@ class JwtAuthenticator
         $request->attributes->set('phone_verified', (bool) ($claims->pv ?? false));
         // "app" for the installed phone app, "web" for the website (or the phone app opened in a browser).
         $request->attributes->set('client', $claims->cl ?? null);
+        // "phone" or "computer": the kind of device the session was signed in on.
+        $request->attributes->set('device', $claims->dv ?? null);
 
         return User::query()->active()->find($claims->sub);
     }

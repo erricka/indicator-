@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PhotoPicker } from '@/components/PhotoPicker';
 import { JobHistory, RecordChanges } from '@/components/JobHistory';
-import { Copy, KeyRound, Mail, Pencil, Phone, QrCode, Search, UserPlus, Users } from 'lucide-react';
+import { Copy, KeyRound, Mail, Monitor, Pencil, Phone, QrCode, Search, Smartphone, UserPlus, Users } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
@@ -11,7 +11,7 @@ import { useAuth, useTenantUser } from '@/lib/auth';
 import { fmt, iso } from '@/lib/format';
 import { errorText, fieldError, useAction, useDebounced, useDepartments, useShifts, useSites } from '@/lib/hooks';
 import type { Employee, Role } from '@/lib/types';
-import { tr } from '@/lib/i18n';
+import { formatDate, tr } from '@/lib/i18n';
 
 const ROLE_TONE = { admin: 'blue', supervisor: 'teal', staff: 'gray' } as const;
 
@@ -145,7 +145,36 @@ function ContactCard({ employee: e }: { employee: Employee }) {
         {row(tr('Department'), e.department?.name ?? '—')}
         {row(tr('Position'), e.position ?? '—')}
       </dl>
+      <SignIns employeeId={e.id} />
     </section>
+  );
+}
+
+type SignInRow = { at: string; device: 'phone' | 'computer'; app: boolean; ip: string | null };
+
+/** The person's latest sign-ins: when, phone or computer, and the IP address. */
+function SignIns({ employeeId }: { employeeId: number }) {
+  const q = useQuery({ queryKey: ['employee-sign-ins', employeeId], queryFn: () => api<{ data: SignInRow[] }>(`/employees/${employeeId}/sign-ins`).then((r) => r.data) });
+  if (!q.data) return null;
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      <div className="mb-2 text-xs text-muted">{tr('Recent sign-ins')}</div>
+      {q.data.length === 0 ? (
+        <div className="text-[13px] text-muted">{tr('No sign-ins recorded yet.')}</div>
+      ) : (
+        <ul className="space-y-1.5">
+          {q.data.slice(0, 5).map((s, i) => (
+            <li key={i} className="flex items-center gap-2 text-[13px]">
+              {s.device === 'computer' ? <Monitor className="size-3.5 shrink-0 text-amber-600" /> : <Smartphone className="size-3.5 shrink-0 text-emerald-600" />}
+              <span className="font-medium text-ink">{s.device === 'computer' ? tr('Computer') : s.app ? tr('Phone app') : tr('Phone browser')}</span>
+              <span className="truncate text-muted">· {s.ip ?? '—'}</span>
+              <span className="ml-auto shrink-0 text-muted">{formatDate(new Date(s.at), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-[12px] text-muted">{tr('Computers can sign in but cannot clock in.')}</p>
+    </div>
   );
 }
 
@@ -243,7 +272,7 @@ function EmployeeDrawer({ employee, onClose, onCreated }: { employee: Employee |
           <Field label={tr('Full name')} error={err('name')}><Input value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!!employee && !isManager} /></Field>
           <Field label={tr('Employee ID')} error={err('employee_code')} hint={tr('Used to sign in.')}><Input value={form.employee_code} onChange={(e) => set('employee_code', e.target.value)} disabled={!!employee && !isManager} placeholder="KH-0300" /></Field>
           <Field label={tr('Email')} error={err('email')}><Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} disabled={!!employee && !isManager} /></Field>
-          <Field label={tr('Phone number')} error={err('phone')} hint={tr('Required. Each sign-in sends a code to this number.')}><Input type="tel" required value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="012 345 678" /></Field>
+          <Field label={tr('Phone number')} error={err('phone')} hint={tr('Required. Each sign-in on a phone sends a code to this number.')}><Input type="tel" required value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="012 345 678" /></Field>
           <Field label={tr('Department')} error={err('department_id')}>
             <Select value={form.department_id} onChange={(e) => set('department_id', e.target.value)} disabled={!!employee && !isManager}>
               <option value="">—</option>
