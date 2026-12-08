@@ -29,7 +29,6 @@ class SaveEmployeeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone.required' => __('Enter the staff member\'s phone number. Their first sign-in on a phone needs it.'),
             'phone.regex' => __('Enter a valid phone number, e.g. 012 345 678.'),
             'phone.unique' => __('This phone number is already on another staff member\'s profile.'),
         ];
@@ -47,8 +46,8 @@ class SaveEmployeeRequest extends FormRequest
             'employee_code' => [$required, 'string', 'max:40', Rule::unique('tenant.users', 'employee_code')->ignore($id)],
             'name' => [$required, 'string', 'max:150'],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('tenant.users', 'email')->ignore($id)],
-            // Required: the phone app's first sign-in on a phone texts a code to this number.
-            'phone' => [$required, 'string', 'max:40', 'regex:/^\+[0-9]{8,15}$/', Rule::unique('tenant.users', 'phone')->ignore($id)->where('status', 'active')->whereNull('deleted_at')],
+            // Optional: sign-in sends no texted code, so a person can be added without a number.
+            'phone' => ['nullable', 'string', 'max:40', 'regex:/^\+[0-9]{8,15}$/', Rule::unique('tenant.users', 'phone')->ignore($id)->where('status', 'active')->whereNull('deleted_at')],
             'password' => [$id ? 'nullable' : 'nullable', 'string', Password::min(8)],
             'role' => ['sometimes', new Enum(Role::class)],
             'department_id' => ['nullable', 'integer', Rule::exists('tenant.departments', 'id')],

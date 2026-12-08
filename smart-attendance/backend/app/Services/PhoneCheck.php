@@ -74,7 +74,7 @@ class PhoneCheck
     public function trusted(User $user, string $deviceHash): ?TrustedDevice
     {
         $device = TrustedDevice::query()->where('user_id', $user->id)->where('device_hash', $deviceHash)->first();
-        if ($device === null || $device->phone !== PhoneNumber::normalize($user->phone)) {
+        if ($device === null || $device->phone !== (PhoneNumber::normalize($user->phone) ?? '')) {
             return null;
         }
         $device->forceFill(['last_used_at' => now()])->save();
@@ -202,7 +202,8 @@ class PhoneCheck
         }
         TrustedDevice::query()->updateOrCreate(
             ['user_id' => $user->id, 'device_hash' => $deviceHash],
-            ['platform' => $platform, 'phone' => PhoneNumber::normalize($user->phone), 'verified_at' => now(), 'last_used_at' => now()],
+            // A person without a number on their profile (allowed since sign-in texts no code) is stored as ''.
+            ['platform' => $platform, 'phone' => PhoneNumber::normalize($user->phone) ?? '', 'verified_at' => now(), 'last_used_at' => now()],
         );
     }
 

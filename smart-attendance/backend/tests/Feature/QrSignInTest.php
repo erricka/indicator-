@@ -121,6 +121,20 @@ class QrSignInTest extends TestCase
         $this->withToken($browser->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())->assertJsonMissing(['error' => 'PHONE_CHECK_REQUIRED']);
     }
 
+    public function test_staff_without_a_phone_number_sign_in_with_the_qr_code(): void
+    {
+        // Even with texted codes switched back on, the QR code needs no number on the profile.
+        config(['services.phone_check.enabled' => true]);
+        $this->at('2026-12-02 07:55');
+        ['admin' => $admin, 'staff' => $staff] = $this->company();
+        $staff->update(['phone' => null]);
+
+        $signedIn = $this->signIn($this->scan($admin, $staff))->assertOk()->assertJsonStructure(['access_token']);
+        $this->assertCount(0, $this->texts);
+        $this->withToken($signedIn->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())->assertCreated();
+        $this->signIn($this->scan($admin, $staff))->assertOk();
+    }
+
     public function test_staff_sign_in_only_with_the_qr_code_from_their_supervisor(): void
     {
         $this->app->bind(SmsGateway::class, fn () => null);

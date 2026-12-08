@@ -545,4 +545,5 @@ export const km: Record<string, string> = {
   "Scan the sign-in QR code from your supervisor": "ស្កេនកូដ QR សម្រាប់ចូលពីប្រធានរបស់អ្នក",
   "Required: the person’s own phone number.": "ចាំបាច់៖ លេខទូរស័ព្ទផ្ទាល់ខ្លួនរបស់បុគ្គលនោះ។",
   "Enter the staff member's phone number.": "សូមបញ្ចូលលេខទូរស័ព្ទរបស់បុគ្គលិក។",
+  "Optional.": "មិនចាំបាច់។",
 };

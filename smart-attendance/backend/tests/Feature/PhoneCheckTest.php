@@ -300,19 +300,20 @@ class PhoneCheckTest extends TestCase
         $this->assertCount(0, $this->texts);
     }
 
-    public function test_hr_must_give_new_staff_a_phone_number_of_their_own(): void
+    public function test_a_phone_number_is_optional_but_must_be_their_own(): void
     {
         ['admin' => $admin, 'staff' => $staff] = $this->company();
         $staff->update(['phone' => '012 345 678']);
         $api = $this->actingAsTenantUser($admin);
 
-        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0900', 'name' => 'No Phone'])
-            ->assertUnprocessable()->assertJsonValidationErrors('phone');
+        // Sign-in sends no texted code, so a new person can be added without a number.
+        $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0899', 'name' => 'No Phone'])
+            ->assertCreated()->assertJsonPath('data.phone', null);
         $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0900', 'name' => 'Same Phone', 'phone' => '+855 12 345 678'])
             ->assertUnprocessable()->assertJsonValidationErrors('phone');
         $api->postJson('/api/v1/employees', ['employee_code' => 'KH-0900', 'name' => 'New Starter', 'phone' => '097 111 2222'])
             ->assertCreated()->assertJsonPath('data.phone', '+855971112222');
-        $api->patchJson("/api/v1/employees/{$staff->id}", ['phone' => ''])->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $api->patchJson("/api/v1/employees/{$staff->id}", ['phone' => 'call me'])->assertUnprocessable()->assertJsonValidationErrors('phone');
     }
 
     public function test_without_an_sms_service_every_device_clocks_in(): void
