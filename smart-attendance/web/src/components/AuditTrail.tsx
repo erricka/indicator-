@@ -83,6 +83,10 @@ export function describeAudit(e: AuditEntry): ReactNode {
     case 'announcement.sent': return parts('{actor} sent the announcement {title}', { actor, title: <b className="font-semibold text-ink">“{String(e.after?.title ?? '')}”</b> });
     case 'employee.password_changed': return parts('{actor} changed their own password', { actor });
     case 'employee.password_reset_by_code': return parts('{actor} reset their own password with an emailed code', { actor });
+    case 'company.admin_added': return parts('{actor} added {name} as an admin of {thing}', { actor, thing, name: <b className="font-semibold text-ink">{String(e.after?.name ?? '')}</b> });
+    case 'company.admin_promoted': return parts('{actor} made {name} an admin of {thing}', { actor, thing, name: <b className="font-semibold text-ink">{String(e.after?.name ?? '')}</b> });
+    case 'company.admin_demoted': return parts('{actor} changed {name} from admin to {role} in {thing}', { actor, thing, name: <b className="font-semibold text-ink">{String(e.after?.name ?? '')}</b>, role: tr(e.after?.role === 'staff' ? 'staff' : 'supervisor') });
+    case 'company.admin_removed': return parts('{actor} removed admin {name} from {thing}', { actor, thing, name: <b className="font-semibold text-ink">{String(e.after?.name ?? '')}</b> });
     case 'company.create_failed': return parts('{actor} tried to create {name}, but the setup failed', { actor, name: <b className="font-semibold text-ink">{String(e.after?.name ?? e.after?.code ?? '')}</b> });
   }
   const template: Record<string, string> = {

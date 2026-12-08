@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Central\MonitoringController;
 use App\Http\Controllers\Api\V1\Central\PlatformAuditLogController;
 use App\Http\Controllers\Api\V1\Central\PlatformUserController;
+use App\Http\Controllers\Api\V1\Central\TenantAdminController;
 use App\Http\Controllers\Api\V1\Central\TenantController;
 use Illuminate\Support\Facades\Route;
 
@@ -44,6 +45,11 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::match(['put', 'patch'], 'tenants/{tenant}', [TenantController::class, 'update'])->middleware('platform.can:tenants.update')->name('tenants.update');
             Route::post('tenants/{tenant}/suspend', [TenantController::class, 'suspend'])->middleware('platform.can:tenants.update')->name('tenants.suspend');
             Route::post('tenants/{tenant}/activate', [TenantController::class, 'activate'])->middleware('platform.can:tenants.update')->name('tenants.activate');
+            Route::middleware('platform.can:tenants.update')->group(function () {
+                Route::get('tenants/{tenant}/people', [TenantAdminController::class, 'people'])->name('tenants.people');
+                Route::post('tenants/{tenant}/admins', [TenantAdminController::class, 'store'])->name('tenants.admins.store');
+                Route::patch('tenants/{tenant}/admins/{admin}', [TenantAdminController::class, 'update'])->name('tenants.admins.update');
+            });
             Route::post('tenants/{tenant}/reset-admin-password', [TenantController::class, 'resetAdminPassword'])->middleware('platform.can:tenants.admin_passwords')->name('tenants.reset-admin-password');
             Route::post('tenants/{tenant}/reset-data', [TenantController::class, 'resetData'])->middleware(['platform.can:tenants.reset_data', 'throttle:5,1'])->name('tenants.reset-data');
             Route::get('audit-log', [PlatformAuditLogController::class, 'index'])->middleware('platform.can:audit.view')->name('audit-log');

@@ -92,7 +92,8 @@ class TenantController extends Controller
         $stats = [
             'employees' => User::query()->count(),
             'active_employees' => User::query()->active()->count(),
-            'admins' => User::query()->where('role', Role::Admin)->get(['id', 'employee_code', 'name', 'email']),
+            // Active admins: removed ones no longer hold a seat.
+            'admins' => User::query()->active()->where('role', Role::Admin)->orderBy('name')->get(['id', 'employee_code', 'name', 'email']),
         ];
 
         return response()->json(['data' => new TenantResource($tenant), 'stats' => $stats]);
