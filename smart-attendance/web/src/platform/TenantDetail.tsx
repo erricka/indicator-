@@ -64,7 +64,7 @@ export function TenantDetailPage() {
             <Field label={tr('Paid until')} hint={tr('Sign-in is blocked after this date.')}><Input type="date" value={f.expires_at} onChange={(e) => setF({ ...f, expires_at: e.target.value })} /></Field>
             <Field label={tr('Max employees')}><Input type="number" value={f.max_employees} onChange={(e) => setF({ ...f, max_employees: e.target.value })} placeholder={tr('Unlimited')} /></Field>
             <Field label={tr('Admin seats')} error={fieldError(save.error, 'max_admins')}
-              hint={f.max_admins < st.admins.length ? tr('{count} admins now. When you save, you choose who stops being an admin.', { count: st.admins.length }) : undefined}>
+              hint={f.max_admins < st.admins.length ? tr('{count} admins now. When you save, you pick who changes back to non-admin.', { count: st.admins.length }) : undefined}>
               <Input type="number" min={1} max={20} value={f.max_admins} onChange={(e) => setF({ ...f, max_admins: Number(e.target.value) })} />
             </Field>
           </div>
@@ -236,7 +236,7 @@ function ChangeAdminModal({ admin, tenantId, onlyAdmin, onClose }: { admin: Admi
  */
 function TrimAdminsModal({ open, tenantId, admins, seats, onClose, onDone }: { open: boolean; tenantId: string; admins: Admin[]; seats: number; onClose: () => void; onDone: () => void }) {
   const [picked, setPicked] = useState<number[]>([]);
-  const [role, setRole] = useState<(typeof CHANGES)[number]['value']>('supervisor');
+  const [role, setRole] = useState<'supervisor' | 'staff'>('supervisor');
   const need = Math.max(0, admins.length - Math.max(1, seats));
   const close = () => { setPicked([]); setRole('supervisor'); onClose(); };
   const toggle = (adminId: number) => setPicked((p) => (p.includes(adminId) ? p.filter((x) => x !== adminId) : [...p, adminId]));
@@ -248,37 +248,37 @@ function TrimAdminsModal({ open, tenantId, admins, seats, onClose, onDone }: { o
   });
   const short = picked.length < need;
   return (
-    <Modal open={open} onClose={close} title={tr('Choose who leaves the admin seats')}
-      description={tr('{count} admins, {seats} seats: choose at least {need}.', { count: admins.length, seats, need })}
-      footer={<><Button onClick={close}>{tr('Cancel')}</Button><Button variant={role === 'remove' ? 'danger' : 'primary'} disabled={short || picked.length >= admins.length} loading={run.isPending} onClick={() => run.mutate(undefined)}>{tr('Apply and save')}</Button></>}>
+    <Modal open={open} onClose={close} title={tr('Which admins change back to non-admin?')}
+      description={tr('{count} admins for {seats} seats: tick {need}.', { count: admins.length, seats, need })}
+      footer={<><Button onClick={close}>{tr('Cancel')}</Button><Button variant="primary" disabled={short || picked.length >= admins.length} loading={run.isPending} onClick={() => run.mutate(undefined)}>{tr('Change and save')}</Button></>}>
       <div className="divide-y divide-line overflow-hidden rounded-xl border border-line" role="group" aria-label={tr('Admin accounts')}>
         {admins.map((a) => {
           const on = picked.includes(a.id);
           return (
             <button key={a.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(a.id)}
-              className={cx('flex w-full items-center gap-3 px-4 py-2.5 text-left transition', on ? 'bg-red-50 dark:bg-red-500/10' : 'hover:bg-subtle')}>
-              <span className={cx('grid size-5 shrink-0 place-items-center rounded-md border-2 text-[11px] font-bold', on ? 'border-red-500 bg-red-500 text-white' : 'border-line-strong')}>{on ? '✓' : ''}</span>
+              className={cx('flex w-full items-center gap-3 px-4 py-2.5 text-left transition', on ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-subtle')}>
+              <span className={cx('grid size-5 shrink-0 place-items-center rounded-md border-2 text-[11px] font-bold', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-line-strong')}>{on ? '✓' : ''}</span>
               <Avatar name={a.name} size={30} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold text-ink">{a.name}</div>
                 <div className="truncate text-xs text-muted">{a.employee_code}{a.email ? ` · ${a.email}` : ''}</div>
               </div>
-              {on && <Chip tone="red">{tr('Leaves')}</Chip>}
+              {on && <Chip tone="amber">{tr('Non-admin')}</Chip>}
             </button>
           );
         })}
       </div>
       <div className="mt-4 text-xs font-semibold text-muted">{tr('They become')}</div>
-      <div className="mt-2 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={tr('They become')}>
-        {CHANGES.map((o) => (
-          <button key={o.value} type="button" role="radio" aria-checked={role === o.value} onClick={() => setRole(o.value)}
-            className={cx('rounded-xl border px-3 py-2.5 text-left text-sm font-semibold text-ink transition', role === o.value ? (o.value === 'remove' ? 'border-red-500 ring-4 ring-red-500/10' : 'border-brand-500 ring-4 ring-brand-500/10') : 'border-line hover:border-line-strong')}>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr('They become')}>
+        {CHANGES.filter((o) => o.value !== 'remove').map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={role === o.value} onClick={() => setRole(o.value as 'supervisor' | 'staff')}
+            className={cx('rounded-xl border px-3 py-2.5 text-left text-sm font-semibold text-ink transition', role === o.value ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-line hover:border-line-strong')}>
             {o.short}
           </button>
         ))}
       </div>
       <p className="mt-3 text-[13px] text-muted">{CHANGES.find((c) => c.value === role)?.body} {tr('They are signed out everywhere.')}</p>
-      {short && <p className="mt-2 text-[13px] font-medium text-amber-700 dark:text-amber-300">{tr('Choose {n} more.', { n: need - picked.length })}</p>}
+      {short && <p className="mt-2 text-[13px] font-medium text-amber-700 dark:text-amber-300">{tr('Tick {n} more.', { n: need - picked.length })}</p>}
     </Modal>
   );
 }
