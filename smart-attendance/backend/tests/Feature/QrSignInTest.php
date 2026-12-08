@@ -95,22 +95,30 @@ class QrSignInTest extends TestCase
         $this->signIn($qr)->assertForbidden()->assertJsonPath('error', 'account_disabled');
     }
 
-    public function test_the_phone_check_still_applies_and_the_code_is_used_up_when_it_passes(): void
+    public function test_the_qr_code_needs_no_texted_code_and_the_phone_can_clock_in(): void
     {
+        $this->at('2026-12-02 07:55');
         ['admin' => $admin, 'staff' => $staff] = $this->company();
         $staff->update(['phone' => '012 345 678']);
         $qr = $this->scan($admin, $staff);
 
-        $this->signIn($qr)->assertForbidden()->assertJsonPath('error', 'phone_number_required');
-        // Until the text is confirmed, the QR code still works (e.g. to start again).
-        $check = $this->signIn($qr)->assertForbidden()->assertJsonPath('error', 'phone_number_required')->assertJsonMissingPath('access_token');
-        $this->postJson('/api/v1/auth/phone/number', ['challenge' => $check->json('challenge'), 'phone' => '012 345 678'])->assertOk();
-        $this->assertSame('+85512345678', $this->texts[0]['to']);
-
-        preg_match('/#(\d{6})$/', $this->texts[0]['body'], $m);
-        $this->postJson('/api/v1/auth/phone/verify', ['challenge' => $check->json('challenge'), 'code' => $m[1]])->assertOk()->assertJsonStructure(['access_token']);
-
+        // Shown in person, the code is proof enough: signed in at once, nothing texted.
+        $signedIn = $this->signIn($qr)->assertOk()->assertJsonStructure(['access_token', 'refresh_token']);
+        $this->assertCount(0, $this->texts);
         $this->signIn($qr, 'phone-b-0000000000000002')->assertUnauthorized();
+
+        // The phone counts as checked, also after the session is refreshed.
+        $this->withToken($signedIn->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())->assertCreated();
+        $fresh = $this->postJson('/api/v1/auth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $signedIn->json('refresh_token'), 'client' => 'mobile', 'platform' => 'android'])->assertOk();
+        $this->travel(2)->minutes();
+        $this->withToken($fresh->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())->assertJsonMissing(['error' => 'PHONE_CHECK_REQUIRED']);
+
+        // In a phone's browser too (the link opened with the phone camera).
+        $this->flushHeaders();
+        $browser = $this->withHeaders(['Authorization' => '', 'User-Agent' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'])
+            ->postJson('/api/v1/auth/token', ['grant_type' => 'invite', 'company' => $qr[0], 'username' => $qr[1], 'invite_token' => $this->scan($admin, $staff)[2], 'client' => 'web'])->assertOk();
+        $this->assertCount(0, $this->texts);
+        $this->withToken($browser->json('access_token'))->postJson('/api/v1/attendance/punch', $this->gps())->assertJsonMissing(['error' => 'PHONE_CHECK_REQUIRED']);
     }
 
     public function test_staff_sign_in_only_with_the_qr_code_from_their_supervisor(): void

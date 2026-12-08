@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1\Tenant;
 
-use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Services\AttendanceService;
-use App\Services\PhoneCheck;
 use App\Services\ReportService;
 use App\Services\TenantSettings;
 use App\Services\WorkCalendar;
@@ -50,11 +48,7 @@ class AttendanceController extends Controller
             'selfie' => ['nullable', 'image', 'max:4096'],
             'selfie_key' => ['nullable', 'string', 'max:255'],
         ]);
-        // Clocking in works from any signed-in device. A phone session counts only once it has
-        // confirmed the person's own number; computers sign in without the texted code.
-        if ($request->attributes->get('device') !== 'computer' && ! $request->attributes->get('phone_verified') && app(PhoneCheck::class)->required($request->user())) {
-            throw new ApiException('PHONE_CHECK_REQUIRED', 'Sign in again so we can confirm your phone number.', 403);
-        }
+        // Anyone signed in can clock in, from a phone or a computer; the company's location rules still apply.
         $punch = $this->attendance->punch($request->user(), $data, $request->ip(), $request->file('selfie') ?? $data['selfie_key'] ?? null);
 
         return response()->json([

@@ -182,19 +182,28 @@ class PhoneCheck
         Cache::forget($this->key($challenge));
 
         if ($state['device_hash'] !== null) {
-            if ($state['platform'] === 'web') {
-                // Each website sign-in is its own "device": drop the ones nobody used for a month.
-                TrustedDevice::query()->where('user_id', $user->id)->where('platform', 'web')
-                    ->where('last_used_at', '<', now()->subDays(max(30, (int) config('jwt.refresh_ttl_days'))))->delete();
-            }
-            TrustedDevice::query()->updateOrCreate(
-                ['user_id' => $user->id, 'device_hash' => $state['device_hash']],
-                ['platform' => $state['platform'], 'phone' => $state['phone'], 'verified_at' => now(), 'last_used_at' => now()],
-            );
+            $this->trust($user, $state['device_hash'], $state['platform']);
         }
         app(AuditTrail::class)->record('employee.phone_verified', $user);
 
         return ['user' => $user, 'client' => $state['client'], 'device_hash' => $state['device_hash'], 'via_invite' => (bool) ($state['invite'] ?? false)];
+    }
+
+    /**
+     * Counts this phone as checked for the number now on the profile: after the texted
+     * code, or after a sign-in QR code shown in person.
+     */
+    public function trust(User $user, string $deviceHash, ?string $platform): void
+    {
+        if ($platform === 'web') {
+            // Each website sign-in is its own "device": drop the ones nobody used for a month.
+            TrustedDevice::query()->where('user_id', $user->id)->where('platform', 'web')
+                ->where('last_used_at', '<', now()->subDays(max(30, (int) config('jwt.refresh_ttl_days'))))->delete();
+        }
+        TrustedDevice::query()->updateOrCreate(
+            ['user_id' => $user->id, 'device_hash' => $deviceHash],
+            ['platform' => $platform, 'phone' => PhoneNumber::normalize($user->phone), 'verified_at' => now(), 'last_used_at' => now()],
+        );
     }
 
     /**

@@ -45,6 +45,20 @@ class PhoneCheckTest extends TestCase
     }
 
     /**
+     * The texted code is for password sign-ins, so here KH-0241 is a supervisor (staff sign
+     * in with their supervisor's QR code, which needs no code: see QrSignInTest).
+     *
+     * @return array<string, mixed>
+     */
+    protected function company(): array
+    {
+        $company = parent::company();
+        $company['staff']->forceFill(['role' => 'supervisor'])->saveQuietly();
+
+        return $company;
+    }
+
+    /**
      * @param  array<string, mixed>  $extra
      */
     private function signIn(string $device = self::PHONE_A, string $client = 'mobile', array $extra = [], string $username = 'KH-0241', string $platform = 'android'): TestResponse
@@ -227,20 +241,23 @@ class PhoneCheckTest extends TestCase
         $this->flushHeaders();
     }
 
-    public function test_a_session_without_the_check_cannot_clock_in(): void
+    public function test_any_signed_in_session_clocks_in_as_before(): void
     {
+        $this->at('2026-12-02 07:55');
         ['staff' => $staff] = $this->company();
         $staff->update(['phone' => '012 345 678']);
 
-        $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps())
-            ->assertForbidden()->assertJsonPath('error', 'PHONE_CHECK_REQUIRED');
-        $this->actingAsTenantUser($staff, client: 'web')->postJson('/api/v1/attendance/punch', $this->gps())
-            ->assertForbidden()->assertJsonPath('error', 'PHONE_CHECK_REQUIRED');
+        // Sessions from before the phone check, or that never had it, clock in normally.
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/attendance/punch', $this->gps())->assertCreated();
+        $this->app['auth']->forgetGuards();
+        $this->travel(2)->minutes();
+        $this->actingAsTenantUser($staff, client: 'web')->postJson('/api/v1/attendance/punch', $this->gps())->assertJsonMissing(['error' => 'PHONE_CHECK_REQUIRED']);
     }
 
     public function test_only_hr_and_the_unit_supervisor_see_someones_sign_ins(): void
     {
         ['staff' => $staff, 'supervisor' => $supervisor] = $this->company();
+        $staff->forceFill(['role' => 'staff'])->saveQuietly();
         $other = User::factory()->create(['employee_code' => 'KH-0999', 'phone' => '097 000 1111']);
         $this->actingAsTenantUser($supervisor)->getJson("/api/v1/employees/{$staff->id}/sign-ins")->assertOk();
         $this->actingAsTenantUser($other)->getJson("/api/v1/employees/{$staff->id}/sign-ins")->assertForbidden();

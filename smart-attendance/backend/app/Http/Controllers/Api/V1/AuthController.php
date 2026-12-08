@@ -265,9 +265,25 @@ class AuthController extends Controller
             return response()->json(['error' => 'account_disabled', 'message' => __('Your account is disabled. Contact HR.')], 403);
         }
 
-        // Computers sign in without the texted code: they can never clock in (the session
-        // stays a computer's for good), so the code is only asked on phones.
-        if (UserAgent::device($client, $request->userAgent(), UserAgent::touch($request)) !== 'computer' && $this->phoneCheck->required($user)) {
+        $onPhone = UserAgent::device($client, $request->userAgent(), UserAgent::touch($request)) !== 'computer';
+        if ($viaInvite) {
+            // The sign-in QR code is shown in person by a supervisor or HR, which already proves
+            // who this is: no texted code. On a phone the session counts as checked.
+            $this->invites->forget($user);
+            $deviceHash = null;
+            if ($onPhone && $this->phoneCheck->enabled()) {
+                $deviceId = $client === 'app' ? (string) $request->input('device_id', '') : 'web:'.Str::random(40);
+                $deviceHash = $deviceId === '' ? null : PhoneCheck::hashDevice($deviceId);
+                if ($deviceHash !== null) {
+                    $this->phoneCheck->trust($user, $deviceHash, $client === 'app' ? $request->input('platform') : 'web');
+                }
+            }
+
+            return $this->signedIn($request, $tenant, $user, $client, $deviceHash);
+        }
+
+        // Computers sign in without the texted code; on phones it is asked.
+        if ($onPhone && $this->phoneCheck->required($user)) {
             $deviceHash = null;
             if ($client === 'app') {
                 $deviceId = (string) $request->input('device_id', '');
@@ -280,12 +296,9 @@ class AuthController extends Controller
                 // "device", so the session stays confirmed until it ends or the number changes.
                 $deviceHash = PhoneCheck::hashDevice('web:'.Str::random(40));
             }
-            $check = $this->phoneCheck->begin($user, $client, $deviceHash, $client === 'app' ? $request->input('platform') : 'web', $request->input('app_hash'), $viaInvite);
+            $check = $this->phoneCheck->begin($user, $client, $deviceHash, $client === 'app' ? $request->input('platform') : 'web', $request->input('app_hash'));
 
             return response()->json(['error' => 'phone_number_required', 'message' => __('Enter the phone number registered to your account. We will text a code to it.')] + $check, 403);
-        }
-        if ($viaInvite) {
-            $this->invites->forget($user);
         }
 
         return $this->signedIn($request, $tenant, $user, $client, null);
