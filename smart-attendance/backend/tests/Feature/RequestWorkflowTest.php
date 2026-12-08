@@ -270,6 +270,35 @@ class RequestWorkflowTest extends TestCase
         $this->assertFalse(DeviceToken::query()->where('token', $token)->exists());
     }
 
+    public function test_a_refused_push_logs_googles_reason_and_drops_a_bad_token_only(): void
+    {
+        ['staff' => $staff, 'admin' => $admin] = $this->company();
+        $bad = 'example:'.str_repeat('c', 45);
+        $this->actingAsTenantUser($staff)->postJson('/api/v1/devices', ['token' => $bad, 'platform' => 'android'])->assertOk();
+        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $key);
+        config(['services.fcm.project_id' => 'attendance-test', 'services.fcm.credentials' => json_encode(['client_email' => 'firebase@example.test', 'private_key' => $key], JSON_THROW_ON_ERROR)]);
+        $refusal = fn (string $message) => Http::response(['error' => ['status' => 'INVALID_ARGUMENT', 'message' => $message, 'details' => [[
+            '@type' => 'type.googleapis.com/google.firebase.fcm.v1.FcmError', 'errorCode' => 'INVALID_ARGUMENT',
+        ]]]], 400);
+        Cache::flush();
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'test-access-token']),
+            'https://fcm.googleapis.com/*' => Http::sequence()
+                ->pushResponse($refusal('Invalid value at \'message.android.notification\''))
+                ->pushResponse($refusal('The registration token is not a valid FCM registration token')),
+        ]);
+        Log::spy();
+        $send = fn () => $this->actingAsTenantUser($admin)->postJson('/api/v1/notifications/broadcast', ['title' => 'Test', 'body' => 'Hello', 'user_ids' => [$staff->id]])->assertOk();
+
+        // A fault in the message itself is no reason to forget the phone.
+        $send();
+        $this->assertTrue(DeviceToken::query()->where('token', $bad)->exists());
+        Log::shouldHaveReceived('warning')->with('FCM push failed', \Mockery::on(fn ($c) => $c['code'] === 'INVALID_ARGUMENT' && str_contains($c['reason'], 'message.android')));
+
+        $send();
+        $this->assertFalse(DeviceToken::query()->where('token', $bad)->exists());
+    }
+
     public function test_the_phone_learns_whether_push_works_and_the_key_may_be_pasted_as_text(): void
     {
         ['staff' => $staff] = $this->company();

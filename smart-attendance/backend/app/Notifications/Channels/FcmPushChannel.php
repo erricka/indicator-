@@ -147,14 +147,19 @@ class FcmPushChannel
                     continue;
                 }
 
-                Log::warning('FCM push failed', ['status' => $response->status()]);
+                $code = null;
                 foreach ((array) $response->json('error.details') as $detail) {
-                    if (($detail['@type'] ?? null) === 'type.googleapis.com/google.firebase.fcm.v1.FcmError'
-                        && ($detail['errorCode'] ?? null) === 'UNREGISTERED') {
-                        $this->removeToken($tenant, $token);
-                        $gone++;
-                        break;
+                    if (($detail['@type'] ?? null) === 'type.googleapis.com/google.firebase.fcm.v1.FcmError') {
+                        $code = $detail['errorCode'] ?? null;
                     }
+                }
+                $reason = (string) $response->json('error.message', '');
+                // Google's own words say why: a dead phone, a bad token or a bad message.
+                Log::warning('FCM push failed', ['status' => $response->status(), 'code' => $code ?? $response->json('error.status'), 'reason' => mb_substr($reason, 0, 200)]);
+                // A phone that uninstalled the app, or a token that is not an FCM token at all, will never work.
+                if ($code === 'UNREGISTERED' || ($code === 'INVALID_ARGUMENT' && str_contains(strtolower($reason), 'registration token'))) {
+                    $this->removeToken($tenant, $token);
+                    $gone++;
                 }
             } catch (Throwable $e) {
                 Log::warning('FCM delivery failed', ['exception' => $e::class]);
