@@ -89,6 +89,68 @@ class ApprovalWorkflow
     }
 
     /**
+     * HR: the company's admins (other than the requester).
+     *
+     * @return Collection<int, User>
+     */
+    public function hrStaff(User $requester): Collection
+    {
+        return User::query()->active()->where('role', Role::Admin)->whereKeyNot($requester->id)->orderBy('id')->get();
+    }
+
+    /**
+     * Tells HR a request waits for them (sent directly, or after the head approved).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function sentToHr(Model $request, User $requester, string $kind, Closure|string $summary, ?User $head = null, array $data = []): void
+    {
+        foreach ($this->hrStaff($requester) as $recipient) {
+            $recipient->notify(new AppNotification(
+                "{$kind}.submitted",
+                ':name · :summary',
+                $head ? 'Approved by :head · waiting for HR approval' : 'Waiting for HR approval',
+                ['screen' => 'approvals', 'request_type' => $kind, 'request_id' => $request->getKey()] + $data,
+                replace: ['name' => $requester->name, 'summary' => $summary, 'head' => (string) $head?->name],
+            ));
+        }
+        if ($head === null) {
+            $this->telegram->message('request', "📝 {$requester->name} requested ".value($summary).' (HR)');
+        }
+    }
+
+    /**
+     * Route "head then HR": the head approves, and the request goes on to HR.
+     */
+    public function passToHr(Model $request, User $head, ?string $note, string $kind, Closure|string $summary): Model
+    {
+        $requester = User::query()->findOrFail($request->user_id);
+        if (! $this->canDecide($head, $requester)) {
+            throw new ApiException('FORBIDDEN', 'You cannot decide on this request.', 403);
+        }
+        DB::connection('tenant')->transaction(function () use ($request, $head, $note) {
+            $locked = $request->newQuery()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
+            if ($locked->status !== RequestStatus::Pending || $locked->stage === 'hr') {
+                throw new ApiException('NOT_PENDING', 'This request has already been decided.', 409);
+            }
+            $request->forceFill(['stage' => 'hr', 'head_approved_by' => $head->id, 'head_approved_at' => now(), 'head_note' => $note])->save();
+        });
+
+        $this->clearWaitingAlerts($kind, $request);
+        $this->sentToHr($request, $requester, $kind, $summary, $head);
+        $requester->notify(new AppNotification(
+            "{$kind}.head_approved",
+            ':summary approved by :name',
+            'Waiting for HR approval',
+            ['screen' => 'requests', 'request_type' => $kind, 'request_id' => $request->getKey(), 'status' => 'pending'],
+            replace: ['summary' => fn () => ucfirst(value($summary)), 'name' => $head->name],
+        ));
+        $this->telegram->message('request', "☑️ {$head->name} approved {$requester->name}'s ".value($summary).' · waiting for HR');
+
+        return $request->refresh();
+    }
+
+    /**
      * Approves or rejects a pending request; `$onApprove` runs in the same transaction.
      *
      * @param  callable(Model): void|null  $onApprove
@@ -102,6 +164,9 @@ class ApprovalWorkflow
 
         DB::connection('tenant')->transaction(function () use ($request, $actor, $approve, $note, $onApprove) {
             $locked = $request->newQuery()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
+            if ($locked->status === RequestStatus::Pending && $locked->getAttribute('stage') === 'hr' && ! $actor->isAdmin()) {
+                throw new ApiException('WAITING_FOR_HR', 'This request is waiting for HR approval.', 403);
+            }
             if ($locked->status !== RequestStatus::Pending) {
                 // Supervisor and HR can both see a request: whoever was second learns who decided it.
                 $by = $locked->decided_by ? User::query()->whereKey($locked->decided_by)->value('name') : null;

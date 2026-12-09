@@ -29,6 +29,8 @@ return [
         'checkin_verification' => 'gps_or_ip',
         'max_gps_accuracy_meters' => 50,
         'leave_reset_basis' => 'calendar_year',
+        // Who approves leave: head, head_then_hr or hr (HR = the company's admins).
+        'leave_approval' => 'head',
         'require_selfie' => false,
         'allowed_modes' => ['office', 'remote', 'field'],
         // Add public holidays every year (this year if missing, next year from November).

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\LeaveApproval;
 use App\Enums\RequestStatus;
 use App\Models\Concerns\StoresTimesInUtc;
 use Illuminate\Database\Eloquent\Attributes\Connection;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A request for leave over a date range (or half a day).
  */
 #[Connection('tenant')]
-#[Fillable(['user_id', 'leave_type_id', 'start_date', 'end_date', 'part', 'start_time', 'end_time', 'days', 'reason', 'attachment_path', 'status', 'approver_id', 'decided_by', 'decided_at', 'response_note'])]
+#[Fillable(['user_id', 'leave_type_id', 'start_date', 'end_date', 'part', 'start_time', 'end_time', 'days', 'reason', 'attachment_path', 'status', 'approver_id', 'approval_route', 'stage', 'head_approved_by', 'head_approved_at', 'head_note', 'decided_by', 'decided_at', 'response_note'])]
 class LeaveRequest extends Model
 {
     use StoresTimesInUtc;
@@ -27,6 +28,8 @@ class LeaveRequest extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'decided_at' => 'datetime',
+            'head_approved_at' => 'datetime',
+            'approval_route' => LeaveApproval::class,
             'days' => 'float',
             'status' => RequestStatus::class,
         ];
@@ -35,6 +38,18 @@ class LeaveRequest extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** The head who approved before HR (route "head then HR"). */
+    public function headApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'head_approved_by');
+    }
+
+    /** Waiting on HR (the company's admins), not the unit head. */
+    public function waitsForHr(): bool
+    {
+        return $this->status === RequestStatus::Pending && $this->stage === 'hr';
     }
 
     public function approver(): BelongsTo

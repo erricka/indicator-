@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api\V1\Tenant;
 
+use App\Enums\LeaveApproval;
 use App\Enums\Permission;
+use App\Enums\RequestStatus;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Api\V1\Tenant\Concerns\ListsRequests;
 use App\Http\Controllers\Controller;
@@ -16,6 +18,7 @@ use App\Services\AuditTrail;
 use App\Services\FileStore;
 use App\Services\LeaveLedger;
 use App\Services\LeaveService;
+use App\Services\TenantSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -138,16 +141,24 @@ class LeaveController extends Controller
     /**
      * Who will approve — shown on the request form ("Approval By").
      */
-    public function approver(Request $request, ApprovalWorkflow $approvals): JsonResponse
+    public function approver(Request $request, ApprovalWorkflow $approvals, TenantSettings $settings): JsonResponse
     {
-        $approver = $approvals->approverFor($request->user());
+        $route = $settings->leaveApproval();
+        $approver = $route === LeaveApproval::Hr ? null : $approvals->approverFor($request->user());
 
-        return response()->json(['data' => $approver ? ['id' => $approver->id, 'name' => $approver->name, 'position' => $approver->position] : null]);
+        // `route`: head, head_then_hr or hr, so the form can say who decides.
+        return response()->json([
+            'data' => $approver ? ['id' => $approver->id, 'name' => $approver->name, 'position' => $approver->position] : null,
+            'route' => $route->value,
+        ]);
     }
 
     public function index(Request $request): JsonResponse
     {
-        $page = $this->scoped(LeaveRequest::query()->with('leaveType:id,name,code,color'), $request)->paginate(min(100, $request->integer('per_page', 30)));
+        $query = $this->scoped(LeaveRequest::query()->with(['leaveType:id,name,code,color', 'headApprover:id,name']), $request)
+            // Requests waiting for HR are not the unit head's to decide.
+            ->when($request->string('scope')->toString() === 'approvals' && ! $request->user()->isAdmin(), fn ($q) => $q->where(fn ($w) => $w->whereNull('stage')->orWhere('stage', '!=', 'hr')));
+        $page = $query->paginate(min(100, $request->integer('per_page', 30)));
 
         return response()->json([
             'data' => collect($page->items())->map(fn (LeaveRequest $r) => $this->present($r)),
@@ -170,7 +181,7 @@ class LeaveController extends Controller
         ]);
         $leave = $this->leave->submit($request->user(), $data, $request->file('attachment') ?? $data['attachment_key'] ?? null);
 
-        return response()->json(['data' => $this->present($leave->load('leaveType', 'user', 'approver', 'decider'))], 201);
+        return response()->json(['data' => $this->present($leave->load('leaveType', 'user', 'approver', 'decider', 'headApprover'))], 201);
     }
 
     public function approve(Request $request, LeaveRequest $leave): JsonResponse
@@ -187,7 +198,7 @@ class LeaveController extends Controller
     {
         $this->leave->cancel($leave, $request->user());
 
-        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider'))]);
+        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider', 'headApprover'))]);
     }
 
     public function attachment(Request $request, LeaveRequest $leave, FileStore $files): Response
@@ -207,7 +218,7 @@ class LeaveController extends Controller
         }
         $this->leave->decide($leave, $request->user(), $approve, $note);
 
-        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider'))]);
+        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider', 'headApprover'))]);
     }
 
     /**
@@ -226,6 +237,14 @@ class LeaveController extends Controller
             'days' => $r->days,
             'reason' => $r->reason,
             'has_attachment' => $r->attachment_path !== null,
+            'approval_route' => ($r->approval_route ?? LeaveApproval::Head)->value,
+            // While pending: whose decision it waits for ("head" or "hr").
+            'waiting_for' => $r->status === RequestStatus::Pending ? ($r->stage === 'hr' ? 'hr' : 'head') : null,
+            'head_approval' => $r->head_approved_by ? [
+                'name' => $r->headApprover?->name,
+                'at' => $r->head_approved_at?->toIso8601String(),
+                'note' => $r->head_note,
+            ] : null,
         ] + $this->people($r);
     }
 

@@ -10,12 +10,12 @@ import type { CorrectionType, LeaveType } from '@/lib/types';
 import { tr } from '@/lib/i18n';
 
 type Settings = {
-  weekend_days: number[]; half_days: number[]; afternoon_days: number[]; checkin_verification: string; checkin_methods: Method[]; checkin_require_all: boolean; max_gps_accuracy_meters: number; leave_reset_basis: string; require_selfie: boolean;
+  weekend_days: number[]; half_days: number[]; afternoon_days: number[]; checkin_verification: string; checkin_methods: Method[]; checkin_require_all: boolean; max_gps_accuracy_meters: number; leave_reset_basis: string; leave_approval: string; require_selfie: boolean;
   allowed_modes: string[]; telegram_bot_token: string | null; telegram_chat_id: string | null; telegram_events: string[];
 };
 
 const SETTING_DEFAULTS: Settings = {
-  weekend_days: [0, 6], half_days: [], afternoon_days: [], checkin_verification: 'gps_or_ip', checkin_methods: ['gps', 'ip'], checkin_require_all: false, max_gps_accuracy_meters: 50, leave_reset_basis: 'calendar_year', require_selfie: false,
+  weekend_days: [0, 6], half_days: [], afternoon_days: [], checkin_verification: 'gps_or_ip', checkin_methods: ['gps', 'ip'], checkin_require_all: false, max_gps_accuracy_meters: 50, leave_reset_basis: 'calendar_year', leave_approval: 'head', require_selfie: false,
   allowed_modes: ['office', 'remote', 'field'], telegram_bot_token: null, telegram_chat_id: null, telegram_events: ['punch', 'request'],
 };
 
@@ -133,6 +133,20 @@ export function SettingsPage() {
                     </div>
                   </div>
                 </div>
+              </div>
+            </Section>
+
+            <Section title={tr('Leave approval')} description={tr('Who approves leave requests, for the whole company. HR means the company admins.')}>
+              <div className="grid gap-3 p-5 md:grid-cols-3">
+                {[
+                  ['head', tr('Head only'), tr('The head of the unit approves.')],
+                  ['head_then_hr', tr('Head, then HR'), tr('The head approves first, then HR gives the final approval.')],
+                  ['hr', tr('HR only'), tr('Requests go straight to HR for approval.')],
+                ].map(([v, t, b]) => (
+                  <button key={v} onClick={() => set('leave_approval', v)} className={cx('rounded-2xl border p-4 text-left', s.leave_approval === v ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-line')}>
+                    <div className="font-semibold text-ink">{t}</div><div className="mt-0.5 text-[13px] text-muted">{b}</div>
+                  </button>
+                ))}
               </div>
             </Section>
 

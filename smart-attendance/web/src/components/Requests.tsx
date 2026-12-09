@@ -13,7 +13,12 @@ type Base = {
   id: number; status: RequestStatus; user: { id: number; name: string; employee_code: string; position: string | null } | null;
   approver: { id: number; name: string } | null; decided_by: { id: number; name: string } | null; decided_at: string | null;
   response_note: string | null; created_at: string; reason: string; has_attachment?: boolean;
+  // Leave only: whose decision a pending request waits for, and the head's approval when HR decides last.
+  waiting_for?: 'head' | 'hr' | null; head_approval?: { name: string | null; at: string | null; note: string | null } | null;
 };
+
+/** Leave waiting for HR: only admins (HR) decide it. */
+const hrOnly = (r: Base, isAdmin: boolean) => r.status === 'pending' && r.waiting_for === 'hr' && !isAdmin;
 
 type Props<T extends Base> = {
   endpoint: string;
@@ -26,7 +31,8 @@ type Props<T extends Base> = {
 
 /** Approval inbox shared by leave, missed punches and overtime. */
 export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summary, detail, extraTabs = [] }: Props<T>) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
+  const isAdmin = me?.type === 'tenant' && me.user.role === 'admin';
   const [tab, setTab] = useState<string>('approvals');
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -93,11 +99,18 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
                     </div>
                     <div className="mt-0.5 text-sm text-ink-2">{summary(r)}</div>
                     <div className="mt-0.5 line-clamp-1 text-[13px] text-muted">“{r.reason}” · {fmt.ago(r.created_at)}</div>
+                    {r.status === 'pending' && r.waiting_for === 'hr' && (
+                      <div className="mt-0.5 text-[13px] font-medium text-amber-700">
+                        {r.head_approval?.name ? tr('Approved by {name} · waiting for HR', { name: r.head_approval.name }) : tr('Waiting for HR approval')}
+                      </div>
+                    )}
                   </div>
                 </button>
                 <div className="flex items-center gap-2">
                   {r.has_attachment && <Paperclip className="size-4 text-muted" aria-label={tr('Has attachment')} />}
-                  {r.status === 'pending' ? (
+                  {hrOnly(r, isAdmin) ? (
+                    <Chip tone="amber">{tr('Waiting for HR')}</Chip>
+                  ) : r.status === 'pending' ? (
                     <>
                       <Button size="sm" icon={<X className="size-4" />} onClick={() => setDeciding({ r, approve: false })}>{tr('Reject')}</Button>
                       <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={() => setDeciding({ r, approve: true })}>{tr('Approve')}</Button>
@@ -127,7 +140,7 @@ export function RequestsBoard<T extends Base>({ endpoint, queryKey, noun, summar
       )}
 
       <DecideModal endpoint={endpoint} queryKey={queryKey} target={deciding} onClose={() => setDeciding(null)} summary={summary} />
-      <DetailModal endpoint={endpoint} r={open} onClose={() => setOpen(null)} detail={detail} summary={summary} onDecide={(approve) => open && (setDeciding({ r: open, approve }), setOpen(null))} />
+      <DetailModal endpoint={endpoint} r={open} isAdmin={isAdmin} onClose={() => setOpen(null)} detail={detail} summary={summary} onDecide={(approve) => open && (setDeciding({ r: open, approve }), setOpen(null))} />
     </>
   );
 }
@@ -162,7 +175,7 @@ function DecideModal<T extends Base>({ endpoint, queryKey, target, onClose, summ
   );
 }
 
-function DetailModal<T extends Base>({ endpoint, r, onClose, detail, summary, onDecide }: { endpoint: string; r: T | null; onClose: () => void; detail: (r: T) => [ReactNode, ReactNode][]; summary: (r: T) => ReactNode; onDecide: (approve: boolean) => void }) {
+function DetailModal<T extends Base>({ endpoint, r, isAdmin, onClose, detail, summary, onDecide }: { endpoint: string; r: T | null; isAdmin: boolean; onClose: () => void; detail: (r: T) => [ReactNode, ReactNode][]; summary: (r: T) => ReactNode; onDecide: (approve: boolean) => void }) {
   const toast = useToast();
   if (!r) return null;
   const openAttachment = async () => {
@@ -178,7 +191,7 @@ function DetailModal<T extends Base>({ endpoint, r, onClose, detail, summary, on
       onClose={onClose}
       title={summary(r)}
       footer={
-        r.status === 'pending' ? (
+        r.status === 'pending' && !hrOnly(r, isAdmin) ? (
           <>
             <Button onClick={() => onDecide(false)} icon={<X className="size-4" />}>{tr('Reject')}</Button>
             <Button variant="primary" onClick={() => onDecide(true)} icon={<Check className="size-4" />}>{tr('Approve')}</Button>
@@ -195,7 +208,8 @@ function DetailModal<T extends Base>({ endpoint, r, onClose, detail, summary, on
         <Chip tone={STATUS_TONE[r.status]} className="capitalize">{r.status}</Chip>
       </div>
       <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-3 text-sm">
-        {[...detail(r), [tr('Reason'), r.reason], [tr('Submitted'), new Date(r.created_at).toLocaleString(locale())], [tr('Approver'), r.approver?.name ?? tr('Company admin')],
+        {[...detail(r), [tr('Reason'), r.reason], [tr('Submitted'), new Date(r.created_at).toLocaleString(locale())], [tr('Approver'), r.waiting_for === 'hr' && !r.head_approval ? tr('HR') : r.approver?.name ?? tr('Company admin')],
+          ...(r.head_approval ? [[tr('Head approval'), `${r.head_approval.name ?? ''}${r.head_approval.at ? ` · ${new Date(r.head_approval.at).toLocaleString(locale())}` : ''}${r.head_approval.note ? ` · “${r.head_approval.note}”` : ''}`] as [ReactNode, ReactNode]] : []),
           ...(r.decided_by ? [[tr('Decided by'), `${r.decided_by.name}${r.decided_at ? ` · ${new Date(r.decided_at).toLocaleString(locale())}` : ''}`] as [ReactNode, ReactNode]] : []),
           ...(r.response_note ? [[tr('Response'), r.response_note] as [ReactNode, ReactNode]] : [])].map(([k, v], i) => (
           <div key={i} className="contents">

@@ -39,7 +39,9 @@ class TeamController extends Controller
                 'today' => collect($days[$u->id][$today->toDateString()] ?? [])->only(['status', 'punches', 'worked_minutes', 'leave', 'holiday']),
             ])->values(),
             'pending' => [
-                'leave' => LeaveRequest::query()->whereIn('user_id', $ids)->where('status', RequestStatus::Pending)->count(),
+                // Leave waiting for HR is not a head's to decide.
+                'leave' => LeaveRequest::query()->whereIn('user_id', $ids)->where('status', RequestStatus::Pending)
+                    ->when(! $actor->isAdmin(), fn ($q) => $q->where(fn ($w) => $w->whereNull('stage')->orWhere('stage', '!=', 'hr')))->count(),
                 'corrections' => AttendanceCorrection::query()->whereIn('user_id', $ids)->where('status', RequestStatus::Pending)->count(),
                 'overtime' => OvertimeRequest::query()->whereIn('user_id', $ids)->where('status', RequestStatus::Pending)->count(),
             ],

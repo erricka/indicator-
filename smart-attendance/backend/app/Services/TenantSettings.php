@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\CheckinVerification;
+use App\Enums\LeaveApproval;
 use App\Enums\LeaveResetBasis;
 use App\Models\Setting;
 use App\Tenancy\TenantManager;
@@ -187,6 +188,11 @@ class TenantSettings
     public function maxGpsAccuracy(): int
     {
         return (int) $this->get('max_gps_accuracy_meters');
+    }
+
+    public function leaveApproval(): LeaveApproval
+    {
+        return LeaveApproval::tryFrom((string) $this->get('leave_approval')) ?? LeaveApproval::Head;
     }
 
     public function leaveResetBasis(): LeaveResetBasis

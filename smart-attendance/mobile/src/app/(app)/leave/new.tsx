@@ -99,10 +99,16 @@ export default function NewLeaveScreen() {
           <PhotoField value={photo} onChange={setPhoto} label={tr('Choose')} />
         </Field>
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          {approver.data ? <Avatar name={approver.data.name} size={40} /> : null}
+          {approver.data?.head && approver.data.route !== 'hr' ? <Avatar name={approver.data.head.name} size={40} /> : null}
           <View style={{ flex: 1 }}>
             <AppText variant="caption" muted>{tr('Approval by')}</AppText>
-            <AppText weight="semibold">{approver.data?.name ?? tr('Company admin (HR)')}</AppText>
+            <AppText weight="semibold">
+              {approver.data?.route === 'hr' || !approver.data?.head
+                ? tr('Company admin (HR)')
+                : approver.data.route === 'head_then_hr'
+                  ? tr('{name}, then HR', { name: approver.data.head.name })
+                  : approver.data.head.name}
+            </AppText>
           </View>
         </Card>
         {error && <Banner text={error} />}

@@ -6,7 +6,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Avatar, Button, Card, Chip, Empty, Field, Input, Screen, Segmented, Sheet } from '@/components/ui/kit';
 import { api, ApiError } from '@/lib/api/client';
 import { errorMessage, useRequests, useTeam } from '@/lib/api/queries';
-import type { Correction, LeaveRequest, Overtime } from '@/lib/api/types';
+import { hrWaitText, type Correction, type LeaveRequest, type Overtime } from '@/lib/api/types';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { fmt, STATUS } from '@/lib/format';
 import { colors } from '@/theme';
@@ -14,7 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { showMessage } from '@/lib/dialog';
 import { tr } from '@/lib/i18n';
 
-type Pending = { kind: 'leave' | 'corrections' | 'overtime'; id: number; name: string; title: string; detail: string; reason: string };
+type Pending = { kind: 'leave' | 'corrections' | 'overtime'; id: number; name: string; title: string; detail: string; reason: string; waiting?: string | null };
 
 export default function TeamScreen() {
   const { can } = useAuth();
@@ -29,7 +29,7 @@ export default function TeamScreen() {
   const [busy, setBusy] = useState(false);
 
   const items: Pending[] = [
-    ...(leave.data?.data ?? []).map((r) => ({ kind: 'leave' as const, id: r.id, name: r.user?.name ?? '', title: tr(r.type.name), detail: `${fmt.range(r.start_date, r.end_date)} · ${fmt.days(r.days)}`, reason: r.reason })),
+    ...(leave.data?.data ?? []).map((r) => ({ kind: 'leave' as const, id: r.id, name: r.user?.name ?? '', title: tr(r.type.name), detail: `${fmt.range(r.start_date, r.end_date)} · ${fmt.days(r.days)}`, reason: r.reason, waiting: hrWaitText(r, tr) })),
     ...(missed.data?.data ?? []).map((r) => ({ kind: 'corrections' as const, id: r.id, name: r.user?.name ?? '', title: tr(r.punch_type === 'in' ? 'Missed clock in' : 'Missed clock out'), detail: `${fmt.dayShort(r.work_date)} at ${r.requested_time}${r.session ? ` · ${r.session}` : ''}`, reason: r.reason })),
     ...(overtime.data?.data ?? []).map((r) => ({ kind: 'overtime' as const, id: r.id, name: r.user?.name ?? '', title: tr('Overtime {time}', { time: fmt.short(r.minutes) }), detail: `${fmt.dayShort(r.work_date)} · ${r.start_time}–${r.end_time}`, reason: r.reason })),
   ];
@@ -76,6 +76,7 @@ export default function TeamScreen() {
                 </View>
               </View>
               <AppText variant="label" weight="regular" muted>“{i.reason}”</AppText>
+              {i.waiting && <AppText variant="caption" weight="medium" color={colors.amber}>{i.waiting}</AppText>}
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Button title={tr('Reject')} variant="secondary" size="sm" icon="close" onPress={() => setDeciding({ item: i, approve: false })} style={{ flex: 1 }} />
                 <Button title={tr('Approve')} size="sm" icon="checkmark" onPress={() => setDeciding({ item: i, approve: true })} style={{ flex: 1 }} />

@@ -9,8 +9,8 @@ import { confirmAction } from '@/lib/dialog';
 import { tr } from '@/lib/i18n';
 
 /** One request in a list: title, details, status and the reply from the approver. */
-export function RequestRow({ title, detail, reason, status, approver, decidedBy, note, createdAt, accent, onCancel }: {
-  title: string; detail: string; reason: string; status: RequestStatus; approver?: string | null; decidedBy?: string | null; note?: string | null;
+export function RequestRow({ title, detail, reason, status, approver, waiting, decidedBy, note, createdAt, accent, onCancel }: {
+  title: string; detail: string; reason: string; status: RequestStatus; approver?: string | null; waiting?: string | null; decidedBy?: string | null; note?: string | null;
   createdAt: string; accent?: string | null; onCancel?: () => void;
 }) {
   return (
@@ -22,10 +22,10 @@ export function RequestRow({ title, detail, reason, status, approver, decidedBy,
       </View>
       <AppText variant="label" weight="regular">{detail}</AppText>
       <AppText variant="caption" muted numberOfLines={2}>“{reason}” · {fmt.ago(createdAt)}</AppText>
-      {(note || decidedBy || (status === 'pending' && approver)) && (
+      {(note || decidedBy || (status === 'pending' && (approver || waiting))) && (
         <View style={{ marginTop: 4, padding: 10, borderRadius: 10, backgroundColor: colors.canvas }}>
           <AppText variant="caption" muted>
-            {status === 'pending' ? tr('Waiting for {name}', { name: approver ?? tr('HR') }) : tr(status === 'approved' ? 'Approved by {name}' : status === 'rejected' ? 'Rejected by {name}' : 'Cancelled by {name}', { name: decidedBy ?? tr('HR') })}
+            {status === 'pending' ? waiting ?? tr('Waiting for {name}', { name: approver ?? tr('HR') }) : tr(status === 'approved' ? 'Approved by {name}' : status === 'rejected' ? 'Rejected by {name}' : 'Cancelled by {name}', { name: decidedBy ?? tr('HR') })}
             {note ? `: “${note}”` : ''}
           </AppText>
         </View>

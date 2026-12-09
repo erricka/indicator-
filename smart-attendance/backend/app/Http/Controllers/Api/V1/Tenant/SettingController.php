@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Tenant;
 
 use App\Enums\CheckinVerification;
+use App\Enums\LeaveApproval;
 use App\Enums\LeaveResetBasis;
 use App\Http\Controllers\Controller;
 use App\Services\TenantSettings;
@@ -46,6 +47,7 @@ class SettingController extends Controller
             'checkin_require_all' => ['sometimes', 'boolean'],
             'max_gps_accuracy_meters' => ['sometimes', 'integer', 'min:10', 'max:500'],
             'leave_reset_basis' => ['sometimes', new Enum(LeaveResetBasis::class)],
+            'leave_approval' => ['sometimes', new Enum(LeaveApproval::class)],
             'require_selfie' => ['sometimes', 'boolean'],
             'allowed_modes' => ['sometimes', 'array', 'min:1'],
             'allowed_modes.*' => [Rule::in(['office', 'remote', 'field'])],

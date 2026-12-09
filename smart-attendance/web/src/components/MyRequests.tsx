@@ -20,7 +20,7 @@ const KEY: Record<Kind, string> = { leave: 'leave', missed: 'corrections', overt
 const AFTER = (k: Kind) => [[KEY[k]], ['balances'], ['my-grid'], ['my-monthly'], ['pending-counts']];
 const hm = (m: number) => fmt.hours(m);
 
-type Row = { id: number; status: RequestStatus; approver: { name: string } | null; response_note: string | null };
+type Row = { id: number; status: RequestStatus; approver: { name: string } | null; response_note: string | null; waiting_for?: 'head' | 'hr' | null; head_approval?: { name: string | null } | null };
 
 /** The signed-in person's own leave, missed-punch and overtime requests. */
 export function MyRequestsCard({ onAsk }: { onAsk: (a: Ask) => void }) {
@@ -41,7 +41,9 @@ export function MyRequestsCard({ onAsk }: { onAsk: (a: Ask) => void }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium text-ink">{title}</span><Chip tone={STATUS_TONE[r.status]}>{STATUS[r.status]}</Chip></div>
         <div className="mt-0.5 text-[13px] text-muted">{line}</div>
-        {r.status === 'pending' && r.approver && <div className="mt-0.5 text-[13px] text-muted">{tr('Waiting for {name}', { name: r.approver.name })}</div>}
+        {r.status === 'pending' && r.waiting_for === 'hr'
+          ? <div className="mt-0.5 text-[13px] text-muted">{r.head_approval?.name ? tr('Approved by {name} · waiting for HR', { name: r.head_approval.name }) : tr('Waiting for HR approval')}</div>
+          : r.status === 'pending' && r.approver && <div className="mt-0.5 text-[13px] text-muted">{tr('Waiting for {name}', { name: r.approver.name })}</div>}
         {r.response_note && <div className="mt-1 rounded-lg bg-subtle px-2.5 py-1.5 text-[13px] text-ink-2">“{r.response_note}”</div>}
       </div>
       {r.status === 'pending' && (
@@ -99,12 +101,15 @@ async function send(path: string, body: Record<string, unknown>, file: File | nu
 }
 
 function Approver() {
-  const approver = useQuery({ queryKey: ['leave-approver'], queryFn: () => api<{ data: { name: string; position: string | null } | null }>('/leave/approver').then((r) => r.data) });
-  if (!approver.data) return null;
+  const approver = useQuery({ queryKey: ['leave-approver'], queryFn: () => api<{ data: { name: string; position: string | null } | null; route?: string }>('/leave/approver') });
+  const head = approver.data?.data;
+  const route = approver.data?.route ?? 'head';
+  if (!approver.data || (route !== 'hr' && !head)) return null;
+  const who = head ? `${head.name}${head.position ? ` · ${head.position}` : ''}` : '';
   return (
     <div className="flex items-center gap-2 rounded-xl bg-subtle px-3 py-2.5 text-[13px] text-ink-2 sm:col-span-2">
       <UserCheck className="size-4 text-brand-500" />
-      {tr('Your request goes to {name}', { name: approver.data.name })}{approver.data.position ? ` · ${approver.data.position}` : ''}
+      {route === 'hr' ? tr('Your request goes to HR for approval') : route === 'head_then_hr' ? tr('Your request goes to {name}, then to HR for final approval', { name: who }) : tr('Your request goes to {name}', { name: who })}
     </div>
   );
 }

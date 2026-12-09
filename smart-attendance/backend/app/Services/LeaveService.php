@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\LeaveApproval;
 use App\Enums\LeaveResetBasis;
 use App\Enums\RequestStatus;
 use App\Exceptions\ApiException;
@@ -202,6 +203,7 @@ class LeaveService
             throw new ApiException('INSUFFICIENT_LEAVE', 'Only :days day(s) of :type left.', 422, ['days' => $available, 'type' => __($type->name)]);
         }
 
+        $route = $this->settings->leaveApproval();
         $request = LeaveRequest::query()->create([
             'user_id' => $user->id,
             'leave_type_id' => $type->id,
@@ -214,10 +216,15 @@ class LeaveService
             'reason' => $data['reason'] ?? null,
             'attachment_path' => app(FileStore::class)->keep($user, 'leave_attachment', $attachment),
             'status' => RequestStatus::Pending,
-            'approver_id' => $this->approvals->approverFor($user)?->id,
+            'approval_route' => $route,
+            'stage' => $route === LeaveApproval::Hr ? 'hr' : 'head',
+            'approver_id' => $route === LeaveApproval::Hr ? null : $this->approvals->approverFor($user)?->id,
         ]);
 
-        $this->approvals->submitted($request, $user, 'leave', fn () => $this->describe($request, $type));
+        $summary = fn () => $this->describe($request, $type);
+        $route === LeaveApproval::Hr
+            ? $this->approvals->sentToHr($request, $user, 'leave', $summary)
+            : $this->approvals->submitted($request, $user, 'leave', $summary);
 
         return $request;
     }
@@ -225,6 +232,13 @@ class LeaveService
     public function decide(LeaveRequest $request, User $actor, bool $approve, ?string $note): LeaveRequest
     {
         $type = $request->leaveType;
+        if ($request->waitsForHr() && ! $actor->isAdmin()) {
+            throw new ApiException('WAITING_FOR_HR', 'This request is waiting for HR approval.', 403);
+        }
+        // Head then HR: a head's approval sends it on to HR; HR (an admin) gives the final word.
+        if ($approve && $request->approval_route === LeaveApproval::HeadThenHr && ! $actor->isAdmin()) {
+            return $this->approvals->passToHr($request, $actor, $note, 'leave', fn () => $this->describe($request, $type));
+        }
 
         return $this->approvals->decide($request, $actor, $approve, $note, 'leave', fn () => $this->describe($request, $type), function (LeaveRequest $r) use ($actor) {
             $balance = $this->balance($r->user, $r->leaveType, CarbonImmutable::parse($r->start_date->toDateString()));

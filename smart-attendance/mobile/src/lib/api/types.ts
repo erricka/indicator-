@@ -73,7 +73,15 @@ type People = {
 export type LeaveRequest = People & {
   id: number; type: { id: number; name: string; code: string; color: string | null }; start_date: string; end_date: string;
   part: 'full' | 'am' | 'pm' | 'time'; start_time: string | null; end_time: string | null; days: number; reason: string; has_attachment: boolean;
+  // Whose decision a pending request waits for, and the head's approval when HR decides last.
+  waiting_for?: 'head' | 'hr' | null; head_approval?: { name: string | null; at: string | null; note: string | null } | null;
 };
+
+/** "Approved by X · waiting for HR" for leave that waits on HR, otherwise null. */
+export function hrWaitText(r: Pick<LeaveRequest, 'status' | 'waiting_for' | 'head_approval'>, tr: (s: string, v?: Record<string, string | number>) => string): string | null {
+  if (r.status !== 'pending' || r.waiting_for !== 'hr') return null;
+  return r.head_approval?.name ? tr('Approved by {name} · waiting for HR', { name: r.head_approval.name }) : tr('Waiting for HR approval');
+}
 export type Correction = People & {
   id: number; work_date: string; session: string | null; timetable_id: number | null; punch_type: 'in' | 'out'; requested_time: string;
   type: { id: number; name: string; code: string } | null; reason: string; has_attachment: boolean;

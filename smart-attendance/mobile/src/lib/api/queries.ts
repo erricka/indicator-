@@ -22,7 +22,9 @@ export const useLeaveTypes = () => useQuery({ queryKey: ['leave-types'], queryFn
 export const useCorrectionTypes = () =>
   useQuery({ queryKey: ['correction-types'], queryFn: () => api<{ data: CorrectionType[] }>('/corrections/types').then((r) => r.data.filter((t) => t.active)) });
 export const useTimetables = () => useQuery({ queryKey: ['timetables'], queryFn: () => api<{ data: Timetable[] }>('/timetables').then((r) => r.data) });
-export const useApprover = () => useQuery({ queryKey: ['approver'], queryFn: () => api<{ data: { id: number; name: string; position: string | null } | null }>('/leave/approver').then((r) => r.data) });
+/** Who decides a new leave request: the head (`data`) and the company's route (head, head_then_hr or hr). */
+export const useApprover = () =>
+  useQuery({ queryKey: ['approver'], queryFn: () => api<{ data: { id: number; name: string; position: string | null } | null; route?: string }>('/leave/approver').then((r) => ({ head: r.data, route: r.route ?? 'head' })) });
 export const useTeam = (enabled: boolean) =>
   useQuery({ queryKey: ['team'], enabled, queryFn: () => api<{ data: TeamMember[]; pending: { leave: number; corrections: number; overtime: number } }>('/team') });
 

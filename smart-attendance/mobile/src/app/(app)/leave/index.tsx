@@ -5,6 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { LeaveHistorySheet } from '@/components/LeaveHistorySheet';
 import { RequestRow } from '@/components/RequestRow';
+import { hrWaitText } from '@/lib/api/types';
 import { AppText } from '@/components/ui/AppText';
 import { Card, Empty, Fab, Screen, Segmented } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
@@ -76,6 +77,7 @@ export default function LeaveScreen() {
               reason={r.reason}
               status={r.status}
               approver={r.approver?.name}
+              waiting={hrWaitText(r, tr)}
               decidedBy={r.decided_by?.name}
               note={r.response_note}
               createdAt={r.created_at}
