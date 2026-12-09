@@ -394,6 +394,10 @@ function CheckInFlow() {
           ) : (
             <Button title={tr('Back to home')} variant="secondary" onPress={() => goBack()} style={{ marginTop: 16 }} />
           )}
+          <Pressable onPress={() => router.push('/missed/new')} hitSlop={8} style={styles.missedLink} accessibilityRole="link">
+            <Ionicons name="finger-print-outline" size={16} color={colors.primary} />
+            <AppText variant="label" weight="medium" color={colors.primary}>{tr('Forgot to clock in or out? Report a missed punch')}</AppText>
+          </Pressable>
         </ScrollView>
       </View>
 
@@ -468,6 +472,7 @@ function CheckInFlow() {
 }
 
 const styles = StyleSheet.create({
+  missedLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 14, paddingVertical: 6 },
   topBar: { position: 'absolute', left: 20, right: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   round: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', ...shadow.card },
   pill: { height: 52, paddingHorizontal: 22, borderRadius: 26, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', flexShrink: 1, ...shadow.card },

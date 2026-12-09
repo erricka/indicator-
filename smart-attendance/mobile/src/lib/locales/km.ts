@@ -638,4 +638,8 @@ export const km: Record<string, string> = {
   "Branch": "សាខា",
   "Team": "ក្រុម",
   "Unit": "ផ្នែក",
+  "Missed clock in at {time}": "ភ្លេចចុះវត្តមានចូល ម៉ោង {time}",
+  "Missed clock out at {time}": "ភ្លេចចុះវត្តមានចេញ ម៉ោង {time}",
+  "Missed punches": "ការភ្លេចចុះវត្តមាន",
+  "Forgot to clock in or out? Report a missed punch": "ភ្លេចចុះវត្តមានចូល ឬចេញ? រាយការណ៍នៅទីនេះ",
 };
