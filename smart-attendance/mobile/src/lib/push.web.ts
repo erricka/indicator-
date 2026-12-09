@@ -144,7 +144,19 @@ export async function allowAlerts(): Promise<AlertPermission> {
 export async function showOnPhone(title: string, body: string, data: PushData) {
   if (!browserCanPush() || Notification.permission !== 'granted') return;
   const sw = await workerRegistration().catch(() => null);
-  await sw?.showNotification(title, { body, data, tag: typeof data.notification_id === 'string' ? data.notification_id : undefined, icon: `${base}apple-touch-icon.png` }).catch(() => undefined);
+  const tag = typeof data.notification_id === 'string' ? data.notification_id : undefined;
+  const icon = `${base}apple-touch-icon.png`;
+  await sw?.showNotification(title, { body, data, tag, icon, badge: icon, vibrate: [200, 100, 200], renotify: Boolean(tag) } as NotificationOptions).catch(() => undefined);
+}
+
+/** Calls `fn` whenever a push arrives while this page is open (to refresh the list). */
+export function onPushReceived(fn: () => void) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
+  const onMessage = (event: MessageEvent) => {
+    if (event.data?.type === 'khatt-push-received') fn();
+  };
+  navigator.serviceWorker.addEventListener('message', onMessage);
+  return () => navigator.serviceWorker.removeEventListener('message', onMessage);
 }
 
 /** Opens the notification that was tapped: in this page, or in the one the tap opened. */

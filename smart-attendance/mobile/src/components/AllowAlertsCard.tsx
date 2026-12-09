@@ -5,7 +5,7 @@ import { AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/AppText';
 import { Button, TONE } from '@/components/ui/kit';
 import { tr } from '@/lib/i18n';
-import { alertPermission, allowAlerts, pushProblem, registerForPush, type AlertPermission } from '@/lib/push';
+import { alertPermission, allowAlerts, pushProblem, registerForPush, showOnPhone, type AlertPermission } from '@/lib/push';
 
 // "Later" hides the card until the app is opened again.
 let hiddenUntilRestart = false;
@@ -81,6 +81,37 @@ export function AllowAlertsCard() {
           <AppText variant="label" weight="medium" color={TONE.amber.fg}>{tr('Later')}</AppText>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+/**
+ * Browsers only: once notifications are allowed, shows one from this device itself.
+ * If nothing appears, the phone (not the app) is hiding this browser's notifications.
+ */
+export function TestAlertLink() {
+  const [allowed, setAllowed] = useState(false);
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    void alertPermission().then((now) => setAllowed(now === 'granted')).catch(() => undefined);
+  }, []);
+  if (!allowed) return null;
+  const test = async () => {
+    await showOnPhone(tr('Test notification'), tr('If you can see this, notifications work on this device.'), {});
+    setSent(true);
+  };
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <Pressable onPress={() => void test()} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Ionicons name="notifications-outline" size={16} color={TONE.blue.fg} />
+        <AppText variant="label" weight="medium" color={TONE.blue.fg}>{tr('Not seeing pop-ups? Show a test notification')}</AppText>
+      </Pressable>
+      {sent && (
+        <AppText variant="caption" muted style={{ marginTop: 4 }}>
+          {tr('Sent. If nothing appeared, notifications are off for this browser in your phone settings (Settings, Apps, your browser, Notifications).')}
+        </AppText>
+      )}
     </View>
   );
 }

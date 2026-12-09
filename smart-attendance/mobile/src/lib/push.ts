@@ -123,6 +123,12 @@ export async function showOnPhone(title: string, body: string, data: Record<stri
 
 export type PushData = Record<string, unknown>;
 
+/** Calls `fn` whenever a notification arrives while the app is open (to refresh the list). */
+export function onPushReceived(fn: () => void) {
+  const sub = Notifications.addNotificationReceivedListener(() => fn());
+  return () => sub.remove();
+}
+
 export function listenForPush(open: (data: PushData) => void) {
   let active = true;
   const openScreen = (data: PushData | undefined) => {

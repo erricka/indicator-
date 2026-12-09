@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
-import { AllowAlertsCard } from '@/components/AllowAlertsCard';
+import { AllowAlertsCard, TestAlertLink } from '@/components/AllowAlertsCard';
 import { AppText } from '@/components/ui/AppText';
 import { Card, Empty, Screen, TONE } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
@@ -26,6 +26,7 @@ export default function NotificationsScreen() {
       right={unread > 0 ? <Pressable onPress={() => readAll.mutate(undefined)} hitSlop={8}><AppText variant="label" weight="semibold" color={colors.primary}>{tr('Read all')}</AppText></Pressable> : undefined}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.primary} />}>
       <AllowAlertsCard />
+      <TestAlertLink />
       {q.data?.data.length === 0 && <Empty icon="notifications-off-outline" title={tr('No notifications yet')} body={tr('Leave decisions, reminders and company announcements appear here.')} />}
       <View style={{ gap: 10, marginTop: 4 }}>
         {q.data?.data.map((n) => {

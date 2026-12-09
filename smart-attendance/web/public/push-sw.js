@@ -15,14 +15,26 @@ self.addEventListener('push', (event) => {
   }
   const note = message.notification || {};
   const data = message.data || {};
+  const tag = data.notification_id || undefined;
+  const icon = new URL('/app/apple-touch-icon.png', self.registration.scope).href;
   event.waitUntil(
-    self.registration.showNotification(note.title || data.title || 'KHCOLO Atten', {
-      body: note.body || data.body || '',
-      icon: new URL('/app/apple-touch-icon.png', self.registration.scope).href,
-      // One entry per notification: a repeat of the same one replaces it.
-      tag: data.notification_id || undefined,
-      data,
-    }),
+    (async () => {
+      await self.registration.showNotification(note.title || data.title || 'KHCOLO Atten', {
+        body: note.body || data.body || '',
+        icon,
+        badge: icon,
+        // Android shows a pop-up (not only an entry in the shade) for notifications that vibrate.
+        vibrate: [200, 100, 200],
+        timestamp: Date.now(),
+        // One entry per notification: a repeat of the same one replaces it, and still alerts.
+        tag,
+        renotify: Boolean(tag),
+        data,
+      });
+      // Open pages refresh their notification list straight away.
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      windows.forEach((w) => w.postMessage({ type: 'khatt-push-received', data }));
+    })(),
   );
 });
 

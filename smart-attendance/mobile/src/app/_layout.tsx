@@ -14,7 +14,8 @@ import { loadLang, useLang } from '@/lib/i18n';
 import { useAppUpdates } from '@/lib/appUpdates';
 import { refreshInterval } from '@/lib/live';
 import { targetOf } from '@/lib/notices';
-import { listenForPush } from '@/lib/push';
+import { keys } from '@/lib/api/queries';
+import { listenForPush, onPushReceived } from '@/lib/push';
 import { useInviteScanAllowed } from '@/lib/scan';
 import { colors } from '@/theme';
 
@@ -44,6 +45,8 @@ export default function RootLayout() {
     const demo = (globalThis as { khattDemo?: { onChange: (fn: () => void) => () => void } }).khattDemo;
     return demo?.onChange(() => void client.invalidateQueries());
   }, [client]);
+  // A notification just arrived: show it in the list and the unread count at once.
+  useEffect(() => onPushReceived(() => void client.invalidateQueries({ queryKey: keys.notifications })), [client]);
 
   return (
     <QueryClientProvider client={client}>
