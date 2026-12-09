@@ -8,6 +8,7 @@ import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AttendanceMap } from '@/components/attendance/AttendanceMap';
+import { LocationHelpSheet } from '@/components/LocationHelpSheet';
 import { appendPhotoFile, pickPhoto, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
 import { Banner, Button, Input, Segmented, Sheet } from '@/components/ui/kit';
@@ -66,6 +67,8 @@ function CheckInFlow() {
   const [askWhyLate, setAskWhyLate] = useState(false);
   const [sheetHeight, setSheetHeight] = useState(360);
   const [verifiedAt, setVerifiedAt] = useState<number | null>(null);
+  // Browsers: where to allow location once it is blocked.
+  const [locationHelp, setLocationHelp] = useState(false);
   const { biometric } = useAuth();
 
   useEffect(() => scanBus.listen((v) => setQr(v)), []);
@@ -95,7 +98,7 @@ function CheckInFlow() {
   const needsGps = !onSiteRequired || (rule.methods.includes('gps') && !(qr && rule.qrAlternative));
 
   /** How to switch location back on once the phone no longer shows the prompt. */
-  const askToOpenSettings = () => confirmAction(
+  const askToOpenSettings = () => Platform.OS === 'web' ? setLocationHelp(true) : confirmAction(
     tr('Location Access Required'),
     Platform.OS === 'ios'
       ? tr('Location access is off for KHCOLO Attendance. Open Settings, tap Location and choose "While Using the App", then come back to clock in.')
@@ -137,6 +140,24 @@ function CheckInFlow() {
     );
     return false;
   };
+
+  // Opening the clock-in screen without location access shows the popup straight
+  // away (once per visit), instead of waiting for the clock-in button.
+  const askedOnOpen = useRef(false);
+  useEffect(() => {
+    if (askedOnOpen.current || loc.permission === 'checking' || !t) return;
+    if (loc.permission === 'granted' || !next) {
+      askedOnOpen.current = true;
+      return;
+    }
+    // Once the screen has drawn. Blocked: the phone's settings, or in a browser the steps to allow it there.
+    const timer = setTimeout(() => {
+      askedOnOpen.current = true;
+      void askForLocation();
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when both the permission and the shift are known
+  }, [loc.permission, t]);
 
   const punch = async () => {
     if (!t || !next?.open || (reasonRequired && !reason.trim()) || punching.current) return;
@@ -299,7 +320,7 @@ function CheckInFlow() {
               <AppText variant="label" weight="regular" color={noticeColors[1]}>{notice.text}</AppText>
               {loc.permission === 'undetermined' && <Button title={tr('Allow Location')} variant="secondary" icon="navigate-outline" onPress={() => void askForLocation()} style={{ marginTop: 8 }} />}
               {locationBlocked && !networkCheckIn && (
-                <Button title={tr(Platform.OS === 'web' ? 'Try again' : 'Open location settings')} variant="secondary" icon="navigate-outline" onPress={Platform.OS === 'web' ? () => void loc.requestPermission() : askToOpenSettings} style={{ marginTop: 8 }} />
+                <Button title={tr(Platform.OS === 'web' ? 'How to allow location' : 'Open location settings')} variant="secondary" icon="navigate-outline" onPress={askToOpenSettings} style={{ marginTop: 8 }} />
               )}
             </View>
           )}
@@ -441,6 +462,7 @@ function CheckInFlow() {
           </View>
         )}
       </Sheet>
+      <LocationHelpSheet open={locationHelp} onClose={() => setLocationHelp(false)} onRetry={async () => (await loc.requestPermission()) === 'granted'} />
     </View>
   );
 }
