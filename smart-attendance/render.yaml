@@ -1,0 +1,107 @@
+# Render Blueprint for KHCOLO Atten (https://render.com/docs/blueprint-spec).
+# One web service runs everything (web app, API and scheduler: see
+# infrastructure/render/Dockerfile) next to a Postgres instance that holds the
+# central database and creates one database per company.
+#
+# These are FREE plans, for trying the system out: the service sleeps after 15
+# minutes without visits (about a minute to wake), reminders only run while it is
+# awake, uploads (photos, attachments) are lost when it restarts, and Render
+# deletes free databases after 30 days. For real use, change both plans (web:
+# starter, database: basic-256mb) and add a disk to the web service:
+#   disk: { name: storage, mountPath: /var/www/html/storage, sizeGB: 1 }
+services:
+  - type: web
+    name: khcolo-atten
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./infrastructure/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /up
+    envVars:
+      - key: APP_NAME
+        value: KHCOLO Atten
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_LOCALE
+        value: en
+      # Render generates a 32-byte base64 value; the entrypoint adds Laravel's "base64:" prefix.
+      - key: APP_KEY
+        generateValue: true
+      - key: DB_CONNECTION
+        value: central
+      - key: DB_HOST
+        fromDatabase: { name: khcolo-atten-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: khcolo-atten-db, property: port }
+      - key: DB_DATABASE
+        fromDatabase: { name: khcolo-atten-db, property: database }
+      - key: DB_USERNAME
+        fromDatabase: { name: khcolo-atten-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: khcolo-atten-db, property: password }
+      - key: TENANT_DB_PREFIX
+        value: tenant_
+      # No Redis needed: cache and locks live in the central database.
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: sync
+      - key: SESSION_DRIVER
+        value: array
+      - key: LOG_CHANNEL
+        value: stderr
+      # Only Render's proxy reaches the service; trust it so punches record the real IP.
+      - key: TRUSTED_PROXIES
+        value: "*"
+      # Phone check: once texts can be sent (SMS_DRIVER=plasgate with PLASGATE_PRIVATE_KEY,
+      # PLASGATE_SECRET and PLASGATE_SENDER, added in the dashboard), every sign-in on a phone
+      # asks for the registered phone number, then a texted code that can only be pasted or
+      # filled in by the phone. Computers skip the code and can never clock in.
+      # Without all of the settings the check is off.
+      # The demo company has made-up numbers, so it is skipped.
+      - key: PHONE_CHECK_SKIP_COMPANIES
+        value: demo
+      # The installed phone app updates itself from this server (built on each deploy);
+      # when its native parts change, it asks people to install the new version from here.
+      - key: ANDROID_APP_URL
+        value: https://github.com/erricka/indicator-/raw/android-test-builds/khcolo-atten-test.apk
+      # Push notifications (Firebase Cloud Messaging): add the Firebase service account
+      # key as a Secret File named firebase-service-account.json (or its text as the
+      # FIREBASE_SERVICE_ACCOUNT_JSON variable); the Firebase project is read from the key.
+      # Browser notifications also need the Firebase web app's public settings:
+      # FIREBASE_WEB_API_KEY, FIREBASE_WEB_APP_ID, FIREBASE_MESSAGING_SENDER_ID and
+      # FIREBASE_VAPID_KEY (Cloud Messaging > Web Push certificates).
+      # Until a mail server is set (MAIL_MAILER=smtp, MAIL_HOST, MAIL_PORT, MAIL_USERNAME,
+      # MAIL_PASSWORD), "Forgot password" asks HR instead of emailing a code.
+      - key: MAIL_MAILER
+        value: log
+      - key: MAIL_FROM_ADDRESS
+        value: no-reply@example.com
+      - key: MAIL_FROM_NAME
+        value: KHCOLO Atten
+      # The platform owner is created on the first start; the password is generated
+      # and shown on the service's Environment page in the Render dashboard.
+      - key: PLATFORM_OWNER_EMAIL
+        sync: false
+      - key: PLATFORM_OWNER_NAME
+        value: Platform Owner
+      - key: PLATFORM_OWNER_PASSWORD
+        generateValue: true
+      # Test servers only: creates the demo company (code "demo", ADMIN1 / KH-0241 /
+      # KH-0242, password demo1234) on start so the apps can be tried at once.
+      # Remove this before real staff use the server.
+      - key: DEMO_COMPANY
+        value: demo
+
+databases:
+  - name: khcolo-atten-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    databaseName: khcolo_central
+    user: khcolo
+    # Reachable only from services in this Render account.
+    ipAllowList: []

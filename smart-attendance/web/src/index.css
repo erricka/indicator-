@@ -1,0 +1,126 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Urbanist', 'Kantumruy Pro', ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #eef3ff;
+  --color-brand-100: #dbe5ff;
+  --color-brand-200: #bfd0ff;
+  --color-brand-500: #2f6bff;
+  --color-brand-600: #1f57eb;
+  --color-brand-700: #1946c4;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04);
+  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 2px 6px rgb(16 24 40 / 0.06);
+}
+
+:root {
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --subtle: #f7f8fa;
+  --line: #eceef2;
+  --line-strong: #dfe2e8;
+  --ink: #16181d;
+  --ink-2: #353a45;
+  --muted: #6b7280;
+  --hatch: #eef0f3;
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #141518;
+  --surface: #1b1c20;
+  --subtle: #222328;
+  --line: #2a2c32;
+  --line-strong: #363940;
+  --ink: #f2f3f5;
+  --ink-2: #d4d6dc;
+  --muted: #9097a3;
+  --hatch: #24262b;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  html,
+  body,
+  #root {
+    height: auto;
+    background: white;
+  }
+  thead {
+    display: table-header-group;
+  }
+  /* Paper is white: print with the light colours even in dark mode. */
+  .dark {
+    --canvas: #ffffff;
+    --surface: #ffffff;
+    --subtle: #f7f8fa;
+    --line: #eceef2;
+    --line-strong: #dfe2e8;
+    --ink: #16181d;
+    --ink-2: #353a45;
+    --muted: #6b7280;
+    --hatch: #eef0f3;
+    color-scheme: light;
+  }
+}
+
+body {
+  @apply bg-canvas text-ink font-sans antialiased;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Days that are not working days (weekends, holidays) in the attendance grid. */
+.hatch {
+  background-image: repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 9px);
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-pop {
+  animation: pop-in 160ms ease-out;
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.animate-slide {
+  animation: slide-in 180ms ease-out;
+}

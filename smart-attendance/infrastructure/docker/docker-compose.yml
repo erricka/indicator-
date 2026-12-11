@@ -1,0 +1,153 @@
+# KHCOLO Atten: the full stack on one machine.
+#   cp .env.example .env   # then fill in APP_KEY, DB_PASSWORD, APP_URL...
+#   docker compose up -d --build
+# The HR web app and the API are then on http://localhost:${HTTP_PORT:-8080}.
+name: khcolo-atten
+
+x-api: &api
+  image: khcolo-atten/api:${IMAGE_TAG:-latest}
+  env_file: .env
+  environment: &api-env
+    DB_CONNECTION: central
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    REDIS_HOST: redis
+    CACHE_STORE: redis
+    # Push messages are sent right after each response; nothing is queued yet, so there is
+    # no queue worker. Add one (php artisan queue:work) when queued jobs are introduced.
+    QUEUE_CONNECTION: redis
+    LOG_CHANNEL: stderr
+    # The API is stateless (JWT); nothing is kept in server sessions.
+    SESSION_DRIVER: array
+    # Uploads and exports live in MinIO (see the minio service below).
+    FILES_DISK: minio
+    PUBLIC_FILES_DISK: minio-public
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-khcolo}
+    MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    MINIO_BUCKET: ${MINIO_BUCKET:-khcolo-atten}
+  volumes:
+    - backend-storage:/var/www/html/storage
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    minio-init: { condition: service_completed_successfully }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-khcolo}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: ${DB_DATABASE:-khcolo_central}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Object storage (S3 API) for every uploaded or generated file: selfies, attachments,
+  # profile photos and report exports. Not published on the host: browsers and the
+  # phone app reach it through the web container at /${MINIO_BUCKET:-khcolo-atten}/...
+  # using links the API signs.
+  # MinIO no longer publishes images to Docker Hub or Quay; pgsty/minio is a maintained
+  # build of the same server that also includes the mc client (used by minio-init).
+  minio:
+    image: pgsty/minio:${MINIO_IMAGE_TAG:-RELEASE.2026-08-04T00-00-00Z}
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-khcolo}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Creates the bucket once: anyone may read public/ (profile photos); unfinished
+  # direct uploads (incoming/) are deleted after a day. Safe to run again.
+  minio-init:
+    image: pgsty/minio:${MINIO_IMAGE_TAG:-RELEASE.2026-08-04T00-00-00Z}
+    depends_on:
+      minio: { condition: service_healthy }
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-khcolo}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-khcolo-atten}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+        mc anonymous set none "local/$$MINIO_BUCKET"
+        mc anonymous set download "local/$$MINIO_BUCKET/public"
+        rules="$$(mc ilm rule ls "local/$$MINIO_BUCKET" 2>/dev/null || true)"
+        case "$$rules" in
+          *private/incoming/*) echo "Clean-up rule for private/incoming/ already there." ;;
+          *) mc ilm rule add --prefix "private/incoming/" --expire-days 1 "local/$$MINIO_BUCKET" ;;
+        esac
+    restart: "no"
+
+  # API (php-fpm). Runs migrations for the central and every company database on start.
+  api:
+    <<: *api
+    build:
+      context: ../../backend
+      dockerfile: ../infrastructure/docker/backend.Dockerfile
+      additional_contexts:
+        infra: .
+    environment:
+      <<: *api-env
+      CONTAINER_ROLE: api
+
+  # Check-in / check-out reminders every 5 minutes, leave renewal and holiday import daily.
+  scheduler:
+    <<: *api
+    environment:
+      <<: *api-env
+      CONTAINER_ROLE: scheduler
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      api: { condition: service_started }
+
+  # HR web app + reverse proxy to the API.
+  web:
+    image: khcolo-atten/web:${IMAGE_TAG:-latest}
+    build:
+      context: ../../web
+      dockerfile: ../infrastructure/docker/web.Dockerfile
+      additional_contexts:
+        infra: .
+      args:
+        VITE_API_BASE: ${VITE_API_BASE:-/api/v1}
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      - backend-storage:/var/www/backend-storage:ro
+    depends_on:
+      api: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  minio-data:
+  postgres-data:
+  redis-data:
+  backend-storage:
