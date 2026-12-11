@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarPlus, Clock3, Fingerprint, Paperclip, Plane, Send, UserCheck } from 'lucide-react';
+import { CalendarPlus, Check, Clock3, Fingerprint, Paperclip, Plane, Send, UserCheck, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button, Card, Chip, cx, Field, Input, Modal, Select, STATUS_TONE, Tabs, Textarea } from '@/components/ui';
 import { api, DIRECT_FILES, uploadFile } from '@/lib/api';
 import { fmt, iso } from '@/lib/format';
 import { fieldError, useAction, useTimetables } from '@/lib/hooks';
 import { tr } from '@/lib/i18n';
-import type { Balance, Correction, CorrectionType, LeaveRequest, Overtime, Paged, RequestStatus } from '@/lib/types';
+import type { Balance, Colleague, Correction, CorrectionType, LeaveRequest, Overtime, Paged, RequestStatus } from '@/lib/types';
 
 /** What the person is asking for; a day picked on the calendar pre-fills the form. */
 export type Ask = { kind: Kind; date?: string } | null;
@@ -20,7 +20,7 @@ const KEY: Record<Kind, string> = { leave: 'leave', missed: 'corrections', overt
 const AFTER = (k: Kind) => [[KEY[k]], ['balances'], ['my-grid'], ['my-monthly'], ['pending-counts']];
 const hm = (m: number) => fmt.hours(m);
 
-type Row = { id: number; status: RequestStatus; approver: { name: string } | null; response_note: string | null; waiting_for?: 'head' | 'hr' | null; head_approval?: { name: string | null } | null };
+type Row = { id: number; status: RequestStatus; approver: { name: string } | null; response_note: string | null; waiting_for?: 'substitute' | 'head' | 'hr' | null; head_approval?: { name: string | null } | null; substitute?: LeaveRequest['substitute'] };
 
 /** The signed-in person's own leave, missed-punch and overtime requests. */
 export function MyRequestsCard({ onAsk }: { onAsk: (a: Ask) => void }) {
@@ -34,6 +34,13 @@ export function MyRequestsCard({ onAsk }: { onAsk: (a: Ask) => void }) {
     success: tr('Request withdrawn.'),
     invalidate: [['leave'], ['corrections'], ['overtime'], ['balances'], ['pending-counts']],
   });
+  // Leave waiting on its substitute: choose someone else, or send it on without one.
+  const [changing, setChanging] = useState<Row | null>(null);
+  const resubmit = useAction((v: { id: number; substitute: number | null }) => api(`/leave/requests/${v.id}/substitute`, { method: 'POST', body: { substitute_id: v.substitute } }), {
+    success: tr('Request updated.'),
+    invalidate: [['leave'], ['pending-counts']],
+    onSuccess: () => setChanging(null),
+  });
 
   const item = (r: Row, k: Kind, title: ReactNode, line: ReactNode, color?: string | null) => (
     <li key={r.id} className="flex items-start gap-3 py-3">
@@ -41,9 +48,23 @@ export function MyRequestsCard({ onAsk }: { onAsk: (a: Ask) => void }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium text-ink">{title}</span><Chip tone={STATUS_TONE[r.status]}>{STATUS[r.status]}</Chip></div>
         <div className="mt-0.5 text-[13px] text-muted">{line}</div>
-        {r.status === 'pending' && r.waiting_for === 'hr'
-          ? <div className="mt-0.5 text-[13px] text-muted">{r.head_approval?.name ? tr('Approved by {name} · waiting for HR', { name: r.head_approval.name }) : tr('Waiting for HR approval')}</div>
-          : r.status === 'pending' && r.approver && <div className="mt-0.5 text-[13px] text-muted">{tr('Waiting for {name}', { name: r.approver.name })}</div>}
+        {r.status === 'pending' && r.waiting_for === 'substitute' && r.substitute
+          ? (
+            <div className="mt-1">
+              <div className={cx('text-[13px]', r.substitute.status === 'declined' ? 'text-red-600' : 'text-muted')}>
+                {r.substitute.status === 'declined' ? tr('{name} cannot cover', { name: r.substitute.name ?? '' }) : tr('Waiting for {name} to accept covering', { name: r.substitute.name ?? '' })}
+                {r.substitute.note ? `: “${r.substitute.note}”` : ''}
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <Button size="sm" icon={<Users className="size-3.5" />} onClick={() => setChanging(r)}>{r.substitute.status === 'declined' ? tr('Choose someone else') : tr('Change substitute')}</Button>
+                <Button size="sm" icon={<Send className="size-3.5" />} loading={resubmit.isPending && resubmit.variables?.id === r.id && resubmit.variables.substitute === null} onClick={() => resubmit.mutate({ id: r.id, substitute: null })}>{tr('Send without a substitute')}</Button>
+              </div>
+            </div>
+          )
+          : r.status === 'pending' && r.waiting_for === 'hr'
+            ? <div className="mt-0.5 text-[13px] text-muted">{r.head_approval?.name ? tr('Approved by {name} · waiting for HR', { name: r.head_approval.name }) : tr('Waiting for HR approval')}</div>
+            : r.status === 'pending' && r.approver && <div className="mt-0.5 text-[13px] text-muted">{tr('Waiting for {name}', { name: r.approver.name })}</div>}
+        {r.status !== 'pending' && r.substitute?.status === 'accepted' && <div className="mt-0.5 text-[13px] text-muted">{tr('Covered by {name}', { name: r.substitute.name ?? '' })}</div>}
         {r.response_note && <div className="mt-1 rounded-lg bg-subtle px-2.5 py-1.5 text-[13px] text-ink-2">“{r.response_note}”</div>}
       </div>
       {r.status === 'pending' && (
@@ -77,6 +98,78 @@ export function MyRequestsCard({ onAsk }: { onAsk: (a: Ask) => void }) {
         {rows?.length === 0 && <li className="py-6 text-center text-sm text-muted">{tr('No requests yet.')}</li>}
         {rows}
       </ul>
+      {changing && <ChangeSubstitute row={changing} busy={resubmit.isPending} onSave={(id) => resubmit.mutate({ id: changing.id, substitute: id })} onClose={() => setChanging(null)} />}
+    </Card>
+  );
+}
+
+function ChangeSubstitute({ row, busy, onSave, onClose }: { row: Row; busy: boolean; onSave: (id: number | null) => void; onClose: () => void }) {
+  const [pick, setPick] = useState(row.substitute?.status === 'declined' ? '' : String(row.substitute?.id ?? ''));
+  return (
+    <Modal open onClose={onClose} title={tr('Substitute')} width={460}
+      footer={<><Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" loading={busy} onClick={() => onSave(pick ? Number(pick) : null)}>{pick ? tr('Ask them') : tr('Send without a substitute')}</Button></>}>
+      <SubstituteSelect value={pick} onChange={setPick} />
+    </Modal>
+  );
+}
+
+/** Colleagues who can cover, people from the same unit first. */
+function SubstituteSelect({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
+  const people = useQuery({ queryKey: ['leave-substitutes'], staleTime: 5 * 60_000, queryFn: () => api<{ data: Colleague[] }>('/leave/substitutes').then((r) => r.data) });
+  const label = (c: Colleague) => `${c.name}${c.position ? ` · ${c.position}` : ''}`;
+  const same = people.data?.filter((c) => c.same_unit) ?? [];
+  const others = people.data?.filter((c) => !c.same_unit) ?? [];
+  const picked = people.data?.find((c) => String(c.id) === value);
+  return (
+    <Field label={tr('Substitute (optional)')} className={className}
+      hint={picked ? tr('{name} is asked to accept first. Then your request goes for approval.', { name: picked.name }) : tr('The colleague who covers your work while you are away.')}>
+      <Select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{tr('No substitute')}</option>
+        {same.length > 0 && <optgroup label={tr('My unit')}>{same.map((c) => <option key={c.id} value={c.id}>{label(c)}</option>)}</optgroup>}
+        {others.length > 0 && <optgroup label={tr('Everyone else')}>{others.map((c) => <option key={c.id} value={c.id}>{label(c)}{c.department ? ` (${c.department})` : ''}</option>)}</optgroup>}
+      </Select>
+    </Field>
+  );
+}
+
+/** Colleagues who asked me to cover their leave: accept, or decline with a reason. */
+export function CoverRequestsCard() {
+  const asks = useQuery({
+    queryKey: ['leave', 'cover'],
+    queryFn: () => api<Paged<LeaveRequest>>('/leave/requests', { query: { scope: 'cover', status: 'pending', per_page: 20 } })
+      .then((r) => r.data.filter((x) => x.waiting_for === 'substitute' && x.substitute?.status === 'pending')),
+  });
+  const [declining, setDeclining] = useState<LeaveRequest | null>(null);
+  const [note, setNote] = useState('');
+  const answer = useAction((v: { id: number; accept: boolean; note?: string }) => api(`/leave/requests/${v.id}/cover/${v.accept ? 'accept' : 'decline'}`, { method: 'POST', body: { note: v.note || undefined } }), {
+    success: tr('Thanks, your answer was sent.'),
+    invalidate: [['leave'], ['notifications']],
+    onSuccess: () => setDeclining(null),
+  });
+  if (!asks.data?.length) return null;
+  return (
+    <Card className="border-brand-200 p-5 dark:border-brand-500/40">
+      <div className="text-[15px] font-semibold text-ink">{tr('Asked to cover for a colleague')}</div>
+      <ul className="mt-2 divide-y divide-line">
+        {asks.data.map((r) => (
+          <li key={r.id} className="py-3">
+            <div className="text-sm font-medium text-ink">{tr('{name} asked you to cover', { name: r.user?.name ?? '' })}</div>
+            <div className="mt-0.5 text-[13px] text-muted">{tr(r.type.name)} · {fmt.range(r.start_date, r.end_date)} · {tr('{n} days', { n: r.days })}</div>
+            {r.reason && <div className="mt-0.5 text-[13px] text-muted">“{r.reason}”</div>}
+            <div className="mt-2 flex gap-2">
+              <Button size="sm" variant="primary" icon={<Check className="size-3.5" />} loading={answer.isPending && answer.variables?.id === r.id && answer.variables.accept} onClick={() => answer.mutate({ id: r.id, accept: true })}>{tr('Accept')}</Button>
+              <Button size="sm" onClick={() => (setNote(''), setDeclining(r))}>{tr('Decline')}</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {declining && (
+        <Modal open onClose={() => setDeclining(null)} title={tr('Decline covering')} width={460}
+          footer={<><Button onClick={() => setDeclining(null)}>{tr('Cancel')}</Button><Button variant="danger" loading={answer.isPending} onClick={() => answer.mutate({ id: declining.id, accept: false, note: note.trim() })}>{tr('Decline')}</Button></>}>
+          <p className="mb-3 text-sm text-ink-2">{tr('{name} will be told, and can choose someone else.', { name: declining.user?.name ?? '' })}</p>
+          <Field label={tr('Reason (optional)')}><Textarea rows={3} maxLength={255} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        </Modal>
+      )}
     </Card>
   );
 }
@@ -136,11 +229,11 @@ function Shell({ title, icon, busy, ready, onSend, onClose, children }: { title:
 
 function LeaveForm({ date, balances, onClose }: { date?: string; balances: Balance[]; onClose: () => void }) {
   const day = date ?? iso(new Date());
-  const [f, setF] = useState({ leave_type_id: String(balances[0]?.leave_type_id ?? ''), part: 'full' as LeaveRequest['part'], start_date: day, end_date: day, start_time: '13:00', end_time: '15:00', reason: '' });
+  const [f, setF] = useState({ leave_type_id: String(balances[0]?.leave_type_id ?? ''), part: 'full' as LeaveRequest['part'], start_date: day, end_date: day, start_time: '13:00', end_time: '15:00', reason: '', substitute_id: '' });
   const [file, setFile] = useState<File | null>(null);
   const type = balances.find((b) => String(b.leave_type_id) === f.leave_type_id);
   const single = f.part !== 'full';
-  const submit = useAction(() => send('/leave/requests', { ...f, end_date: single ? f.start_date : f.end_date, ...(f.part === 'time' ? {} : { start_time: undefined, end_time: undefined }) }, file, 'attachment'),
+  const submit = useAction(() => send('/leave/requests', { ...f, end_date: single ? f.start_date : f.end_date, substitute_id: f.substitute_id ? Number(f.substitute_id) : undefined, ...(f.part === 'time' ? {} : { start_time: undefined, end_time: undefined }) }, file, 'attachment'),
     { success: tr('Leave requested. You will be notified when it is decided.'), invalidate: AFTER('leave'), onSuccess: onClose });
   const err = (k: string) => fieldError(submit.error, k);
   return (
@@ -170,6 +263,7 @@ function LeaveForm({ date, balances, onClose }: { date?: string; balances: Balan
         <Textarea rows={3} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder={tr('e.g. Family event in Siem Reap')} />
       </Field>
       <FilePick file={file} onFile={setFile} required={type?.requires_attachment} error={err('attachment')} />
+      <SubstituteSelect className="sm:col-span-2" value={f.substitute_id} onChange={(v) => setF({ ...f, substitute_id: v })} />
       <Approver />
     </Shell>
   );

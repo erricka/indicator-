@@ -41,6 +41,7 @@ class TeamController extends Controller
             'pending' => [
                 // Leave waiting for HR is not a head's to decide.
                 'leave' => LeaveRequest::query()->whereIn('user_id', $ids)->where('status', RequestStatus::Pending)
+                    ->where(fn ($w) => $w->whereNull('stage')->orWhere('stage', '!=', 'substitute'))
                     ->when(! $actor->isAdmin(), fn ($q) => $q->where(fn ($w) => $w->whereNull('stage')->orWhere('stage', '!=', 'hr')))->count(),
                 'corrections' => AttendanceCorrection::query()->whereIn('user_id', $ids)->where('status', RequestStatus::Pending)->count(),
                 'overtime' => OvertimeRequest::query()->whereIn('user_id', $ids)->where('status', RequestStatus::Pending)->count(),

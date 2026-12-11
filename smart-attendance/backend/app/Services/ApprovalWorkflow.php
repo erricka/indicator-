@@ -130,7 +130,7 @@ class ApprovalWorkflow
         }
         DB::connection('tenant')->transaction(function () use ($request, $head, $note) {
             $locked = $request->newQuery()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
-            if ($locked->status !== RequestStatus::Pending || $locked->stage === 'hr') {
+            if ($locked->status !== RequestStatus::Pending || in_array($locked->stage, ['hr', 'substitute'], true)) {
                 throw new ApiException('NOT_PENDING', 'This request has already been decided.', 409);
             }
             $request->forceFill(['stage' => 'hr', 'head_approved_by' => $head->id, 'head_approved_at' => now(), 'head_note' => $note])->save();
@@ -164,6 +164,9 @@ class ApprovalWorkflow
 
         DB::connection('tenant')->transaction(function () use ($request, $actor, $approve, $note, $onApprove) {
             $locked = $request->newQuery()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
+            if ($locked->status === RequestStatus::Pending && $locked->getAttribute('stage') === 'substitute') {
+                throw new ApiException('WAITING_FOR_SUBSTITUTE', 'This request is waiting for the substitute to accept.', 409);
+            }
             if ($locked->status === RequestStatus::Pending && $locked->getAttribute('stage') === 'hr' && ! $actor->isAdmin()) {
                 throw new ApiException('WAITING_FOR_HR', 'This request is waiting for HR approval.', 403);
             }

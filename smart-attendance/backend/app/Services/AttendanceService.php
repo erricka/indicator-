@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -101,10 +102,41 @@ class AttendanceService
      */
     public function punch(User $user, array $input, ?string $ip, UploadedFile|string|null $selfie = null): AttendancePunch
     {
+        // One punch at a time per person: a double tap, a retried request or a
+        // second phone waits here and then sees the punch the first one made,
+        // so the same clock-in or clock-out is never recorded twice.
+        $punch = DB::connection('tenant')->transaction(function () use ($user, $input, $ip, $selfie) {
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
+
+            return $this->record($user, $input, $ip, $selfie);
+        });
+
+        $this->telegram->punch($user, $punch);
+        if ($punch->status === 'late') {
+            $this->tellSupervisorAboutLateness($user, $punch);
+        }
+
+        return $punch->load('location', 'timetable');
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function record(User $user, array $input, ?string $ip, UploadedFile|string|null $selfie): AttendancePunch
+    {
         $now = $this->now();
         [$day, $punches] = $this->workDay($user, $now);
         $next = $this->nextAction($this->sessions($day, $now), $punches, $now, $day['working']);
 
+        // The app says which punch its button showed. If that punch is already
+        // recorded (a repeat tap, or the other phone got there first), say so.
+        if (isset($input['expected_type'])) {
+            $done = $punches->first(fn (AttendancePunch $p) => $p->type->value === $input['expected_type']
+                && (int) ($p->timetable_id ?? 0) === (int) ($input['expected_timetable_id'] ?? 0));
+            if ($done !== null) {
+                throw new ApiException('ALREADY_PUNCHED', $done->type === PunchType::In ? 'You already clocked in at :time.' : 'You already clocked out at :time.', 409, ['time' => $done->punched_at->setTimezone($now->getTimezone())->format('g:i A')]);
+            }
+        }
         if ($next === null) {
             throw new ApiException('NOTHING_TO_PUNCH', "You're all done for today.", 409);
         }
@@ -169,12 +201,7 @@ class AttendanceService
             throw new ApiException('ALREADY_PUNCHED', 'That punch is already recorded.', 409);
         }
 
-        $this->telegram->punch($user, $punch);
-        if ($punch->status === 'late') {
-            $this->tellSupervisorAboutLateness($user, $punch);
-        }
-
-        return $punch->load('location', 'timetable');
+        return $punch;
     }
 
     /**

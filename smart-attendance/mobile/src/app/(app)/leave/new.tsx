@@ -2,12 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { SubstituteSheet } from '@/components/SubstituteSheet';
 import { appendPhotoFile, DateSheet, PhotoField, TimeSheet, type Photo } from '@/components/forms/pickers';
 import { AppText } from '@/components/ui/AppText';
 import { Avatar, Banner, Button, Card, Field, Input, Screen, Segmented, SelectBox } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
 import { directUploads, uploadFile } from '@/lib/api/upload';
 import { errorMessage, keys, useApprover, useBalances, useLeaveTypes } from '@/lib/api/queries';
+import type { Colleague } from '@/lib/api/types';
 import { fmt, isoDate } from '@/lib/format';
 import { colors } from '@/theme';
 import { tr } from '@/lib/i18n';
@@ -29,7 +31,8 @@ export default function NewLeaveScreen() {
   const [to, setTo] = useState('10:00');
   const [reason, setReason] = useState('');
   const [photo, setPhoto] = useState<Photo | null>(null);
-  const [picker, setPicker] = useState<'start' | 'end' | 'from' | 'to' | null>(null);
+  const [picker, setPicker] = useState<'start' | 'end' | 'from' | 'to' | 'substitute' | null>(null);
+  const [substitute, setSubstitute] = useState<Colleague | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,6 +47,7 @@ export default function NewLeaveScreen() {
     try {
       const fields: Record<string, string> = { leave_type_id: String(type.id), start_date: start, end_date: single ? start : end, part, reason };
       if (part === 'time') Object.assign(fields, { start_time: from, end_time: to });
+      if (substitute) fields.substitute_id = String(substitute.id);
       let body: FormData | Record<string, string> = fields;
       if (photo && directUploads()) {
         body = { ...fields, attachment_key: await uploadFile('leave_attachment', photo) };
@@ -98,6 +102,9 @@ export default function NewLeaveScreen() {
         <Field label={type?.requires_attachment ? tr('Document (required)') : tr('Attachment (optional)')} hint={tr('e.g. a medical certificate.')}>
           <PhotoField value={photo} onChange={setPhoto} label={tr('Choose')} />
         </Field>
+        <Field label={tr('Substitute (optional)')} hint={substitute ? tr('{name} is asked to accept first. Then your request goes for approval.', { name: substitute.name }) : tr('The colleague who covers your work while you are away.')}>
+          <SelectBox icon="people-outline" value={substitute ? substitute.name : tr('No substitute')} placeholder={tr('No substitute')} onPress={() => setPicker('substitute')} />
+        </Field>
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           {approver.data?.head && approver.data.route !== 'hr' ? <Avatar name={approver.data.head.name} size={40} /> : null}
           <View style={{ flex: 1 }}>
@@ -117,6 +124,7 @@ export default function NewLeaveScreen() {
       <DateSheet open={picker === 'end'} onClose={() => setPicker(null)} value={end} min={start} onChange={setEnd} />
       <TimeSheet open={picker === 'from'} onClose={() => setPicker(null)} value={from} onChange={setFrom} />
       <TimeSheet open={picker === 'to'} onClose={() => setPicker(null)} value={to} onChange={setTo} />
+      <SubstituteSheet open={picker === 'substitute'} onClose={() => setPicker(null)} value={substitute?.id ?? null} onChange={setSubstitute} />
     </Screen>
   );
 }

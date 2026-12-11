@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
 import { api, ApiError } from './client';
-import type { Balance, CorrectionType, Dashboard, JobPeriod, LeaveHistory, Day, Employee, GridRow, LeaveType, MonthSummary, Notice, Paged, TeamMember, Timetable, Today } from './types';
+import type { Balance, Colleague, CorrectionType, Dashboard, JobPeriod, LeaveHistory, Day, Employee, GridRow, LeaveType, MonthSummary, Notice, Paged, TeamMember, Timetable, Today } from './types';
 
 export const keys = {
   today: ['today'] as const,
@@ -51,7 +51,11 @@ export function usePendingCount(enabled: boolean) {
   return [leave, missed, overtime].reduce((n, r) => n + (r.data?.data.length ?? 0), 0);
 }
 
-export function useRequests<T>(path: string, scope: 'mine' | 'approvals', status?: string) {
+/** Colleagues who can cover while someone is on leave (own unit first). */
+export const useSubstitutes = (enabled = true) =>
+  useQuery({ queryKey: ['leave-substitutes'], enabled, staleTime: 5 * 60_000, queryFn: () => api<{ data: Colleague[] }>('/leave/substitutes').then((r) => r.data) });
+
+export function useRequests<T>(path: string, scope: 'mine' | 'approvals' | 'cover', status?: string) {
   // Supervisor and HR share the approval list: refresh it often so a request
   // someone else already decided drops off.
   return useQuery({ queryKey: [path, scope, status ?? ''], queryFn: () => api<Paged<T>>(path, { query: { scope, status, per_page: 50 } }) });

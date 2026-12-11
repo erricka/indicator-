@@ -83,7 +83,11 @@ type RequestPeople = {
 export type LeaveRequest = RequestPeople & {
   id: number; type: { id: number; name: string; code: string; color: string | null }; start_date: string; end_date: string;
   part: 'full' | 'am' | 'pm' | 'time'; start_time: string | null; end_time: string | null; days: number; reason: string; has_attachment: boolean;
+  waiting_for?: 'substitute' | 'head' | 'hr' | null;
+  // The colleague covering while the person is away: they accept before the request goes on.
+  substitute?: { id: number; name: string | null; status: 'pending' | 'accepted' | 'declined' | null; note: string | null; at: string | null } | null;
 };
+export type Colleague = { id: number; name: string; employee_code: string; position: string | null; department: string | null; same_unit: boolean };
 export type Correction = RequestPeople & {
   id: number; work_date: string; session: string | null; timetable_id: number | null; punch_type: 'in' | 'out'; requested_time: string;
   type: { id: number; name: string; code: string } | null; reason: string; has_attachment: boolean; punch_id: number | null;

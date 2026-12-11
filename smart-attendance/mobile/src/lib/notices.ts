@@ -30,6 +30,8 @@ export function targetOf(data: Notice['data'] | Record<string, unknown>): { to: 
       const to = REQUEST_SCREEN[requestType] ?? REQUEST_SCREEN[screen];
       return to ? { to, label: tr('See my requests') } : null;
     }
+    case 'cover':
+      return { to: '/leave', label: tr('Answer the cover request') };
     case 'team':
       return { to: '/team', label: tr('Open my team') };
     case 'home':

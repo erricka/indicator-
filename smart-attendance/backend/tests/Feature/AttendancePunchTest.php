@@ -94,7 +94,7 @@ class AttendancePunchTest extends TestCase
         $this->assertNotNull($punch->accuracy);
 
         // A second tap (double tap, or a second phone) is refused instead of recording another punch.
-        $tap()->assertStatus(409)->assertJsonPath('error', 'STATE_CHANGED');
+        $tap()->assertStatus(409)->assertJsonPath('error', 'ALREADY_PUNCHED')->assertJsonPath('message', 'You already clocked in at 7:55 AM.');
         $this->assertSame(1, AttendancePunch::query()->count());
 
         // The database refuses a second clock-in for the same session even if a request slipped through.
@@ -145,6 +145,25 @@ class AttendancePunchTest extends TestCase
 
         $this->actingAsTenantUser($staff)->getJson('/api/v1/attendance/today')
             ->assertJsonPath('data.next.label', 'Clock In · Afternoon');
+    }
+
+    public function test_a_repeated_clock_in_or_out_on_a_day_without_sessions_is_refused(): void
+    {
+        ['staff' => $staff] = $this->company();
+        $api = $this->actingAsTenantUser($staff);
+
+        $this->at('2026-12-05 09:00');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 0, ['expected_type' => 'in']))->assertCreated()->assertJsonPath('punch.type', 'in');
+        // A second tap on the same Clock In button does not turn into a clock-out.
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 0, ['expected_type' => 'in']))
+            ->assertStatus(409)->assertJsonPath('error', 'ALREADY_PUNCHED')->assertJsonPath('message', 'You already clocked in at 9:00 AM.');
+
+        $this->at('2026-12-05 11:30');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 0, ['expected_type' => 'out']))->assertCreated()->assertJsonPath('punch.type', 'out');
+        $api->postJson('/api/v1/attendance/punch', $this->gps(0, 0, ['expected_type' => 'out']))
+            ->assertStatus(409)->assertJsonPath('error', 'ALREADY_PUNCHED')->assertJsonPath('message', 'You already clocked out at 11:30 AM.');
+
+        $this->assertSame(2, AttendancePunch::query()->count());
     }
 
     public function test_weekends_and_holidays_are_rest_days_but_work_can_still_be_recorded(): void

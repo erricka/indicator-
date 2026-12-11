@@ -14,7 +14,8 @@ type Base = {
   approver: { id: number; name: string } | null; decided_by: { id: number; name: string } | null; decided_at: string | null;
   response_note: string | null; created_at: string; reason: string; has_attachment?: boolean;
   // Leave only: whose decision a pending request waits for, and the head's approval when HR decides last.
-  waiting_for?: 'head' | 'hr' | null; head_approval?: { name: string | null; at: string | null; note: string | null } | null;
+  waiting_for?: 'substitute' | 'head' | 'hr' | null; head_approval?: { name: string | null; at: string | null; note: string | null } | null;
+  substitute?: { name: string | null; status: string | null; note: string | null } | null;
 };
 
 /** Leave waiting for HR: only admins (HR) decide it. */
@@ -209,6 +210,7 @@ function DetailModal<T extends Base>({ endpoint, r, isAdmin, onClose, detail, su
       </div>
       <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-3 text-sm">
         {[...detail(r), [tr('Reason'), r.reason], [tr('Submitted'), new Date(r.created_at).toLocaleString(locale())], [tr('Approver'), r.waiting_for === 'hr' && !r.head_approval ? tr('HR') : r.approver?.name ?? tr('Company admin')],
+          ...(r.substitute ? [[tr('Substitute'), `${r.substitute.name ?? ''} · ${r.substitute.status === 'accepted' ? tr('accepted') : r.substitute.status === 'declined' ? tr('declined') : tr('not answered yet')}${r.substitute.note ? ` · “${r.substitute.note}”` : ''}`] as [ReactNode, ReactNode]] : []),
           ...(r.head_approval ? [[tr('Head approval'), `${r.head_approval.name ?? ''}${r.head_approval.at ? ` · ${new Date(r.head_approval.at).toLocaleString(locale())}` : ''}${r.head_approval.note ? ` · “${r.head_approval.note}”` : ''}`] as [ReactNode, ReactNode]] : []),
           ...(r.decided_by ? [[tr('Decided by'), `${r.decided_by.name}${r.decided_at ? ` · ${new Date(r.decided_at).toLocaleString(locale())}` : ''}`] as [ReactNode, ReactNode]] : []),
           ...(r.response_note ? [[tr('Response'), r.response_note] as [ReactNode, ReactNode]] : [])].map(([k, v], i) => (

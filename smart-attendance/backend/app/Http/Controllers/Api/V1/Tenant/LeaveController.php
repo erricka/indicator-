@@ -153,11 +153,36 @@ class LeaveController extends Controller
         ]);
     }
 
+    /**
+     * Colleagues who can be chosen as a substitute: everyone active except the
+     * requester, people from their own unit first.
+     */
+    public function substitutes(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        $people = User::query()->active()->whereKeyNot($me->id)->with('department:id,name')
+            ->orderByRaw('case when department_id = ? then 0 else 1 end', [(int) $me->department_id])->orderBy('name')
+            ->get(['id', 'name', 'employee_code', 'position', 'department_id']);
+
+        return response()->json(['data' => $people->map(fn (User $u) => [
+            'id' => $u->id, 'name' => $u->name, 'employee_code' => $u->employee_code, 'position' => $u->position,
+            'department' => $u->department?->name, 'same_unit' => $me->department_id !== null && $u->department_id === $me->department_id,
+        ])->values()]);
+    }
+
     public function index(Request $request): JsonResponse
     {
-        $query = $this->scoped(LeaveRequest::query()->with(['leaveType:id,name,code,color', 'headApprover:id,name']), $request)
-            // Requests waiting for HR are not the unit head's to decide.
-            ->when($request->string('scope')->toString() === 'approvals' && ! $request->user()->isAdmin(), fn ($q) => $q->where(fn ($w) => $w->whereNull('stage')->orWhere('stage', '!=', 'hr')));
+        $scope = $request->string('scope')->toString();
+        $base = LeaveRequest::query()->with(['leaveType:id,name,code,color', 'headApprover:id,name', 'substitute:id,name']);
+        $query = $scope === 'cover'
+            // Requests where I was asked to be the substitute.
+            ? $base->where('substitute_id', $request->user()->id)
+                ->when($request->string('status')->toString(), fn ($q, $s) => $q->whereIn('status', explode(',', $s)))
+                ->with(['user:id,name,employee_code,department_id,position', 'approver:id,name', 'decider:id,name'])->latest('id')
+            : $this->scoped($base, $request)
+                // Waiting for the substitute: nobody's to decide yet. Waiting for HR: not the unit head's.
+                ->when($scope === 'approvals', fn ($q) => $q->where(fn ($w) => $w->whereNull('stage')->orWhere('stage', '!=', 'substitute')))
+                ->when($scope === 'approvals' && ! $request->user()->isAdmin(), fn ($q) => $q->where(fn ($w) => $w->whereNull('stage')->orWhere('stage', '!=', 'hr')));
         $page = $query->paginate(min(100, $request->integer('per_page', 30)));
 
         return response()->json([
@@ -178,10 +203,11 @@ class LeaveController extends Controller
             'reason' => ['required', 'string', 'max:1000'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,heic,webp,pdf', 'max:8192'],
             'attachment_key' => ['nullable', 'string', 'max:255'],
+            'substitute_id' => ['nullable', 'integer'],
         ]);
         $leave = $this->leave->submit($request->user(), $data, $request->file('attachment') ?? $data['attachment_key'] ?? null);
 
-        return response()->json(['data' => $this->present($leave->load('leaveType', 'user', 'approver', 'decider', 'headApprover'))], 201);
+        return response()->json(['data' => $this->present($leave->load('leaveType', 'user', 'approver', 'decider', 'headApprover', 'substitute'))], 201);
     }
 
     public function approve(Request $request, LeaveRequest $leave): JsonResponse
@@ -194,11 +220,40 @@ class LeaveController extends Controller
         return $this->decide($request, $leave, false);
     }
 
+    public function acceptCover(Request $request, LeaveRequest $leave): JsonResponse
+    {
+        return $this->answerCover($request, $leave, true);
+    }
+
+    public function declineCover(Request $request, LeaveRequest $leave): JsonResponse
+    {
+        return $this->answerCover($request, $leave, false);
+    }
+
+    /**
+     * The requester picks another substitute, or sends it on without one (`substitute_id: null`).
+     */
+    public function changeSubstitute(Request $request, LeaveRequest $leave): JsonResponse
+    {
+        $data = $request->validate(['substitute_id' => ['present', 'nullable', 'integer']]);
+        $this->leave->changeSubstitute($leave, $request->user(), $data['substitute_id'] ?? null);
+
+        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider', 'headApprover', 'substitute'))]);
+    }
+
+    private function answerCover(Request $request, LeaveRequest $leave, bool $accept): JsonResponse
+    {
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:255']])['note'] ?? null;
+        $this->leave->respondToCover($leave, $request->user(), $accept, $note);
+
+        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider', 'headApprover', 'substitute'))]);
+    }
+
     public function cancel(Request $request, LeaveRequest $leave): JsonResponse
     {
         $this->leave->cancel($leave, $request->user());
 
-        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider', 'headApprover'))]);
+        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider', 'headApprover', 'substitute'))]);
     }
 
     public function attachment(Request $request, LeaveRequest $leave, FileStore $files): Response
@@ -218,7 +273,7 @@ class LeaveController extends Controller
         }
         $this->leave->decide($leave, $request->user(), $approve, $note);
 
-        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider', 'headApprover'))]);
+        return response()->json(['data' => $this->present($leave->refresh()->load('leaveType', 'user', 'approver', 'decider', 'headApprover', 'substitute'))]);
     }
 
     /**
@@ -238,8 +293,19 @@ class LeaveController extends Controller
             'reason' => $r->reason,
             'has_attachment' => $r->attachment_path !== null,
             'approval_route' => ($r->approval_route ?? LeaveApproval::Head)->value,
-            // While pending: whose decision it waits for ("head" or "hr").
-            'waiting_for' => $r->status === RequestStatus::Pending ? ($r->stage === 'hr' ? 'hr' : 'head') : null,
+            // While pending: whose answer it waits for ("substitute", "head" or "hr").
+            'waiting_for' => $r->status === RequestStatus::Pending ? match ($r->stage) {
+                'substitute' => 'substitute',
+                'hr' => 'hr',
+                default => 'head',
+            } : null,
+            'substitute' => $r->substitute_id ? [
+                'id' => $r->substitute_id,
+                'name' => $r->substitute?->name,
+                'status' => $r->substitute_status,
+                'note' => $r->substitute_note,
+                'at' => $r->substitute_responded_at?->toIso8601String(),
+            ] : null,
             'head_approval' => $r->head_approved_by ? [
                 'name' => $r->headApprover?->name,
                 'at' => $r->head_approved_at?->toIso8601String(),

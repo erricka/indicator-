@@ -3,13 +3,15 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { CoverRequests } from '@/components/CoverRequests';
 import { LeaveHistorySheet } from '@/components/LeaveHistorySheet';
+import { SubstituteSheet } from '@/components/SubstituteSheet';
 import { RequestRow } from '@/components/RequestRow';
 import { hrWaitText } from '@/lib/api/types';
 import { AppText } from '@/components/ui/AppText';
-import { Card, Empty, Fab, Screen, Segmented } from '@/components/ui/kit';
+import { Banner, Button, Card, Empty, Fab, Screen, Segmented } from '@/components/ui/kit';
 import { api } from '@/lib/api/client';
-import { keys, useAction, useBalances, useRequests } from '@/lib/api/queries';
+import { errorMessage, keys, useAction, useBalances, useRequests } from '@/lib/api/queries';
 import type { Balance, LeaveRequest } from '@/lib/api/types';
 import { fmt } from '@/lib/format';
 import { colors } from '@/theme';
@@ -23,6 +25,9 @@ export default function LeaveScreen() {
   const [history, setHistory] = useState<Balance | null>(null);
   const list = useRequests<LeaveRequest>('/leave/requests', 'mine');
   const cancel = useAction((id: number) => api(`/leave/requests/${id}/cancel`, { method: 'POST' }), [['/leave/requests'], keys.balances]);
+  // A pending request waiting on its substitute: pick someone else, or send it on without one.
+  const [changing, setChanging] = useState<LeaveRequest | null>(null);
+  const setSubstitute = useAction(({ id, substitute }: { id: number; substitute: number | null }) => api(`/leave/requests/${id}/substitute`, { method: 'POST', body: { substitute_id: substitute } }), [['/leave/requests']]);
   const rows = (list.data?.data ?? []).filter((r) => tab === 'all' || (tab === 'pending' ? r.status === 'pending' : r.status !== 'pending'));
   const annual = balances.data?.find((b) => b.code === 'annual') ?? balances.data?.[0];
   const size = 128;
@@ -32,6 +37,7 @@ export default function LeaveScreen() {
   return (
     <>
       <Screen title={tr('Leave')} back refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void Promise.all([list.refetch(), balances.refetch()])} tintColor={colors.primary} />}>
+        <CoverRequests />
         <Card style={styles.summary} onPress={annual ? () => setHistory(annual) : undefined}>
           <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
             <Svg width={size} height={size} style={{ position: 'absolute' }}>
@@ -67,6 +73,7 @@ export default function LeaveScreen() {
           <Segmented value={tab} onChange={setTab} items={[{ value: 'all', label: tr('All') }, { value: 'pending', label: tr('Pending') }, { value: 'history', label: tr('History') }]} />
         </View>
         <View style={{ gap: 10, marginTop: 14, paddingBottom: 72 }}>
+          {setSubstitute.error && <Banner text={errorMessage(setSubstitute.error) ?? ''} />}
           {rows.length === 0 && !list.isLoading && <Empty icon="airplane-outline" title={tr('No leave requests')} body={tr('Tap + to request time off.')} />}
           {rows.map((r) => (
             <RequestRow
@@ -82,11 +89,18 @@ export default function LeaveScreen() {
               note={r.response_note}
               createdAt={r.created_at}
               onCancel={() => cancel.mutate(r.id)}
+              footer={r.status === 'pending' && r.waiting_for === 'substitute' ? (
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                  <Button size="sm" variant="secondary" icon="people-outline" title={r.substitute?.status === 'declined' ? tr('Choose someone else') : tr('Change substitute')} onPress={() => setChanging(r)} style={{ flex: 1 }} />
+                  <Button size="sm" variant="secondary" icon="send-outline" title={tr('Send without')} loading={setSubstitute.isPending && setSubstitute.variables?.id === r.id} onPress={() => setSubstitute.mutate({ id: r.id, substitute: null })} style={{ flex: 1 }} />
+                </View>
+              ) : undefined}
             />
           ))}
         </View>
       </Screen>
       <Fab label={tr('Request leave')} onPress={() => router.push('/leave/new')} />
+      <SubstituteSheet open={changing !== null} onClose={() => setChanging(null)} value={changing?.substitute?.id ?? null} onChange={(c) => changing && setSubstitute.mutate({ id: changing.id, substitute: c?.id ?? null })} />
       <LeaveHistorySheet balanceId={history?.balance_id ?? null} title={history ? tr(history.name) : ''} onClose={() => setHistory(null)} />
     </>
   );

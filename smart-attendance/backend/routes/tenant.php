@@ -38,9 +38,13 @@ Route::get('leave/types', [LeaveController::class, 'types'])->name('leave.types'
 Route::get('leave/balances', [LeaveController::class, 'balances'])->name('leave.balances');
 Route::get('leave/balances/{balance}/history', [LeaveController::class, 'balanceHistory'])->name('leave.balances.history');
 Route::get('leave/approver', [LeaveController::class, 'approver'])->name('leave.approver');
+Route::get('leave/substitutes', [LeaveController::class, 'substitutes'])->name('leave.substitutes');
 Route::get('leave/requests', [LeaveController::class, 'index'])->name('leave.index');
 Route::post('leave/requests', [LeaveController::class, 'store'])->name('leave.store');
 Route::post('leave/requests/{leave}/cancel', [LeaveController::class, 'cancel'])->name('leave.cancel');
+Route::post('leave/requests/{leave}/cover/accept', [LeaveController::class, 'acceptCover'])->name('leave.cover.accept');
+Route::post('leave/requests/{leave}/cover/decline', [LeaveController::class, 'declineCover'])->name('leave.cover.decline');
+Route::post('leave/requests/{leave}/substitute', [LeaveController::class, 'changeSubstitute'])->name('leave.substitute');
 Route::get('leave/requests/{leave}/attachment', [LeaveController::class, 'attachment'])->name('leave.attachment');
 
 Route::get('corrections/types', [CorrectionController::class, 'types'])->name('corrections.types');

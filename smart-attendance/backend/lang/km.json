@@ -138,5 +138,20 @@
     "This request is waiting for HR approval.": "សំណើនេះកំពុងរង់ចាំការអនុម័តពីធនធានមនុស្ស។",
     "Waiting for HR approval": "រង់ចាំការអនុម័តពីធនធានមនុស្ស",
     "Approved by :head · waiting for HR approval": "អនុម័តដោយ :head · រង់ចាំការអនុម័តពីធនធានមនុស្ស",
-    ":summary approved by :name": ":summary បានអនុម័តដោយ :name"
+    ":summary approved by :name": ":summary បានអនុម័តដោយ :name",
+    "You already clocked in at :time.": "អ្នកបានចុះវត្តមានចូលរួចហើយ នៅម៉ោង :time។",
+    "You already clocked out at :time.": "អ្នកបានចុះវត្តមានចេញរួចហើយ នៅម៉ោង :time។",
+    "You were not asked to cover this leave.": "អ្នកមិនត្រូវបានស្នើឱ្យជំនួសការឈប់សម្រាកនេះទេ។",
+    "This request no longer needs your answer.": "សំណើនេះលែងត្រូវការចម្លើយរបស់អ្នកទៀតហើយ។",
+    ":name will cover your :summary": ":name នឹងជំនួសអ្នកសម្រាប់ :summary",
+    ":name cannot cover your :summary": ":name មិនអាចជំនួសអ្នកសម្រាប់ :summary បានទេ",
+    "Sent on for approval": "បានបញ្ជូនបន្តទៅអនុម័ត",
+    "Choose someone else, or send it without a substitute": "ជ្រើសរើសអ្នកផ្សេង ឬផ្ញើដោយគ្មានអ្នកជំនួស",
+    "Only the person on leave can change the substitute.": "មានតែអ្នកឈប់សម្រាកប៉ុណ្ណោះដែលអាចប្ដូរអ្នកជំនួសបាន។",
+    "This request has already gone on for approval.": "សំណើនេះបានបញ្ជូនទៅអនុម័តរួចហើយ។",
+    ":name asked you to cover their leave": ":name បានស្នើឱ្យអ្នកជំនួសពេលគាត់ឈប់សម្រាក",
+    ":summary · accept or decline": ":summary · ទទួលយក ឬបដិសេធ",
+    "Choose an active colleague as your substitute.": "សូមជ្រើសរើសសហការីដែលកំពុងធ្វើការ ជាអ្នកជំនួសរបស់អ្នក។",
+    ":name is on leave on some of those days.": ":name ឈប់សម្រាកនៅថ្ងៃខ្លះក្នុងចំណោមថ្ងៃទាំងនោះ។",
+    "This request is waiting for the substitute to accept.": "សំណើនេះកំពុងរង់ចាំអ្នកជំនួសទទួលយក។"
 }

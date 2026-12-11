@@ -73,13 +73,26 @@ type People = {
 export type LeaveRequest = People & {
   id: number; type: { id: number; name: string; code: string; color: string | null }; start_date: string; end_date: string;
   part: 'full' | 'am' | 'pm' | 'time'; start_time: string | null; end_time: string | null; days: number; reason: string; has_attachment: boolean;
-  // Whose decision a pending request waits for, and the head's approval when HR decides last.
-  waiting_for?: 'head' | 'hr' | null; head_approval?: { name: string | null; at: string | null; note: string | null } | null;
+  // Whose answer a pending request waits for, and the head's approval when HR decides last.
+  waiting_for?: 'substitute' | 'head' | 'hr' | null; head_approval?: { name: string | null; at: string | null; note: string | null } | null;
+  // The colleague covering while the person is away: they accept before the request goes on.
+  substitute?: { id: number; name: string | null; status: 'pending' | 'accepted' | 'declined' | null; note: string | null; at: string | null } | null;
 };
+export type Colleague = { id: number; name: string; employee_code: string; position: string | null; department: string | null; same_unit: boolean };
 
-/** "Approved by X · waiting for HR" for leave that waits on HR, otherwise null. */
-export function hrWaitText(r: Pick<LeaveRequest, 'status' | 'waiting_for' | 'head_approval'>, tr: (s: string, v?: Record<string, string | number>) => string): string | null {
-  if (r.status !== 'pending' || r.waiting_for !== 'hr') return null;
+/**
+ * What a pending leave request waits on, when it is not simply the head:
+ * the substitute ("Waiting for X to accept covering", or their decline) or HR.
+ */
+export function hrWaitText(r: Pick<LeaveRequest, 'status' | 'waiting_for' | 'head_approval' | 'substitute'>, tr: (s: string, v?: Record<string, string | number>) => string): string | null {
+  if (r.status !== 'pending') return null;
+  if (r.waiting_for === 'substitute' && r.substitute) {
+    const name = r.substitute.name ?? '';
+    return r.substitute.status === 'declined'
+      ? tr('{name} cannot cover', { name }) + (r.substitute.note ? `: “${r.substitute.note}”` : '')
+      : tr('Waiting for {name} to accept covering', { name });
+  }
+  if (r.waiting_for !== 'hr') return null;
   return r.head_approval?.name ? tr('Approved by {name} · waiting for HR', { name: r.head_approval.name }) : tr('Waiting for HR approval');
 }
 export type Correction = People & {

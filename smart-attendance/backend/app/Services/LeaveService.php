@@ -10,6 +10,7 @@ use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\User;
+use App\Notifications\AppNotification;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -203,6 +204,8 @@ class LeaveService
             throw new ApiException('INSUFFICIENT_LEAVE', 'Only :days day(s) of :type left.', 422, ['days' => $available, 'type' => __($type->name)]);
         }
 
+        $substitute = isset($data['substitute_id']) ? $this->checkSubstitute($user, (int) $data['substitute_id'], $start, $end) : null;
+
         $route = $this->settings->leaveApproval();
         $request = LeaveRequest::query()->create([
             'user_id' => $user->id,
@@ -214,24 +217,160 @@ class LeaveService
             'end_time' => $part === 'time' ? $data['end_time'] : null,
             'days' => $days,
             'reason' => $data['reason'] ?? null,
+            'substitute_id' => $substitute?->id,
+            'substitute_status' => $substitute ? 'pending' : null,
             'attachment_path' => app(FileStore::class)->keep($user, 'leave_attachment', $attachment),
             'status' => RequestStatus::Pending,
             'approval_route' => $route,
-            'stage' => $route === LeaveApproval::Hr ? 'hr' : 'head',
+            // With a substitute, the request first waits for them to accept.
+            'stage' => $substitute ? 'substitute' : $this->firstStage($route),
             'approver_id' => $route === LeaveApproval::Hr ? null : $this->approvals->approverFor($user)?->id,
         ]);
 
-        $summary = fn () => $this->describe($request, $type);
-        $route === LeaveApproval::Hr
-            ? $this->approvals->sentToHr($request, $user, 'leave', $summary)
-            : $this->approvals->submitted($request, $user, 'leave', $summary);
+        $substitute ? $this->askToCover($request, $user, $substitute) : $this->forward($request, $user);
 
         return $request;
+    }
+
+    /**
+     * The substitute accepts (the request goes on to the head or HR) or
+     * declines (the requester chooses someone else or sends it without one).
+     */
+    public function respondToCover(LeaveRequest $request, User $actor, bool $accept, ?string $note): LeaveRequest
+    {
+        DB::connection('tenant')->transaction(function () use ($request, $actor, $accept, $note) {
+            $locked = LeaveRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+            if ($locked->substitute_id !== $actor->id) {
+                throw new ApiException('FORBIDDEN', 'You were not asked to cover this leave.', 403);
+            }
+            if (! $locked->waitsForSubstitute() || $locked->substitute_status !== 'pending') {
+                throw new ApiException('NOT_PENDING', 'This request no longer needs your answer.', 409);
+            }
+            $request->forceFill([
+                'substitute_status' => $accept ? 'accepted' : 'declined',
+                'substitute_responded_at' => now(),
+                'substitute_note' => $note,
+                'stage' => $accept ? $this->firstStage($locked->approval_route ?? LeaveApproval::Head) : 'substitute',
+            ])->save();
+        });
+
+        $requester = $request->user;
+        $summary = fn () => $this->describe($request, $request->leaveType);
+        $this->clearCoverAlert($request);
+        if ($accept) {
+            $this->forward($request, $requester);
+        }
+        $requester->notify(new AppNotification(
+            $accept ? 'leave.cover_accepted' : 'leave.cover_declined',
+            $accept ? ':name will cover your :summary' : ':name cannot cover your :summary',
+            $accept ? 'Sent on for approval' : 'Choose someone else, or send it without a substitute',
+            ['screen' => 'requests', 'request_type' => 'leave', 'request_id' => $request->id, 'status' => 'pending'],
+            replace: ['name' => $actor->name, 'summary' => $summary],
+        ));
+
+        return $request->refresh();
+    }
+
+    /**
+     * While a request waits for its substitute, the requester can pick
+     * someone else, or send it on without a substitute (`null`).
+     */
+    public function changeSubstitute(LeaveRequest $request, User $actor, ?int $substituteId): LeaveRequest
+    {
+        if ($request->user_id !== $actor->id) {
+            throw new ApiException('FORBIDDEN', 'Only the person on leave can change the substitute.', 403);
+        }
+        $substitute = $substituteId !== null ? $this->checkSubstitute($actor, $substituteId, CarbonImmutable::parse($request->start_date->toDateString()), CarbonImmutable::parse($request->end_date->toDateString()), $request->id) : null;
+        $previous = $request->substitute_id;
+
+        DB::connection('tenant')->transaction(function () use ($request, $substitute) {
+            $locked = LeaveRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->waitsForSubstitute()) {
+                throw new ApiException('NOT_PENDING', 'This request has already gone on for approval.', 409);
+            }
+            $request->forceFill([
+                'substitute_id' => $substitute?->id,
+                'substitute_status' => $substitute ? 'pending' : null,
+                'substitute_responded_at' => null,
+                'substitute_note' => null,
+                'stage' => $substitute ? 'substitute' : $this->firstStage($locked->approval_route ?? LeaveApproval::Head),
+            ])->save();
+        });
+
+        if ($previous !== null && $previous !== $substitute?->id) {
+            $this->clearCoverAlert($request);
+        }
+        $substitute ? $this->askToCover($request, $actor, $substitute) : $this->forward($request, $actor);
+
+        return $request->refresh();
+    }
+
+    /**
+     * Removes the "asked you to cover" alert once it needs no answer.
+     */
+    private function clearCoverAlert(LeaveRequest $request): void
+    {
+        DB::connection('tenant')->table('notifications')
+            ->where('data->kind', 'leave.cover_requested')
+            ->where('data->request_id', $request->id)
+            ->delete();
+    }
+
+    private function firstStage(LeaveApproval $route): string
+    {
+        return $route === LeaveApproval::Hr ? 'hr' : 'head';
+    }
+
+    /**
+     * Sends a request on to whoever decides first on its route.
+     */
+    private function forward(LeaveRequest $request, User $requester): void
+    {
+        $summary = fn () => $this->describe($request, $request->leaveType);
+        ($request->approval_route ?? LeaveApproval::Head) === LeaveApproval::Hr
+            ? $this->approvals->sentToHr($request, $requester, 'leave', $summary)
+            : $this->approvals->submitted($request, $requester, 'leave', $summary);
+    }
+
+    private function askToCover(LeaveRequest $request, User $requester, User $substitute): void
+    {
+        $substitute->notify(new AppNotification(
+            'leave.cover_requested',
+            ':name asked you to cover their leave',
+            ':summary · accept or decline',
+            ['screen' => 'cover', 'request_type' => 'leave', 'request_id' => $request->id],
+            replace: ['name' => $requester->name, 'summary' => fn () => ucfirst($this->describe($request, $request->leaveType))],
+        ));
+    }
+
+    /**
+     * A substitute must be an active colleague who is not on leave themselves on those days.
+     */
+    private function checkSubstitute(User $requester, int $id, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreRequest = null): User
+    {
+        $substitute = User::query()->active()->whereKey($id)->first();
+        if ($substitute === null || $substitute->id === $requester->id) {
+            throw new ApiException('INVALID_SUBSTITUTE', 'Choose an active colleague as your substitute.', 422);
+        }
+        $away = LeaveRequest::query()->where('user_id', $substitute->id)
+            ->whereIn('status', [RequestStatus::Pending, RequestStatus::Approved])
+            ->whereDate('start_date', '<=', $end->toDateString())
+            ->whereDate('end_date', '>=', $start->toDateString())
+            ->when($ignoreRequest, fn ($q, $id) => $q->whereKeyNot($id))
+            ->exists();
+        if ($away) {
+            throw new ApiException('SUBSTITUTE_ON_LEAVE', ':name is on leave on some of those days.', 409, ['name' => $substitute->name]);
+        }
+
+        return $substitute;
     }
 
     public function decide(LeaveRequest $request, User $actor, bool $approve, ?string $note): LeaveRequest
     {
         $type = $request->leaveType;
+        if ($request->waitsForSubstitute()) {
+            throw new ApiException('WAITING_FOR_SUBSTITUTE', 'This request is waiting for the substitute to accept.', 409);
+        }
         if ($request->waitsForHr() && ! $actor->isAdmin()) {
             throw new ApiException('WAITING_FOR_HR', 'This request is waiting for HR approval.', 403);
         }
@@ -262,7 +401,10 @@ class LeaveService
             return $request;
         }
 
-        return $this->approvals->cancel($request, $actor);
+        $this->approvals->cancel($request, $actor);
+        $this->clearCoverAlert($request);
+
+        return $request;
     }
 
     public function describe(LeaveRequest $request, LeaveType $type): string

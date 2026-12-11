@@ -174,7 +174,8 @@ function NotificationsMenu() {
     if (!n.read) api(`/notifications/${n.id}/read`, { method: 'POST' }).then(() => q.refetch());
   };
   const targetOf = (n: Notice) => {
-    const map: Record<string, string> = { leave: '/activities/leave', corrections: '/activities/missed', correction: '/activities/missed', overtime: '/activities/overtime', holidays: '/company/holidays', password: '/company/employees' };
+    // Substitute requests and answers belong to the person's own page.
+    const map: Record<string, string> = { 'leave.cover': '/me', leave: '/activities/leave', corrections: '/activities/missed', correction: '/activities/missed', overtime: '/activities/overtime', holidays: '/company/holidays', password: '/company/employees' };
     return Object.entries(map).find(([k]) => n.kind.startsWith(k))?.[1];
   };
   // Notifications on the screen while the site is closed: allowed once, then connected each visit.

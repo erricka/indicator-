@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Fingerprint, Plane, Smartphone, Timer } from
 import { useState } from 'react';
 import { DayChip, DayDetail, isRestDay } from '@/components/attendance';
 import { MonthGrid } from '@/components/MonthGrid';
-import { MyRequestsCard, RequestModal, type Ask } from '@/components/MyRequests';
+import { CoverRequestsCard, MyRequestsCard, RequestModal, type Ask } from '@/components/MyRequests';
 import { Button, Card, Drawer, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useTenantUser } from '@/lib/auth';
@@ -57,6 +57,7 @@ export function MyAttendancePage() {
               ))}
             </div>
           </Card>
+          <CoverRequestsCard />
           <MyRequestsCard onAsk={setAsk} />
           <Card className="flex items-center gap-3 p-5"><Smartphone className="size-8 shrink-0 text-brand-500" /><div className="text-sm text-muted">{tr('Check in and out with the')} <b className="text-ink">{tr('KHCOLO Atten')}</b> {tr('app.')}</div></Card>
         </div>
